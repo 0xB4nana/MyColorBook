@@ -1,0 +1,4 @@
+Create a crisp 16-bit pixel art 2.5D 3/4 elevated oblique (42-degree view) central fortress battleground terrain plate following the exact layout zones of the reference guide.
+Outer terrain: lush sunlit medieval green grass meadows surrounding the center, with dense 3/4-perspective pine and oak forest clusters framing ONLY the four corners, leaving FOUR wide trampled earthen dirt siege roads completely open at the West, East, North, and South edges leading straight toward the center.
+Dead center: an elevated, flat, unobstructed rectangular cobblestone stone courtyard plaza with a crisp stepped stone curb along all four edges and a soft southeast terrace shadow.
+Strict rules: pure pixel art terrain ground ONLY, warm golden sunlight from the northwest, crisp dark-olive pixel art harmony, NO castles, NO walls, NO towers, NO buildings, NO characters, NO circles or grid UI baked onto the center stone courtyard, NO text.

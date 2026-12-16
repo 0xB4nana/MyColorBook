@@ -1,0 +1,6 @@
+Crisp 16-bit pixel art 2x2 monster animation sprite sheet of the EXACT same green goblin raider from the reference image, keeping identical green skin, pointed ears, leather vest and dagger, thick warm dark brown outlines, wide solid #FF00FF magenta padding around each of the 4 frames, zero text, zero grid lines:
+- Top-left: IDLE hunched sneaky stance facing right.
+- Top-right: WALK/RUN charging forward right with one leg raised high.
+- Bottom-left: ATTACK lunging right slashing dagger forward aggressively.
+- Bottom-right: HIT recoil leaning backward squinting with small impact posture.
+Keep exact same creature scale across all 4 frames, flat pure solid #FF00FF magenta background.

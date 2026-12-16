@@ -1,0 +1,6 @@
+Crisp 16-bit medieval pixel art 2x2 icon grid matching the exact vibrant Kingdom Rush Style 1 palette and thick warm dark brown outlines of the reference image, wide solid #FF00FF magenta spacing between the 4 fortifications, zero text, zero boxes, zero drop shadows:
+- Top-left: Wooden spiked anti-cavalry barricade fortification with sharp iron-tipped stakes.
+- Top-right: Blazing orange fire oil trench pit glowing with bright flames in dark earth.
+- Bottom-left: Iron siege floor trap with glowing icy cyan runes and jagged metal teeth.
+- Bottom-right: Small medieval wooden field repair post with a mini crane pulley and golden hammer emblem.
+Flat pure solid #FF00FF background, clean silhouettes readable at 32x32 pixels.

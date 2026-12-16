@@ -1,0 +1,2386 @@
+class_name MainUI
+extends Control
+
+var run: RunState
+var left_tab: String = "item" # "item", "mix"
+var paused: bool = false
+var speed_2x: bool = false
+var selected_bench_idx: int = -1
+var _swap_pick_a: int = -1
+var _swap_mode: bool = false
+var _paint_mode_open: bool = false
+
+var _screenshot_path: String = ""
+var _screenshot_frames: int = 0
+
+# Top HUD
+var _wave_ribbon: Control
+var _spin_cost_banner: Control
+var _cycle_badge: Control
+var _tax_badge: Control
+var _heart_rect: TextureRect
+var _hud_hp_lbl: Label
+var _inks_h: HBoxContainer
+var _ink_count_lbls: Dictionary = {}
+var _visible_ink_colors: Array[String] = []
+var _spd_btn: Button
+var _pause_btn: Button
+var _story_back: Control
+var _story_top: Control
+var _items_banner_rect: TextureRect
+var _items_banner_lbl: Label
+var _items_wrap: Control
+var _tab_scroll: ScrollContainer
+
+# Overlays (Post-spin Draft modal + Full-page Symbol Deck Dialog + Floating Secondary Color Popover + Hold-RMB Tooltip)
+var _draft_overlay: PanelContainer
+var _draft_body: VBoxContainer
+var _last_draft_sig: String = ""
+var _deck_dialog: PanelContainer
+var _deck_dialog_hdr: Label
+var _deck_dialog_body: VBoxContainer
+var _deck_open: bool = false
+var _paint_popover: PanelContainer
+var _paint_popover_grid: HFlowContainer
+var _paint_anchor_btn: Button
+var _hold_tooltip: PanelContainer
+var _tip_icon: TextureRect
+var _tip_title: Label
+var _tip_meta: Label
+var _tip_desc: Label
+
+class SpinCostBanner extends Control:
+	var cost_bw: int = 1
+	var affordable: bool = true
+	var _pill_tex: Texture2D = null
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(152, 34)
+		var pp := "res://assets_zine/ui/ui_spin_cost_pill.png"
+		if ResourceLoader.exists(pp):
+			_pill_tex = load(pp) as Texture2D
+
+	func _draw() -> void:
+		if _pill_tex != null:
+			var mod := Color.WHITE if affordable else Color(1.0, 0.84, 0.84, 0.96)
+			draw_texture_rect(_pill_tex, Rect2(Vector2.ZERO, size), false, mod)
+		else:
+			var pill := StyleBoxFlat.new()
+			pill.bg_color = Color("#fae07d") if affordable else Color("#fee2e2")
+			pill.border_color = UITheme.COL_INK
+			pill.set_border_width_all(2)
+			pill.set_corner_radius_all(14)
+			draw_style_box(pill, Rect2(Vector2(2, 2), Vector2(size.x - 4, size.y - 4)))
+
+		var dfont: Font = UITheme.get_display_font()
+		var cx := size.x * 0.5
+		var cy := size.y * 0.5
+		var txt_col: Color = UITheme.COL_INK if affordable else UITheme.COL_RED
+
+		# Hand-inked Black Droplet + Cost
+		var blk_c := Vector2(cx - 36.0, cy + 1.0)
+		var blk_drop := PackedVector2Array([
+			blk_c + Vector2(0.0, -8.5),
+			blk_c + Vector2(5.5, 1.0),
+			blk_c + Vector2(3.5, 6.5),
+			blk_c + Vector2(-3.5, 6.5),
+			blk_c + Vector2(-5.5, 1.0),
+		])
+		draw_colored_polygon(blk_drop, Color("#1c1917"))
+		var bring := blk_drop.duplicate()
+		bring.append(blk_drop[0])
+		draw_polyline(bring, UITheme.COL_INK, 1.5)
+		draw_circle(blk_c + Vector2(-1.8, 1.0), 1.5, Color(1, 1, 1, 0.65))
+		draw_string(dfont, Vector2(blk_c.x + 10.0, cy + 5.0), "-%d" % cost_bw, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, txt_col)
+
+		# Hand-inked White Droplet + Cost
+		var wht_c := Vector2(cx + 16.0, cy + 1.0)
+		var wht_drop := PackedVector2Array([
+			wht_c + Vector2(0.0, -8.5),
+			wht_c + Vector2(5.5, 1.0),
+			wht_c + Vector2(3.5, 6.5),
+			wht_c + Vector2(-3.5, 6.5),
+			wht_c + Vector2(-5.5, 1.0),
+		])
+		draw_colored_polygon(wht_drop, Color("#fffef9"))
+		var wring := wht_drop.duplicate()
+		wring.append(wht_drop[0])
+		draw_polyline(wring, UITheme.COL_INK, 1.6)
+		draw_string(dfont, Vector2(wht_c.x + 10.0, cy + 5.0), "-%d" % cost_bw, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, txt_col)
+
+class CycleBookmarkBadge extends Control:
+	var cycle_text: String = "1/6"
+	var _cyc_tex: Texture2D = null
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(62, 92)
+		var cp := "res://assets_zine/ui/ui_cycle_ribbon.png"
+		if ResourceLoader.exists(cp):
+			_cyc_tex = load(cp) as Texture2D
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		if _cyc_tex != null:
+			draw_texture_rect(_cyc_tex, Rect2(Vector2.ZERO, size), false)
+		else:
+			var pts := PackedVector2Array([
+				Vector2(4, 0), Vector2(w - 4, 0), Vector2(w - 4, h - 2),
+				Vector2(w * 0.5, h - 14), Vector2(4, h - 2),
+			])
+			draw_colored_polygon(pts, Color("#ccaee9"))
+			var ring := pts.duplicate()
+			ring.append(pts[0])
+			draw_polyline(ring, UITheme.COL_INK, 2.0, true)
+		var dfont: Font = UITheme.get_display_font()
+		var bfont: Font = UITheme.get_body_font()
+		var cx := w * 0.51
+		var lsz := bfont.get_string_size("CYCLE", HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
+		draw_string(bfont, Vector2(cx - lsz.x * 0.5, 42.0), "CYCLE", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, UITheme.COL_INK)
+		var vsz := dfont.get_string_size(cycle_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17)
+		draw_string(dfont, Vector2(cx - vsz.x * 0.5, 63.0), cycle_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, UITheme.COL_INK)
+
+class WaveRibbonBanner extends Control:
+	var wave_text: String = "WAVE 1/30"
+	var _ribbon_tex: Texture2D = null
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(214, 46)
+		var rp := "res://assets_zine/ui/ui_wave_ribbon.png"
+		if ResourceLoader.exists(rp):
+			_ribbon_tex = load(rp) as Texture2D
+
+	func _draw() -> void:
+		if _ribbon_tex != null:
+			draw_texture_rect(_ribbon_tex, Rect2(Vector2.ZERO, size), false)
+		else:
+			draw_rect(Rect2(4, 6, size.x - 8, size.y - 12), Color("#f6ead2"), true)
+			draw_rect(Rect2(4, 6, size.x - 8, size.y - 12), UITheme.COL_INK, false, 2.0)
+		var dfont: Font = UITheme.get_display_font()
+		var sz_w := dfont.get_string_size(wave_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15)
+		var tx := (size.x - sz_w.x) * 0.5
+		draw_string(dfont, Vector2(tx, size.y * 0.49), wave_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UITheme.COL_INK)
+
+class TaxBookmarkBadge extends Control:
+	var tax_text: String = "3/3"
+	var debt_text: String = "0/3"
+	var has_debt: bool = false
+	var _tax_tex: Texture2D = null
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_PASS
+		custom_minimum_size = Vector2(60, 90)
+		var tp := "res://assets_zine/ui/ui_tax_ribbon.png"
+		if ResourceLoader.exists(tp):
+			_tax_tex = load(tp) as Texture2D
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		if _tax_tex != null:
+			draw_texture_rect(_tax_tex, Rect2(Vector2.ZERO, size), false)
+		else:
+			var pts := PackedVector2Array([
+				Vector2(4, 0), Vector2(w - 4, 0), Vector2(w - 4, h - 2),
+				Vector2(w * 0.5, h - 14), Vector2(4, h - 2),
+			])
+			draw_colored_polygon(pts, Color("#f2c879"))
+			var ring := pts.duplicate()
+			ring.append(pts[0])
+			draw_polyline(ring, UITheme.COL_INK, 2.0, true)
+		var dfont: Font = UITheme.get_display_font()
+		var bfont: Font = UITheme.get_body_font()
+		var cx := w * 0.51
+		var lsz := bfont.get_string_size("TAX", HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
+		draw_string(bfont, Vector2(cx - lsz.x * 0.5, 35.0), "TAX", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, UITheme.COL_INK)
+		var tsz := dfont.get_string_size(tax_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15)
+		draw_string(dfont, Vector2(cx - tsz.x * 0.5, 52.0), tax_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UITheme.COL_INK)
+		var d_str := "D:%s" % debt_text
+		var dsz := bfont.get_string_size(d_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 9)
+		draw_string(bfont, Vector2(cx - dsz.x * 0.5, 65.0), d_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, UITheme.COL_RED if has_debt else UITheme.COL_INK_SOFT)
+
+class StorybookBackLayer extends Control:
+	var split_ratio: float = 0.40
+	var _back_tex: Texture2D = null
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var bp := "res://assets_zine/ui/storybook_back.png"
+		if ResourceLoader.exists(bp):
+			_back_tex = load(bp) as Texture2D
+
+	func _draw_brass_corner(pts: PackedVector2Array) -> void:
+		draw_colored_polygon(pts, Color("#d4aa58"))
+		var inner_c := pts.duplicate()
+		var ring := pts.duplicate()
+		ring.append(pts[0])
+		draw_polyline(ring, UITheme.COL_INK, 2.0, true)
+		draw_line(inner_c[0], inner_c[2], Color("#9e7330"), 1.3)
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		if w < 100.0 or h < 100.0:
+			return
+		if _back_tex != null:
+			draw_texture_rect(_back_tex, Rect2(Vector2.ZERO, size), false)
+			return
+		# Warm Oak Wood Plank Desk
+		draw_rect(Rect2(Vector2.ZERO, size), UITheme.COL_DESK, true)
+		var plank_h := 74.0
+		var py := 0.0
+		var pi := 0
+		while py < h:
+			if pi % 2 == 1:
+				draw_rect(Rect2(0.0, py, w, plank_h), Color(0.0, 0.0, 0.0, 0.04), true)
+			draw_line(Vector2(0.0, py), Vector2(w, py), Color(0.45, 0.28, 0.14, 0.35), 1.6)
+			py += plank_h
+			pi += 1
+
+		# Slate-Blue Cloth Hardcover with Drop Shadow
+		var book := Rect2(38.0, 10.0, w - 64.0, h - 20.0)
+		var sb_cover := StyleBoxFlat.new()
+		sb_cover.bg_color = UITheme.COL_BOOK_COVER
+		sb_cover.border_color = UITheme.COL_INK
+		sb_cover.set_border_width_all(2)
+		sb_cover.set_corner_radius_all(12)
+		sb_cover.shadow_color = Color(0.08, 0.05, 0.03, 0.36)
+		sb_cover.shadow_size = 9
+		sb_cover.shadow_offset = Vector2(4, 6)
+		draw_style_box(sb_cover, book)
+
+		# 4 Antique Brass Corner Caps
+		var cs := 26.0
+		_draw_brass_corner(PackedVector2Array([book.position + Vector2(2, 2), book.position + Vector2(cs, 2), book.position + Vector2(2, cs)]))
+		_draw_brass_corner(PackedVector2Array([Vector2(book.end.x - 2, book.position.y + 2), Vector2(book.end.x - cs, book.position.y + 2), Vector2(book.end.x - 2, book.position.y + cs)]))
+		_draw_brass_corner(PackedVector2Array([Vector2(book.position.x + 2, book.end.y - 2), Vector2(book.position.x + cs, book.end.y - 2), Vector2(book.position.x + 2, book.end.y - cs)]))
+		_draw_brass_corner(PackedVector2Array([book.end - Vector2(2, 2), book.end - Vector2(cs, 2), book.end - Vector2(2, cs)]))
+
+		# Thick Lower Stacked Page Edge Block (warm parchment edges peeking out left/right/bottom)
+		var pages := Rect2(book.position.x + 22.0, book.position.y + 8.0, book.size.x - 40.0, book.size.y - 26.0)
+		var spine_x := pages.position.x + pages.size.x * split_ratio
+		for layer_i in range(4, 0, -1):
+			var lr := Rect2(
+				pages.position.x - float(layer_i) * 2.2,
+				pages.position.y + float(layer_i) * 0.7,
+				pages.size.x + float(layer_i) * 4.4,
+				pages.size.y + float(layer_i) * 2.3
+			)
+			var poly := StorybookTopPageLayer.arch_spread_poly(lr, spine_x, 4.0)
+			draw_colored_polygon(poly, Color("#dccbb1") if layer_i % 2 == 1 else Color("#e7d8c0"))
+			var sring := poly.duplicate()
+			sring.append(poly[0])
+			draw_polyline(sring, Color(0.18, 0.14, 0.10, 0.58), 1.2, true)
+
+class StorybookTopPageLayer extends Control:
+	var split_ratio: float = 0.40
+	var _grain_tex: Texture2D = null
+	var _top_tex: Texture2D = null
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var gp := "res://assets_zine/ui/paper_grain.png"
+		if ResourceLoader.exists(gp):
+			_grain_tex = load(gp) as Texture2D
+		var tp := "res://assets_zine/ui/storybook_top_page.png"
+		if ResourceLoader.exists(tp):
+			_top_tex = load(tp) as Texture2D
+
+	static func arch_spread_poly(rect: Rect2, spine_x: float, arch_px: float = 4.0) -> PackedVector2Array:
+		var pts := PackedVector2Array()
+		var x0 := rect.position.x
+		var x1 := rect.end.x
+		var y0 := rect.position.y
+		var y1 := rect.end.y
+		var steps_l := 24
+		for i in range(steps_l + 1):
+			var t := float(i) / float(steps_l)
+			var px := lerpf(x0, spine_x, t)
+			var dy := -sin(t * PI) * (arch_px * 0.7) + (t * t) * arch_px
+			pts.append(Vector2(px, y0 + dy))
+		var steps_r := 32
+		for i in range(1, steps_r + 1):
+			var t := float(i) / float(steps_r)
+			var px := lerpf(spine_x, x1, t)
+			var dy := -sin(t * PI) * (arch_px * 0.7) + ((1.0 - t) * (1.0 - t)) * arch_px
+			pts.append(Vector2(px, y0 + dy))
+		for i in range(steps_r, -1, -1):
+			var t := float(i) / float(steps_r)
+			var px := lerpf(spine_x, x1, t)
+			var dy := -sin(t * PI) * (arch_px * 0.7) + ((1.0 - t) * (1.0 - t)) * arch_px
+			pts.append(Vector2(px, y1 + dy))
+		for i in range(steps_l - 1, -1, -1):
+			var t := float(i) / float(steps_l)
+			var px := lerpf(x0, spine_x, t)
+			var dy := -sin(t * PI) * (arch_px * 0.7) + (t * t) * arch_px
+			pts.append(Vector2(px, y1 + dy))
+		return pts
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		if w < 100.0 or h < 100.0:
+			return
+		if _top_tex != null:
+			draw_texture_rect(_top_tex, Rect2(Vector2.ZERO, size), false)
+			return
+		var book := Rect2(38.0, 10.0, w - 64.0, h - 20.0)
+		var pages := Rect2(book.position.x + 22.0, book.position.y + 8.0, book.size.x - 40.0, book.size.y - 26.0)
+		var spine_x := pages.position.x + pages.size.x * split_ratio
+
+		# Top Warm-Cream Parchment Page (physically covers right flaps of sticky notes underneath!)
+		var page_poly := arch_spread_poly(pages, spine_x, 4.2)
+		draw_colored_polygon(page_poly, UITheme.COL_PAPER)
+		if _grain_tex != null:
+			draw_texture_rect(_grain_tex, pages.grow(-3.0), true, Color(1.0, 1.0, 1.0, 0.20))
+
+		# Spine crease shadow at 40% (2/5 - 3/5)
+		for step_i in range(1, 8):
+			var t := float(step_i) / 7.0
+			var alpha := 0.14 * (1.0 - t)
+			var dx := t * 28.0
+			draw_rect(Rect2(spine_x - dx, pages.position.y + 3.0, 4.5, pages.size.y - 2.0), Color(0.32, 0.24, 0.16, alpha), true)
+			draw_rect(Rect2(spine_x + dx - 4.5, pages.position.y + 3.0, 4.5, pages.size.y - 2.0), Color(0.32, 0.24, 0.16, alpha), true)
+		draw_line(Vector2(spine_x, pages.position.y + 4.0), Vector2(spine_x, pages.end.y + 4.0), Color(0.18, 0.14, 0.10, 0.72), 2.0)
+
+		var pring := page_poly.duplicate()
+		pring.append(page_poly[0])
+		draw_polyline(pring, UITheme.COL_INK, 2.2, true)
+
+class RibbonChoiceButton extends Button:
+	var rarity: String = "C"
+	var icon_tex: Texture2D = null
+	var title_text: String = ""
+	var rarity_label: String = "COMMON"
+	var desc_text: String = ""
+	var _hovered: bool = false
+	var _pressed_down: bool = false
+
+	static func normalize_rarity(r: String) -> String:
+		var up := r.strip_edges().to_upper()
+		if up == "RAINBOW" or up == "PRISM":
+			return "RAINBOW"
+		if up == "R" or up == "RARE":
+			return "R"
+		if up == "U" or up == "UNCOMMON":
+			return "U"
+		return "C"
+
+	static func rarity_palette(r: String) -> Dictionary:
+		match normalize_rarity(r):
+			"U":
+				return {
+					"bg": Color("#dcfce7"),
+					"shade": Color("#bbf7d0"),
+					"hover": Color("#ecfdf5"),
+					"accent": Color("#16a34a"),
+					"badge": "UNCOMMON",
+					"rainbow": false,
+				}
+			"R":
+				return {
+					"bg": Color("#dbeafe"),
+					"shade": Color("#bfdbfe"),
+					"hover": Color("#eff6ff"),
+					"accent": Color("#0284c7"),
+					"badge": "RARE",
+					"rainbow": false,
+				}
+			"RAINBOW":
+				return {
+					"bg": Color("#fce7f3"),
+					"shade": Color("#e9d5ff"),
+					"hover": Color("#fff7fb"),
+					"accent": Color("#db2777"),
+					"badge": "RAINBOW",
+					"rainbow": true,
+				}
+			_:
+				return {
+					"bg": Color("#fbf5e4"),
+					"shade": Color("#eae0c6"),
+					"hover": Color("#fffef8"),
+					"accent": Color("#6b5d4d"),
+					"badge": "COMMON",
+					"rainbow": false,
+				}
+
+	func setup(p_rarity: String, p_icon_path: String, p_title: String, p_desc: String) -> void:
+		rarity = normalize_rarity(p_rarity)
+		title_text = p_title
+		desc_text = p_desc
+		var pal := rarity_palette(rarity)
+		rarity_label = String(pal["badge"])
+		var accent: Color = pal["accent"]
+		if p_icon_path != "" and ResourceLoader.exists(p_icon_path):
+			icon_tex = load(p_icon_path) as Texture2D
+
+		UITheme.style_image_button(self)
+		text = ""
+		focus_mode = Control.FOCUS_NONE
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		custom_minimum_size = Vector2(0, 102)
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+		var pad := MarginContainer.new()
+		pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pad.add_theme_constant_override("margin_left", 32)
+		pad.add_theme_constant_override("margin_right", 38)
+		pad.add_theme_constant_override("margin_top", 8)
+		pad.add_theme_constant_override("margin_bottom", 10)
+		add_child(pad)
+
+		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_theme_constant_override("separation", 10)
+		pad.add_child(row)
+
+		var icon_frame := PanelContainer.new()
+		icon_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon_frame.custom_minimum_size = Vector2(52, 52)
+		icon_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var frame_sb := UITheme.make_paper_card_3d(Color("#fffdf8"), accent, 4, 4, 8, 2)
+		frame_sb.border_width_bottom = 3
+		icon_frame.add_theme_stylebox_override("panel", frame_sb)
+		row.add_child(icon_frame)
+
+		var ic := TextureRect.new()
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ic.texture = icon_tex
+		ic.custom_minimum_size = Vector2(40, 40)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon_frame.add_child(ic)
+
+		var col := VBoxContainer.new()
+		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.alignment = BoxContainer.ALIGNMENT_CENTER
+		col.add_theme_constant_override("separation", 3)
+		row.add_child(col)
+
+		var hdr := HBoxContainer.new()
+		hdr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hdr.add_theme_constant_override("separation", 6)
+		col.add_child(hdr)
+
+		var tlbl := Label.new()
+		tlbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tlbl.text = title_text
+		tlbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tlbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tlbl.add_theme_font_override("font", UITheme.get_display_font())
+		tlbl.add_theme_font_size_override("font_size", 15)
+		tlbl.add_theme_color_override("font_color", UITheme.COL_INK)
+		hdr.add_child(tlbl)
+
+		var badge := PanelContainer.new()
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var b_sb := StyleBoxFlat.new()
+		b_sb.bg_color = accent
+		b_sb.border_color = UITheme.COL_INK
+		b_sb.set_border_width_all(1)
+		b_sb.set_corner_radius_all(6)
+		b_sb.content_margin_left = 7
+		b_sb.content_margin_right = 7
+		b_sb.content_margin_top = 1
+		b_sb.content_margin_bottom = 2
+		badge.add_theme_stylebox_override("panel", b_sb)
+		hdr.add_child(badge)
+
+		var blbl := Label.new()
+		blbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		blbl.text = rarity_label
+		blbl.add_theme_font_override("font", UITheme.get_body_font())
+		blbl.add_theme_font_size_override("font_size", 10)
+		blbl.add_theme_color_override("font_color", Color("#ffffff"))
+		badge.add_child(blbl)
+
+		var dlbl := Label.new()
+		dlbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dlbl.text = desc_text
+		dlbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		dlbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		dlbl.add_theme_font_override("font", UITheme.get_body_font())
+		dlbl.add_theme_font_size_override("font_size", 12)
+		dlbl.add_theme_color_override("font_color", Color("#3a3531"))
+		col.add_child(dlbl)
+
+		mouse_entered.connect(func() -> void:
+			_hovered = true
+			queue_redraw()
+		)
+		mouse_exited.connect(func() -> void:
+			_hovered = false
+			_pressed_down = false
+			queue_redraw()
+		)
+		button_down.connect(func() -> void:
+			_pressed_down = true
+			queue_redraw()
+		)
+		button_up.connect(func() -> void:
+			_pressed_down = false
+			queue_redraw()
+		)
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		if w < 40.0 or h < 30.0:
+			return
+		var pal := rarity_palette(rarity)
+		var accent: Color = pal["accent"]
+		var fill_col: Color = pal["hover"] if _hovered else pal["bg"]
+		var shade_col: Color = pal["shade"]
+		var tip_w := 24.0
+		var notch_w := 25.0
+		var pad_y := 3.0
+		var lift_x := (-4.0 if (_hovered and not _pressed_down) else (1.0 if _pressed_down else 0.0))
+		var off := Vector2(lift_x, 0.0)
+
+		var p0 := Vector2(tip_w, pad_y) + off
+		var p1 := Vector2(w - 3.0, pad_y) + off
+		var p2 := Vector2(w - 3.0 - notch_w, h * 0.5) + off
+		var p3 := Vector2(w - 3.0, h - pad_y) + off
+		var p4 := Vector2(tip_w, h - pad_y) + off
+		var p5 := Vector2(2.0, h * 0.5) + off
+		var poly := PackedVector2Array([p0, p1, p2, p3, p4, p5])
+
+		# Drop shadow under ribbon banner
+		var sh_off := Vector2(5.0, 6.0) if _hovered else Vector2(3.0, 4.0)
+		var sh_poly := PackedVector2Array()
+		for pt in poly:
+			sh_poly.append(pt + sh_off)
+		draw_colored_polygon(sh_poly, Color(0.11, 0.08, 0.06, 0.24))
+
+		# Main rarity watercolor fill
+		if bool(pal["rainbow"]):
+			var boost := 0.04 if _hovered else 0.0
+			var stops := [
+				Color("#fbcfe8").lightened(boost),
+				Color("#e9d5ff").lightened(boost),
+				Color("#bae6fd").lightened(boost),
+				Color("#bbf7d0").lightened(boost),
+				Color("#fef08a").lightened(boost),
+				Color("#fed7aa").lightened(boost),
+			]
+			var x_start := p0.x
+			var x_end := p2.x
+			var n_bands := 18
+			# Left pointed tip in first stop color
+			draw_colored_polygon(PackedVector2Array([p5, p0, p4]), stops[0])
+			for bi in range(n_bands):
+				var t0 := float(bi) / float(n_bands)
+				var t1 := float(bi + 1) / float(n_bands)
+				var bx0 := lerpf(x_start, x_end, t0)
+				var bx1 := lerpf(x_start, x_end, t1)
+				var f := t0 * float(stops.size() - 1)
+				var idx_c := mini(int(f), stops.size() - 2)
+				var col_b: Color = stops[idx_c].lerp(stops[idx_c + 1], f - float(idx_c))
+				draw_colored_polygon(PackedVector2Array([
+					Vector2(bx0, pad_y),
+					Vector2(bx1 + 0.6, pad_y),
+					Vector2(bx1 + 0.6, h - pad_y),
+					Vector2(bx0, h - pad_y),
+				]), col_b)
+			# Right swallowtail swallow arms in final warm gold-peach stop
+			draw_colored_polygon(PackedVector2Array([Vector2(x_end - 0.5, pad_y), p1, p2]), stops[stops.size() - 1])
+			draw_colored_polygon(PackedVector2Array([p2, p3, Vector2(x_end - 0.5, h - pad_y)]), stops[stops.size() - 1])
+			draw_colored_polygon(PackedVector2Array([Vector2(x_end - 0.5, pad_y), p2, Vector2(x_end - 0.5, h - pad_y)]), stops[stops.size() - 2].lerp(stops[stops.size() - 1], 0.5))
+		else:
+			draw_colored_polygon(poly, fill_col)
+			# Soft lower bevel shadow clipped inside lower half of ribbon
+			var y_mid := lerpf(pad_y, h - pad_y, 0.72)
+			var x_notch_l := lerpf(p2.x, p3.x, (y_mid - h * 0.5) / (h - pad_y - h * 0.5))
+			var x_tip_l := lerpf(p5.x, p4.x, (y_mid - h * 0.5) / (h - pad_y - h * 0.5))
+			draw_colored_polygon(PackedVector2Array([Vector2(x_tip_l, y_mid), Vector2(x_notch_l, y_mid), p3, p4]), Color(shade_col.r, shade_col.g, shade_col.b, 0.65))
+
+		# Subtle left chevron arrow accent pointing left
+		var chev := PackedVector2Array([p5, p0, Vector2(p0.x + 8.0, h * 0.5), p4])
+		draw_colored_polygon(chev, Color(accent.r, accent.g, accent.b, 0.16))
+
+		# Top inner crisp gloss line
+		draw_line(p0 + Vector2(2.0, 2.0), p1 + Vector2(-4.0, 2.0), Color(1.0, 1.0, 1.0, 0.62), 2.0, true)
+
+		# Hand-inked dark outline matching Image 3
+		var ring := poly.duplicate()
+		ring.append(poly[0])
+		draw_polyline(ring, UITheme.COL_INK, 2.8, true)
+		if _hovered:
+			draw_polyline(ring, Color(accent.r, accent.g, accent.b, 0.55), 1.4, true)
+
+# Left Page
+var _reel_board: SlotReelBoard
+var _btn_recipes: Button
+var _btn_deck: Button
+var _left_tab_body: VBoxContainer
+
+# Right Page
+var _battlefield: BattlefieldView
+var _bench_flow: HBoxContainer
+var _inspector_row: HBoxContainer
+var _wall_repair_box: HBoxContainer
+var _wr_lbl: Label
+var _wr_bar: ProgressBar
+var _wr_bar_fill: StyleBoxFlat
+var _wr_rep_btn: Button
+var _wr_styled_col: String = ""
+var _wave_cta_btn: Button
+
+func _ready() -> void:
+	theme = UITheme.build_theme()
+	run = RunState.new()
+	_build_ui()
+
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--screenshot="):
+			_screenshot_path = arg.substr(13)
+			_screenshot_frames = 4
+		elif arg == "--demo-battle":
+			_setup_demo_battle()
+		elif arg == "--demo-spin":
+			_setup_demo_spin()
+		elif arg.begins_with("--rot="):
+			_battlefield.set_camera_rotation_immediate(int(arg.substr(6)))
+
+	_refresh_all()
+
+func _process(delta: float) -> void:
+	if _screenshot_frames > 0:
+		_screenshot_frames -= 1
+		if _screenshot_frames == 0 and _screenshot_path != "":
+			_save_screenshot(_screenshot_path)
+			get_tree().quit(0)
+			return
+
+	if paused:
+		return
+	var sim_dt := delta * (2.0 if speed_2x else 1.0)
+	var prev_phase := run.phase
+	run.step(sim_dt)
+	if run.phase != prev_phase or run.phase == "COMBAT" or run.phase == "VICTORY":
+		_refresh_hud()
+		if run.phase != prev_phase:
+			_refresh_all()
+
+func _save_screenshot(path: String) -> void:
+	var abs_p := ProjectSettings.globalize_path(path) if (path.begins_with("res://") or path.begins_with("user://")) else path
+	var dir := abs_p.get_base_dir()
+	if dir != "":
+		DirAccess.make_dir_recursive_absolute(dir)
+	var img := get_viewport().get_texture().get_image()
+	if img != null:
+		img.save_png(abs_p)
+
+func _build_ui() -> void:
+	_story_back = StorybookBackLayer.new()
+	_story_back.z_index = 0
+	_story_back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_story_back)
+
+	_story_top = StorybookTopPageLayer.new()
+	_story_top.z_index = 4
+	_story_top.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_story_top)
+
+	var book_pad := MarginContainer.new()
+	book_pad.z_index = 6
+	book_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	book_pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	book_pad.add_theme_constant_override("margin_left", 96)
+	book_pad.add_theme_constant_override("margin_right", 96)
+	book_pad.add_theme_constant_override("margin_top", 34)
+	book_pad.add_theme_constant_override("margin_bottom", 74)
+	add_child(book_pad)
+
+	# Open Storybook Spread (Left Spin Console Page + Center Sewn Spine / Lever + Right Battle Page)
+	var split := HBoxContainer.new()
+	split.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	split.add_theme_constant_override("separation", 8)
+	book_pad.add_child(split)
+
+	# LEFT PAGE (~41.2%, draws over sewn spine so protruding lever straddles cleanly between Spin & Battle)
+	var left_panel := PanelContainer.new()
+	left_panel.z_index = 2
+	left_panel.clip_contents = false
+	left_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_panel.size_flags_stretch_ratio = 0.412
+	left_panel.add_theme_stylebox_override("panel", UITheme.make_transparent_panel(2, 2))
+	split.add_child(left_panel)
+
+	var left_stage := Control.new()
+	left_stage.clip_contents = false
+	left_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left_stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left_panel.add_child(left_stage)
+
+	# Approved Image-1 Unified Spin Machine + Lower Pedestal Base
+	_reel_board = SlotReelBoard.new()
+	_reel_board.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_reel_board.custom_minimum_size = Vector2(320, 440)
+	_reel_board.spin_requested.connect(_on_spin_requested)
+	_reel_board.cell_selected.connect(_on_slot_cell_clicked)
+	_reel_board.cell_tooltip_show.connect(_on_slot_cell_tooltip_show)
+	_reel_board.cell_tooltip_hide.connect(_hide_hold_tooltip)
+	_reel_board.spin_animation_finished.connect(_refresh_all)
+	_reel_board.control_rects_changed.connect(_on_console_rects_changed)
+	left_stage.add_child(_reel_board)
+
+	# 2 Physical Round Arcade Push-Buttons mounted on Left Side of Gamble Ledge
+	_btn_recipes = Button.new()
+	_btn_recipes.z_index = 4
+	_btn_recipes.text = ""
+	_btn_recipes.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_btn_recipes.expand_icon = true
+	_btn_recipes.focus_mode = Control.FOCUS_NONE
+	_btn_recipes.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	if ResourceLoader.exists("res://assets_zine/ui/ui_arcade_btn_recipes.png"):
+		_btn_recipes.icon = load("res://assets_zine/ui/ui_arcade_btn_recipes.png") as Texture2D
+	UITheme.style_image_button(_btn_recipes)
+	_btn_recipes.pressed.connect(func() -> void:
+		left_tab = "mix" if left_tab != "mix" else "item"
+		_refresh_all()
+	)
+	left_stage.add_child(_btn_recipes)
+
+	_btn_deck = Button.new()
+	_btn_deck.z_index = 4
+	_btn_deck.text = ""
+	_btn_deck.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_btn_deck.expand_icon = true
+	_btn_deck.focus_mode = Control.FOCUS_NONE
+	_btn_deck.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	if ResourceLoader.exists("res://assets_zine/ui/ui_arcade_btn_deck.png"):
+		_btn_deck.icon = load("res://assets_zine/ui/ui_arcade_btn_deck.png") as Texture2D
+	UITheme.style_image_button(_btn_deck)
+	_btn_deck.pressed.connect(func() -> void:
+		_deck_open = not _deck_open
+		_refresh_all()
+	)
+	left_stage.add_child(_btn_deck)
+
+	# Recessed Pedestal Tray (positioned dynamically inside slot_cabinet_bg's lower compartment)
+	_items_wrap = Control.new()
+	_items_wrap.z_index = 3
+	_items_wrap.clip_contents = false
+	_items_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left_stage.add_child(_items_wrap)
+
+	_tab_scroll = ScrollContainer.new()
+	_tab_scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_tab_scroll.offset_left = 4.0
+	_tab_scroll.offset_right = -4.0
+	_tab_scroll.offset_top = 14.0
+	_tab_scroll.offset_bottom = -4.0
+	_items_wrap.add_child(_tab_scroll)
+
+	var tab_card := PanelContainer.new()
+	tab_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tab_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tab_card.add_theme_stylebox_override("panel", UITheme.make_transparent_panel(6, 4))
+	_tab_scroll.add_child(tab_card)
+
+	_left_tab_body = VBoxContainer.new()
+	_left_tab_body.add_theme_constant_override("separation", 5)
+	tab_card.add_child(_left_tab_body)
+
+	var ib_path := "res://assets_zine/ui/ui_tray_banner_blank.png"
+	if not ResourceLoader.exists(ib_path):
+		ib_path = "res://assets_zine/ui/ui_items_banner.png"
+	if ResourceLoader.exists(ib_path):
+		_items_banner_rect = TextureRect.new()
+		_items_banner_rect.z_index = 2
+		_items_banner_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_items_banner_rect.texture = load(ib_path) as Texture2D
+		_items_banner_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_items_banner_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_items_wrap.add_child(_items_banner_rect)
+		_items_banner_rect.set_anchors_preset(Control.PRESET_CENTER_TOP)
+		_items_banner_rect.offset_left = -88.0
+		_items_banner_rect.offset_right = 88.0
+		_items_banner_rect.offset_top = -15.0
+		_items_banner_rect.offset_bottom = 13.0
+		_items_banner_lbl = Label.new()
+		_items_banner_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_items_banner_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_items_banner_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_items_banner_lbl.text = "ITEMS & RELICS"
+		_items_banner_lbl.add_theme_font_override("font", UITheme.get_display_font())
+		_items_banner_lbl.add_theme_font_size_override("font_size", 11)
+		_items_banner_lbl.add_theme_color_override("font_color", UITheme.COL_INK)
+		_items_banner_rect.add_child(_items_banner_lbl)
+
+	# RIGHT PAGE (~58.8%)
+	var right_panel := PanelContainer.new()
+	right_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	right_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_panel.size_flags_stretch_ratio = 0.588
+	right_panel.add_theme_stylebox_override("panel", UITheme.make_transparent_panel(4, 2))
+	split.add_child(right_panel)
+
+	var right_v := VBoxContainer.new()
+	right_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	right_v.add_theme_constant_override("separation", 5)
+	right_panel.add_child(right_v)
+
+	# Right Page Top HUD: Spine/Ribbon Clear Spacer + Heart + HP · Ink-Pot Bottles · Fast-Forward · Pause
+	var right_hdr := HBoxContainer.new()
+	right_hdr.add_theme_constant_override("separation", 7)
+	right_v.add_child(right_hdr)
+
+	var rh_spine_pad := Control.new()
+	rh_spine_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rh_spine_pad.custom_minimum_size = Vector2(96, 0)
+	right_hdr.add_child(rh_spine_pad)
+
+	var hearts_box := HBoxContainer.new()
+	hearts_box.add_theme_constant_override("separation", 5)
+	right_hdr.add_child(hearts_box)
+	var h_tex: Texture2D = load("res://assets_zine/ui/ui_heart.png") as Texture2D if ResourceLoader.exists("res://assets_zine/ui/ui_heart.png") else null
+	_heart_rect = TextureRect.new()
+	_heart_rect.texture = h_tex
+	_heart_rect.custom_minimum_size = Vector2(30, 30)
+	_heart_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_heart_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hearts_box.add_child(_heart_rect)
+
+	_hud_hp_lbl = Label.new()
+	_hud_hp_lbl.add_theme_font_override("font", UITheme.get_display_font())
+	_hud_hp_lbl.add_theme_font_size_override("font_size", 15)
+	_hud_hp_lbl.add_theme_color_override("font_color", UITheme.COL_RED)
+	hearts_box.add_child(_hud_hp_lbl)
+
+	var rh_sp := Control.new()
+	rh_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_hdr.add_child(rh_sp)
+
+	# Dynamic Ink-Pot Bottles HUD (5 basic + auto-adds discovered/owned mixed inks)
+	_inks_h = HBoxContainer.new()
+	_inks_h.add_theme_constant_override("separation", 5)
+	right_hdr.add_child(_inks_h)
+
+	_spd_btn = Button.new()
+	_spd_btn.text = ""
+	_spd_btn.custom_minimum_size = Vector2(38, 38)
+	_spd_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_spd_btn.expand_icon = true
+	_spd_btn.tooltip_text = "Fast Forward (1x)"
+	if ResourceLoader.exists("res://assets_zine/ui/ui_icon_ff.png"):
+		_spd_btn.icon = load("res://assets_zine/ui/ui_icon_ff.png") as Texture2D
+	UITheme.style_image_button(_spd_btn)
+	_spd_btn.pressed.connect(func() -> void:
+		speed_2x = not speed_2x
+		_spd_btn.modulate = Color("#fde047") if speed_2x else Color.WHITE
+		_spd_btn.tooltip_text = "Fast Forward (2x ON)" if speed_2x else "Fast Forward (1x)"
+	)
+	right_hdr.add_child(_spd_btn)
+
+	_pause_btn = Button.new()
+	_pause_btn.text = ""
+	_pause_btn.custom_minimum_size = Vector2(38, 38)
+	_pause_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pause_btn.expand_icon = true
+	_pause_btn.tooltip_text = "Pause"
+	if ResourceLoader.exists("res://assets_zine/ui/ui_icon_pause.png"):
+		_pause_btn.icon = load("res://assets_zine/ui/ui_icon_pause.png") as Texture2D
+	UITheme.style_image_button(_pause_btn)
+	_pause_btn.pressed.connect(func() -> void:
+		paused = not paused
+		var ip := "res://assets_zine/ui/ui_icon_play.png" if paused else "res://assets_zine/ui/ui_icon_pause.png"
+		if ResourceLoader.exists(ip):
+			_pause_btn.icon = load(ip) as Texture2D
+		_pause_btn.modulate = Color("#bbf7d0") if paused else Color.WHITE
+		_pause_btn.tooltip_text = "Resume" if paused else "Pause"
+	)
+	right_hdr.add_child(_pause_btn)
+
+	var rh_end_pad := Control.new()
+	rh_end_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rh_end_pad.custom_minimum_size = Vector2(6, 0)
+	right_hdr.add_child(rh_end_pad)
+
+	_battlefield = BattlefieldView.new()
+	_battlefield.run_state = run
+	_battlefield.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_battlefield.plot_clicked.connect(_on_plot_clicked)
+	_battlefield.wall_clicked.connect(_on_wall_clicked)
+	_battlefield.plot_drag_merged.connect(_on_plot_drag_merged)
+	_battlefield.bench_dropped_on_plot.connect(_on_bench_dropped_on_plot)
+	_battlefield.inspect_tooltip_show.connect(_show_hold_tooltip)
+	_battlefield.inspect_tooltip_hide.connect(_hide_hold_tooltip)
+	right_v.add_child(_battlefield)
+
+	_wave_ribbon = WaveRibbonBanner.new()
+	_battlefield.add_child(_wave_ribbon)
+	_wave_ribbon.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_wave_ribbon.offset_left = -107.0
+	_wave_ribbon.offset_right = 107.0
+	_wave_ribbon.offset_top = 0.0
+	_wave_ribbon.offset_bottom = 46.0
+
+	# Unified Right Page Bottom Bar: Mini Cards L->R (left) · Plot Inspector · Wall Repair (right-adj) · War Button (far right)
+	var bottom_h := HBoxContainer.new()
+	bottom_h.custom_minimum_size = Vector2(0, 52)
+	bottom_h.add_theme_constant_override("separation", 8)
+	right_v.add_child(bottom_h)
+
+	_bench_flow = HBoxContainer.new()
+	_bench_flow.alignment = BoxContainer.ALIGNMENT_BEGIN
+	_bench_flow.add_theme_constant_override("separation", 6)
+	bottom_h.add_child(_bench_flow)
+
+	_inspector_row = HBoxContainer.new()
+	_inspector_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_inspector_row.alignment = BoxContainer.ALIGNMENT_BEGIN
+	_inspector_row.add_theme_constant_override("separation", 6)
+	bottom_h.add_child(_inspector_row)
+
+	_wall_repair_box = HBoxContainer.new()
+	_wall_repair_box.alignment = BoxContainer.ALIGNMENT_END
+	_wall_repair_box.add_theme_constant_override("separation", 6)
+	bottom_h.add_child(_wall_repair_box)
+
+	_wave_cta_btn = Button.new()
+	_wave_cta_btn.text = ""
+	_wave_cta_btn.custom_minimum_size = Vector2(62, 50)
+	_wave_cta_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_wave_cta_btn.expand_icon = true
+	_wave_cta_btn.tooltip_text = "Start Wave"
+	if ResourceLoader.exists("res://assets_zine/ui/ui_icon_start_wave.png"):
+		_wave_cta_btn.icon = load("res://assets_zine/ui/ui_icon_start_wave.png") as Texture2D
+	UITheme.style_image_button(_wave_cta_btn)
+	_wave_cta_btn.pressed.connect(_on_wave_cta_pressed)
+	bottom_h.add_child(_wave_cta_btn)
+
+	_cycle_badge = CycleBookmarkBadge.new()
+	_cycle_badge.z_index = 12
+	_cycle_badge.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_cycle_badge.anchor_left = 0.423
+	_cycle_badge.anchor_right = 0.423
+	_cycle_badge.offset_left = -28.0
+	_cycle_badge.offset_right = 28.0
+	_cycle_badge.offset_top = 4.0
+	_cycle_badge.offset_bottom = 94.0
+	add_child(_cycle_badge)
+
+	_tax_badge = TaxBookmarkBadge.new()
+	_tax_badge.z_index = 12
+	_tax_badge.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_tax_badge.anchor_left = 0.470
+	_tax_badge.anchor_right = 0.470
+	_tax_badge.offset_left = -28.0
+	_tax_badge.offset_right = 28.0
+	_tax_badge.offset_top = 4.0
+	_tax_badge.offset_bottom = 94.0
+	add_child(_tax_badge)
+
+	# Full-Left-Spinner-Page Draft Overlay (pops open over the entire left page after reel spin finishes)
+	_draft_overlay = PanelContainer.new()
+	_draft_overlay.visible = false
+	_draft_overlay.z_index = 20
+	_draft_overlay.add_theme_stylebox_override("panel", UITheme.make_paper_card_3d(Color(0.968, 0.938, 0.862, 0.94), UITheme.COL_INK, 14, 16, 12, 8))
+	_draft_overlay.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_draft_overlay.anchor_left = 0.070
+	_draft_overlay.anchor_right = 0.418
+	_draft_overlay.anchor_top = 0.048
+	_draft_overlay.anchor_bottom = 0.930
+	add_child(_draft_overlay)
+	var draft_sc := ScrollContainer.new()
+	draft_sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	draft_sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	draft_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_draft_overlay.add_child(draft_sc)
+	_draft_body = VBoxContainer.new()
+	_draft_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_draft_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_draft_body.alignment = BoxContainer.ALIGNMENT_CENTER
+	_draft_body.add_theme_constant_override("separation", 14)
+	draft_sc.add_child(_draft_body)
+
+	# Full-Left-Page Symbol Deck Dialog (overlays Gamble Machine when Deck button pressed)
+	_deck_dialog = PanelContainer.new()
+	_deck_dialog.visible = false
+	_deck_dialog.z_index = 22
+	_deck_dialog.add_theme_stylebox_override("panel", UITheme.make_paper_card_3d(Color(0.972, 0.945, 0.875, 0.97), UITheme.COL_INK, 14, 14, 14, 8))
+	_deck_dialog.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_deck_dialog.anchor_left = 0.070
+	_deck_dialog.anchor_right = 0.418
+	_deck_dialog.anchor_top = 0.048
+	_deck_dialog.anchor_bottom = 0.930
+	add_child(_deck_dialog)
+	var deck_root_v := VBoxContainer.new()
+	deck_root_v.add_theme_constant_override("separation", 8)
+	_deck_dialog.add_child(deck_root_v)
+	var deck_top_h := HBoxContainer.new()
+	deck_top_h.add_theme_constant_override("separation", 8)
+	deck_root_v.add_child(deck_top_h)
+	_deck_dialog_hdr = Label.new()
+	_deck_dialog_hdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_deck_dialog_hdr.add_theme_font_override("font", UITheme.get_display_font())
+	_deck_dialog_hdr.add_theme_font_size_override("font_size", 17)
+	_deck_dialog_hdr.add_theme_color_override("font_color", UITheme.COL_INK)
+	deck_top_h.add_child(_deck_dialog_hdr)
+	var deck_tip := Label.new()
+	deck_tip.text = "Hold RMB: Info"
+	deck_tip.add_theme_font_size_override("font_size", 11)
+	deck_tip.add_theme_color_override("font_color", UITheme.COL_INK_SOFT)
+	deck_top_h.add_child(deck_tip)
+	var deck_close := Button.new()
+	deck_close.text = "Close"
+	deck_close.custom_minimum_size = Vector2(64, 30)
+	UITheme.style_button(deck_close, Color("#fee2e2"), Color("#fecaca"))
+	deck_close.pressed.connect(func() -> void:
+		_deck_open = false
+		_rebuild_deck_dialog()
+	)
+	deck_top_h.add_child(deck_close)
+	var deck_sc := ScrollContainer.new()
+	deck_sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	deck_sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	deck_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	deck_root_v.add_child(deck_sc)
+	_deck_dialog_body = VBoxContainer.new()
+	_deck_dialog_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_deck_dialog_body.add_theme_constant_override("separation", 8)
+	deck_sc.add_child(_deck_dialog_body)
+
+	# Global Hold-Right-Click Tooltip Card
+	_hold_tooltip = PanelContainer.new()
+	_hold_tooltip.visible = false
+	_hold_tooltip.z_index = 50
+	_hold_tooltip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hold_tooltip.add_theme_stylebox_override("panel", UITheme.make_tooltip_card())
+	add_child(_hold_tooltip)
+	var tip_h := HBoxContainer.new()
+	tip_h.add_theme_constant_override("separation", 8)
+	tip_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hold_tooltip.add_child(tip_h)
+	_tip_icon = TextureRect.new()
+	_tip_icon.custom_minimum_size = Vector2(36, 36)
+	_tip_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_tip_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_tip_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tip_h.add_child(_tip_icon)
+	var tip_v := VBoxContainer.new()
+	tip_v.add_theme_constant_override("separation", 2)
+	tip_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tip_h.add_child(tip_v)
+	_tip_title = Label.new()
+	_tip_title.add_theme_font_override("font", UITheme.get_display_font())
+	_tip_title.add_theme_font_size_override("font_size", 13)
+	tip_v.add_child(_tip_title)
+	_tip_meta = Label.new()
+	_tip_meta.add_theme_font_size_override("font_size", 10)
+	_tip_meta.add_theme_color_override("font_color", UITheme.COL_BLUE)
+	tip_v.add_child(_tip_meta)
+	_tip_desc = Label.new()
+	_tip_desc.custom_minimum_size = Vector2(220, 0)
+	_tip_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tip_desc.add_theme_font_size_override("font_size", 11)
+	tip_v.add_child(_tip_desc)
+
+	# Floating Secondary Color Picker Popover (prevents pushing bottom bar layout)
+	_paint_popover = PanelContainer.new()
+	_paint_popover.visible = false
+	_paint_popover.z_index = 40
+	_paint_popover.add_theme_stylebox_override("panel", UITheme.make_paper_card_3d(Color("#faf3e1"), UITheme.COL_INK, 10, 8, 12, 5))
+	add_child(_paint_popover)
+	var pop_v := VBoxContainer.new()
+	pop_v.add_theme_constant_override("separation", 6)
+	_paint_popover.add_child(pop_v)
+	var pop_hdr := Label.new()
+	pop_hdr.text = "Secondary Color (-1 Ink)"
+	pop_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pop_hdr.add_theme_font_override("font", UITheme.get_display_font())
+	pop_hdr.add_theme_font_size_override("font_size", 12)
+	pop_hdr.add_theme_color_override("font_color", UITheme.COL_INK)
+	pop_v.add_child(pop_hdr)
+	_paint_popover_grid = HFlowContainer.new()
+	_paint_popover_grid.custom_minimum_size = Vector2(216, 0)
+	_paint_popover_grid.add_theme_constant_override("h_separation", 6)
+	_paint_popover_grid.add_theme_constant_override("v_separation", 6)
+	pop_v.add_child(_paint_popover_grid)
+
+func _on_console_rects_changed(tray_r: Rect2, rec_r: Rect2, deck_r: Rect2) -> void:
+	if _items_wrap != null and tray_r.size.x >= 40.0 and tray_r.size.y >= 30.0:
+		_items_wrap.position = tray_r.position
+		_items_wrap.size = tray_r.size
+	if _btn_recipes != null and rec_r.size.x >= 16.0:
+		_btn_recipes.position = rec_r.position
+		_btn_recipes.size = rec_r.size
+	if _btn_deck != null and deck_r.size.x >= 16.0:
+		_btn_deck.position = deck_r.position
+		_btn_deck.size = deck_r.size
+
+func _on_lower_tray_rect_changed(tray_r: Rect2) -> void:
+	if _items_wrap == null or tray_r.size.x < 40.0 or tray_r.size.y < 30.0:
+		return
+	_items_wrap.position = tray_r.position
+	_items_wrap.size = tray_r.size
+
+func _on_spin_requested() -> void:
+	_hide_hold_tooltip()
+	_deck_open = false
+	if _deck_dialog != null:
+		_deck_dialog.visible = false
+	if _draft_overlay != null:
+		_draft_overlay.visible = false
+	var res := run.do_spin()
+	if bool(res.get("ok", false)):
+		_reel_board.set_result(res["result"], true)
+	_refresh_all()
+
+func _show_hold_tooltip(info: Dictionary, gpos: Vector2) -> void:
+	if _hold_tooltip == null or info.is_empty():
+		return
+	var ipath := String(info.get("icon", ""))
+	if ipath != "" and ResourceLoader.exists(ipath):
+		_tip_icon.texture = load(ipath) as Texture2D
+		_tip_icon.visible = true
+	else:
+		_tip_icon.visible = false
+	_tip_title.text = String(info.get("title", ""))
+	_tip_meta.text = String(info.get("meta", ""))
+	_tip_meta.visible = _tip_meta.text != ""
+	_tip_desc.text = String(info.get("desc", ""))
+	_hold_tooltip.visible = true
+	_hold_tooltip.reset_size()
+	var vp := get_viewport_rect().size
+	var tsz := _hold_tooltip.size
+	var pos := gpos + Vector2(14.0, 14.0)
+	pos.x = clampf(pos.x, 8.0, maxf(8.0, vp.x - tsz.x - 10.0))
+	pos.y = clampf(pos.y, 8.0, maxf(8.0, vp.y - tsz.y - 10.0))
+	_hold_tooltip.position = pos
+
+func _hide_hold_tooltip() -> void:
+	if _hold_tooltip != null:
+		_hold_tooltip.visible = false
+
+func _attach_hold_rmb_tooltip(ctrl: Control, info: Dictionary) -> void:
+	ctrl.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_RIGHT:
+			if ev.pressed:
+				_show_hold_tooltip(info, get_global_mouse_position())
+			else:
+				_hide_hold_tooltip()
+	)
+
+func _on_slot_cell_tooltip_show(idx: int, gpos: Vector2) -> void:
+	var grid: Array = run.last_spin_result.get("grid", [])
+	if idx < 0 or idx >= grid.size() or grid[idx] == null:
+		_hide_hold_tooltip()
+		return
+	var card: Dictionary = grid[idx]
+	var sid := String(card["id"])
+	var sym: Dictionary = GameData.SYMBOLS.get(sid, {})
+	var meta_parts: Array[String] = ["Rarity: %s" % String(sym.get("rarity", sym.get("tier", "C")))]
+	if int(card.get("permanent_bonus", 0)) > 0:
+		meta_parts.append("Bonus +%d" % int(card["permanent_bonus"]))
+	if int(card.get("progress", 0)) > 0:
+		meta_parts.append("Progress %d/3" % int(card["progress"]))
+	_show_hold_tooltip({
+		"icon": "res://assets_zine/symbols/%s.png" % sid,
+		"title": String(sym.get("name", sid)),
+		"meta": " · ".join(meta_parts),
+		"desc": String(sym.get("desc", "")),
+	}, gpos)
+
+func _on_slot_cell_clicked(idx: int) -> void:
+	if _swap_mode and run.relics.has("r10"):
+		if _swap_pick_a < 0:
+			_swap_pick_a = idx
+			_reel_board.swap_idx_a = idx
+			_reel_board.queue_redraw()
+		else:
+			run.swap_grid_cells_r10(_swap_pick_a, idx)
+			_swap_pick_a = -1
+			_swap_mode = false
+			_reel_board.swap_mode = false
+			_reel_board.swap_idx_a = -1
+			_refresh_all()
+		return
+	var grid: Array = run.last_spin_result.get("grid", [])
+	if idx < grid.size() and grid[idx] != null and run.relics.has("r09"):
+		run.toggle_pin_relic(int(grid[idx]["uid"]))
+		_refresh_all()
+
+func _on_plot_clicked(plot_id: String) -> void:
+	if selected_bench_idx >= 0:
+		_on_bench_dropped_on_plot(selected_bench_idx, plot_id)
+		return
+	_paint_mode_open = false
+	_refresh_all()
+
+func _on_wall_clicked(_seg_idx: int) -> void:
+	selected_bench_idx = -1
+	_paint_mode_open = false
+	_battlefield.drag_bench_idx = -1
+	_refresh_all()
+
+func _on_plot_drag_merged(src_pid: String, dst_pid: String) -> void:
+	run.merge_plot_onto_plot(src_pid, dst_pid)
+	_refresh_all()
+
+func _on_bench_dropped_on_plot(b_idx: int, plot_id: String) -> void:
+	if run.battle.can_place_tower_on(plot_id) or run.battle.can_place_barracks_on(plot_id):
+		run.deploy_bench_card(b_idx, plot_id)
+	else:
+		run.merge_bench_onto_plot(b_idx, plot_id)
+	selected_bench_idx = -1
+	_battlefield.drag_bench_idx = -1
+	_refresh_all()
+
+func _on_wave_cta_pressed() -> void:
+	if run.phase == "PREP":
+		run.start_wave()
+	elif run.phase == "TAX":
+		run.resolve_tax()
+	elif run.phase == "SHOP":
+		run.finish_shop()
+	_refresh_all()
+
+func _compute_visible_inks() -> Array[String]:
+	var out: Array[String] = []
+	for bc in GameData.COMMON_COLORS:
+		out.append(String(bc))
+	for mc in ["orange", "green", "purple", "brown", "turquoise", "magenta", "prism"]:
+		if int(run.pigments.get(mc, 0)) > 0 or bool(run.discovered_colors.get(mc, false)):
+			out.append(String(mc))
+	return out
+
+func _ink_bottle_tex_path(cid: String) -> String:
+	if cid == "sky_blue":
+		return "res://assets_zine/ui/ink_blue.png"
+	return "res://assets_zine/ui/ink_%s.png" % cid
+
+func _color_symbol_tex_path(cid: String) -> String:
+	match cid:
+		"red": return "res://assets_zine/symbols/s01_red.png"
+		"yellow": return "res://assets_zine/symbols/s02_yellow.png"
+		"sky_blue": return "res://assets_zine/symbols/s03_sky_blue.png"
+		"black": return "res://assets_zine/symbols/s04_black.png"
+		"white": return "res://assets_zine/symbols/s05_white.png"
+		_: return _ink_bottle_tex_path(cid)
+
+func _make_color_icon_rect(cid: String, px: int = 18) -> TextureRect:
+	var tr := TextureRect.new()
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tr.custom_minimum_size = Vector2(px, px)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	var sp := _color_symbol_tex_path(cid)
+	if ResourceLoader.exists(sp):
+		tr.texture = load(sp) as Texture2D
+	return tr
+
+func _make_cost_row(costs: Array, icon_px: int = 17, font_px: int = 12, join_str: String = "+") -> HBoxContainer:
+	var hb := HBoxContainer.new()
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_theme_constant_override("separation", 3)
+	for i in range(costs.size()):
+		if i > 0 and join_str != "":
+			var plus := Label.new()
+			plus.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			plus.text = join_str
+			plus.add_theme_font_size_override("font_size", font_px)
+			plus.add_theme_color_override("font_color", UITheme.COL_INK_SOFT)
+			hb.add_child(plus)
+		var item: Array = costs[i]
+		hb.add_child(_make_color_icon_rect(String(item[0]), icon_px))
+		var num := Label.new()
+		num.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		num.text = String(item[1])
+		num.add_theme_font_override("font", UITheme.get_display_font())
+		num.add_theme_font_size_override("font_size", font_px)
+		num.add_theme_color_override("font_color", UITheme.COL_INK)
+		hb.add_child(num)
+	return hb
+
+func _make_rich_option_btn(lead_icon_path: String, title_txt: String, trailing_node: Control, bg: Color, hover_bg: Color, lead_px: int = 24) -> Button:
+	var btn := Button.new()
+	btn.text = ""
+	btn.custom_minimum_size = Vector2(0, 36)
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UITheme.style_button(btn, bg, hover_bg)
+	var m := MarginContainer.new()
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	m.add_theme_constant_override("margin_left", 8)
+	m.add_theme_constant_override("margin_right", 8)
+	m.add_theme_constant_override("margin_top", 2)
+	m.add_theme_constant_override("margin_bottom", 2)
+	btn.add_child(m)
+	var hb := HBoxContainer.new()
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_theme_constant_override("separation", 6)
+	m.add_child(hb)
+	if lead_icon_path != "" and ResourceLoader.exists(lead_icon_path):
+		var tr := TextureRect.new()
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tr.texture = load(lead_icon_path) as Texture2D
+		tr.custom_minimum_size = Vector2(lead_px, lead_px)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		hb.add_child(tr)
+	var lbl := Label.new()
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.text = title_txt
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	lbl.add_theme_font_size_override("font_size", 12)
+	lbl.add_theme_color_override("font_color", UITheme.COL_INK)
+	hb.add_child(lbl)
+	if trailing_node != null:
+		trailing_node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(trailing_node)
+	return btn
+
+func _ink_label_color(cid: String) -> Color:
+	match cid:
+		"yellow": return Color("#ca8a04")
+		"white": return UITheme.COL_INK_SOFT
+		"black": return UITheme.COL_INK
+		_: return GameData.get_color_hex(cid)
+
+func _sync_ink_bottles() -> void:
+	var target := _compute_visible_inks()
+	if target == _visible_ink_colors and not _ink_count_lbls.is_empty():
+		return
+	_visible_ink_colors = target
+	_ink_count_lbls.clear()
+	_clear_children(_inks_h)
+
+	var icon_px := 30 if target.size() <= 6 else (26 if target.size() <= 9 else 22)
+	_inks_h.add_theme_constant_override("separation", 6 if target.size() <= 6 else 3)
+	for cid in target:
+		var col_v := VBoxContainer.new()
+		col_v.add_theme_constant_override("separation", -1)
+		_inks_h.add_child(col_v)
+		var tpath := _ink_bottle_tex_path(cid)
+		if ResourceLoader.exists(tpath):
+			var itex := TextureRect.new()
+			itex.texture = load(tpath) as Texture2D
+			itex.custom_minimum_size = Vector2(icon_px, icon_px)
+			itex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			itex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			col_v.add_child(itex)
+		var clbl := Label.new()
+		clbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		clbl.add_theme_font_override("font", UITheme.get_display_font())
+		clbl.add_theme_font_size_override("font_size", 11 if target.size() <= 8 else 10)
+		clbl.add_theme_color_override("font_color", _ink_label_color(cid))
+		col_v.add_child(clbl)
+		_ink_count_lbls[cid] = clbl
+
+func _refresh_hud() -> void:
+	if _wave_ribbon != null:
+		_wave_ribbon.wave_text = "WAVE %d/30" % run.wave
+		_wave_ribbon.queue_redraw()
+	if _cycle_badge != null:
+		_cycle_badge.cycle_text = "%d/6" % run.tax_cycle
+		_cycle_badge.queue_redraw()
+	if _reel_board != null:
+		_reel_board.spin_cost_bw = run.get_spin_cost()
+		_reel_board.spin_enabled = run.can_spin()
+		_reel_board.queue_redraw()
+	_hud_hp_lbl.text = "%d/%d" % [run.city_hp, run.max_city_hp]
+	if _heart_rect != null:
+		var hp_ratio := clampf(float(run.city_hp) / maxf(1.0, float(run.max_city_hp)), 0.0, 1.0)
+		_heart_rect.modulate = Color.WHITE if hp_ratio > 0.0 else Color(0.5, 0.5, 0.5, 0.35)
+
+	_sync_ink_bottles()
+	for cid in _ink_count_lbls.keys():
+		var lbl: Label = _ink_count_lbls[cid]
+		lbl.text = "%d" % int(run.pigments.get(cid, 0))
+
+	if _tax_badge != null:
+		var tdue := run.get_tax_due()
+		_tax_badge.tax_text = "%d/%d" % [tdue, tdue]
+		_tax_badge.debt_text = "%d/3" % run.debt_strikes
+		_tax_badge.has_debt = (run.debt_strikes > 0)
+		_tax_badge.tooltip_text = "Cycle Tax Due: %dB / %dW · Debt Strikes: %d/3" % [tdue, tdue, run.debt_strikes]
+		_tax_badge.queue_redraw()
+	_sync_wall_repair()
+
+func _refresh_all() -> void:
+	if _battlefield != null:
+		_battlefield.run_state = run
+	_refresh_hud()
+	_reel_board.spin_enabled = run.can_spin()
+	_reel_board.spin_cost_bw = run.get_spin_cost()
+	_reel_board.deck_count = run.deck.size()
+	var d_ids: Array[String] = []
+	for dc in run.deck:
+		d_ids.append(String(dc["id"]))
+	_reel_board.deck_symbol_ids = d_ids
+	_reel_board.pinned_uid = run.pinned_uid
+	_reel_board.crayon_box_color = run.crayon_box_color
+	if not _reel_board.is_spinning:
+		_reel_board.set_result(run.last_spin_result, false)
+
+	if _btn_recipes != null:
+		var mixable := 0
+		for i in range(run.recipes.size()):
+			if run.can_mix_recipe(i):
+				mixable += 1
+		_btn_recipes.modulate = Color(1.0, 0.96, 0.72, 1.0) if left_tab == "mix" else Color.WHITE
+		_btn_recipes.tooltip_text = "Color Recipes (%d, %d ready)" % [run.recipes.size(), mixable]
+	if _btn_deck != null:
+		_btn_deck.modulate = Color(0.84, 0.96, 1.0, 1.0) if _deck_open else Color.WHITE
+		_btn_deck.tooltip_text = "Symbol Deck (%d cards)" % run.deck.size()
+
+	_rebuild_left_tab()
+	_rebuild_draft_overlay()
+	_rebuild_deck_dialog()
+	_rebuild_bench()
+	_rebuild_inspector()
+
+	var sw_icon := "res://assets_zine/ui/ui_icon_start_wave.png"
+	if run.phase == "PREP":
+		if ResourceLoader.exists(sw_icon): _wave_cta_btn.icon = load(sw_icon) as Texture2D
+		UITheme.style_image_button(_wave_cta_btn)
+		_wave_cta_btn.modulate = Color.WHITE
+		_wave_cta_btn.tooltip_text = "Start Wave %d" % run.wave
+		_wave_cta_btn.disabled = false
+	elif run.phase == "COMBAT":
+		if ResourceLoader.exists(sw_icon): _wave_cta_btn.icon = load(sw_icon) as Texture2D
+		UITheme.style_image_button(_wave_cta_btn)
+		_wave_cta_btn.modulate = Color(0.75, 0.75, 0.75, 0.72)
+		_wave_cta_btn.tooltip_text = "In Combat..."
+		_wave_cta_btn.disabled = true
+	elif run.phase == "TAX":
+		if ResourceLoader.exists("res://assets_zine/ui/ui_tax_scroll.png"):
+			_wave_cta_btn.icon = load("res://assets_zine/ui/ui_tax_scroll.png") as Texture2D
+		UITheme.style_image_button(_wave_cta_btn)
+		_wave_cta_btn.modulate = Color.WHITE
+		_wave_cta_btn.tooltip_text = "Pay Tax (%dB/%dW)" % [run.get_tax_due(), run.get_tax_due()]
+		_wave_cta_btn.disabled = false
+	elif run.phase == "SHOP":
+		if ResourceLoader.exists(sw_icon): _wave_cta_btn.icon = load(sw_icon) as Texture2D
+		UITheme.style_image_button(_wave_cta_btn)
+		_wave_cta_btn.modulate = Color.WHITE
+		_wave_cta_btn.tooltip_text = "Next Wave %d" % (run.wave + 1)
+		_wave_cta_btn.disabled = false
+	elif run.phase == "VICTORY":
+		UITheme.style_image_button(_wave_cta_btn)
+		_wave_cta_btn.modulate = Color(0.75, 0.75, 0.75, 0.65)
+		_wave_cta_btn.tooltip_text = "Page Restored!"
+		_wave_cta_btn.disabled = true
+	else:
+		UITheme.style_image_button(_wave_cta_btn)
+		_wave_cta_btn.modulate = Color(0.75, 0.75, 0.75, 0.65)
+		_wave_cta_btn.tooltip_text = "Defeated"
+		_wave_cta_btn.disabled = true
+
+func _clear_children(node: Node) -> void:
+	for ch in node.get_children():
+		ch.queue_free()
+
+func _style_icon_option_btn(btn: Button, icon_path: String, title_txt: String, bg: Color, hover_bg: Color, icon_px: int = 30) -> void:
+	btn.text = title_txt
+	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	btn.add_theme_constant_override("icon_max_width", icon_px)
+	if icon_path != "" and ResourceLoader.exists(icon_path):
+		btn.icon = load(icon_path) as Texture2D
+	UITheme.style_button(btn, bg, hover_bg)
+
+func _animate_draft_cards(cards: Array[Control], header: Control, footer: Control) -> void:
+	if _draft_overlay == null:
+		return
+	_draft_overlay.modulate.a = 0.0
+	var tw_ov := _draft_overlay.create_tween()
+	tw_ov.tween_property(_draft_overlay, "modulate:a", 1.0, 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if header != null:
+		header.modulate.a = 0.0
+		var tw_h := header.create_tween()
+		tw_h.tween_property(header, "modulate:a", 1.0, 0.20).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	for i in range(cards.size()):
+		var card := cards[i]
+		card.modulate.a = 0.0
+		card.offset_left = 92.0
+		card.offset_right = 92.0
+		var tw := card.create_tween()
+		tw.tween_interval(0.06 + float(i) * 0.14)
+		tw.set_parallel(true)
+		tw.tween_property(card, "offset_left", 0.0, 0.34).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(card, "offset_right", 0.0, 0.34).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(card, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if footer != null:
+		footer.modulate.a = 0.0
+		var tw_f := footer.create_tween()
+		tw_f.tween_interval(0.06 + float(cards.size()) * 0.14)
+		tw_f.tween_property(footer, "modulate:a", 1.0, 0.20).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+func _add_ribbon_slot(rarity: String, icon_path: String, title_txt: String, desc_txt: String, on_click: Callable, min_h: float = 102.0) -> RibbonChoiceButton:
+	var slot := Control.new()
+	slot.custom_minimum_size = Vector2(0, min_h + 4.0)
+	slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slot.clip_contents = false
+	_draft_body.add_child(slot)
+	var rb := RibbonChoiceButton.new()
+	rb.setup(rarity, icon_path, title_txt, desc_txt)
+	rb.custom_minimum_size = Vector2(0, min_h)
+	rb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rb.pressed.connect(on_click)
+	slot.add_child(rb)
+	return rb
+
+func _compute_draft_sig() -> String:
+	if _reel_board != null and _reel_board.is_spinning:
+		return ""
+	if run.phase == "TAX":
+		return "tax:%d:%d:%d" % [run.tax_cycle, run.debt_black, run.debt_white]
+	if run.phase == "RELIC_DRAFT":
+		return "rel:%s" % ",".join(run.pending_relic_draft)
+	if run.phase == "SHOP":
+		var shop_flags := PackedStringArray()
+		for off in run.shop_offers:
+			shop_flags.append("1" if bool(off.get("bought", false)) else "0")
+		return "shop:%d:%d:%s:%d:%d" % [run.wave, run.tax_cycle, ",".join(shop_flags), int(run.pigments.get("black", 0)), int(run.pigments.get("white", 0))]
+	if not run.pending_builder_draft.is_empty():
+		var opts: Array = run.pending_builder_draft.get("options", [])
+		var op_s := PackedStringArray()
+		for o in opts:
+			op_s.append(String(o))
+		return "bld:%s:%s" % [String(run.pending_builder_draft.get("kind", "")), ",".join(op_s)]
+	if not run.pending_symbol_draft.is_empty():
+		var syms := PackedStringArray()
+		for s in run.pending_symbol_draft:
+			syms.append(String(s))
+		return "sym:%s:%s:%d:%d" % [run.phase, ",".join(syms), run.reroll_tokens, run.total_spins]
+	return ""
+
+func _relic_icon_path(rid: String) -> String:
+	var rnum := maxi(1, int(String(rid).substr(1)))
+	var charm_idx := ((rnum - 1) % 12) + 1
+	var cpath := "res://assets_zine/relics/charm_%02d.png" % charm_idx
+	return cpath if ResourceLoader.exists(cpath) else "res://assets_zine/ui/ui_tab_relics.png"
+
+func _rebuild_draft_overlay() -> void:
+	if _draft_overlay == null or _draft_body == null:
+		return
+	var sig := _compute_draft_sig()
+	if sig == "":
+		_last_draft_sig = ""
+		_clear_children(_draft_body)
+		_draft_overlay.visible = false
+		return
+	if sig == _last_draft_sig and _draft_overlay.visible:
+		return
+	_last_draft_sig = sig
+	_deck_open = false
+	if _deck_dialog != null:
+		_deck_dialog.visible = false
+	_clear_children(_draft_body)
+
+	if run.phase == "TAX":
+		_draft_overlay.visible = true
+		var lbl := Label.new()
+		lbl.text = "TAX CYCLE %d/6 · STEP 1/3" % run.tax_cycle
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.add_theme_font_override("font", UITheme.get_display_font())
+		lbl.add_theme_font_size_override("font_size", 20)
+		_draft_body.add_child(lbl)
+		var sub := Label.new()
+		sub.text = "Pay Ink Tax -> Pick 1 Symbol -> Pick 1 Item"
+		sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sub.add_theme_font_size_override("font_size", 11)
+		sub.add_theme_color_override("font_color", UITheme.COL_INK_SOFT)
+		_draft_body.add_child(sub)
+		var due_h := HBoxContainer.new()
+		due_h.alignment = BoxContainer.ALIGNMENT_CENTER
+		due_h.add_theme_constant_override("separation", 6)
+		var due_pre := Label.new()
+		due_pre.text = "Due:"
+		due_pre.add_theme_font_size_override("font_size", 14)
+		due_h.add_child(due_pre)
+		due_h.add_child(_make_cost_row([["black", str(run.get_tax_due())], ["white", str(run.get_tax_due())]], 20, 15, "+"))
+		_draft_body.add_child(due_h)
+		var debt_h := HBoxContainer.new()
+		debt_h.alignment = BoxContainer.ALIGNMENT_CENTER
+		debt_h.add_theme_constant_override("separation", 6)
+		var debt_pre := Label.new()
+		debt_pre.text = "Debt:"
+		debt_pre.add_theme_font_size_override("font_size", 12)
+		debt_pre.add_theme_color_override("font_color", UITheme.COL_INK_SOFT)
+		debt_h.add_child(debt_pre)
+		debt_h.add_child(_make_cost_row([["black", str(run.debt_black)], ["white", str(run.debt_white)]], 16, 12, "/"))
+		_draft_body.add_child(debt_h)
+		var pay_btn := Button.new()
+		_style_icon_option_btn(pay_btn, "res://assets_zine/ui/ui_tax_scroll.png", "Confirm Tax Payment", Color("#fde047"), Color("#facc15"))
+		pay_btn.pressed.connect(func() -> void:
+			run.resolve_tax()
+			_refresh_all()
+		)
+		_draft_body.add_child(pay_btn)
+		return
+
+	if run.phase == "RELIC_DRAFT":
+		_draft_overlay.visible = true
+		var hdr := Label.new()
+		hdr.text = "CHOOSE 1 ITEM · STEP 3/3"
+		hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		hdr.add_theme_font_override("font", UITheme.get_display_font())
+		hdr.add_theme_font_size_override("font_size", 19)
+		_draft_body.add_child(hdr)
+		var cards: Array[Control] = []
+		for rid in run.pending_relic_draft:
+			var rdef: Dictionary = GameData.RELICS[rid]
+			var r_id := String(rid)
+			var rb := _add_ribbon_slot("U", _relic_icon_path(r_id), String(rdef["name"]), String(rdef["desc"]), func() -> void:
+				run.pick_relic(r_id)
+				_refresh_all()
+			)
+			cards.append(rb)
+		var skip_r := Button.new()
+		skip_r.text = "Skip Item"
+		skip_r.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		skip_r.custom_minimum_size = Vector2(120, 32)
+		UITheme.style_button(skip_r)
+		skip_r.pressed.connect(func() -> void:
+			run.pick_relic("")
+			_refresh_all()
+		)
+		_draft_body.add_child(skip_r)
+		_animate_draft_cards(cards, hdr, skip_r)
+		return
+
+	if run.phase == "SHOP":
+		_draft_overlay.visible = true
+		var sh_h := HBoxContainer.new()
+		sh_h.alignment = BoxContainer.ALIGNMENT_CENTER
+		sh_h.add_theme_constant_override("separation", 6)
+		_draft_body.add_child(sh_h)
+		var sh_lbl := Label.new()
+		sh_lbl.text = "CYCLE %d SHOP" % run.tax_cycle
+		sh_lbl.add_theme_font_override("font", UITheme.get_display_font())
+		sh_lbl.add_theme_font_size_override("font_size", 20)
+		sh_h.add_child(sh_lbl)
+		sh_h.add_child(_make_color_icon_rect("black", 18))
+		sh_h.add_child(_make_color_icon_rect("white", 18))
+
+		for i in range(run.shop_offers.size()):
+			var off: Dictionary = run.shop_offers[i]
+			var label := ""
+			var ip := "res://assets_zine/ui/ui_tab_shop.png"
+			var ok := not bool(off.get("bought", false))
+			if String(off["kind"]) == "recipe":
+				var rc_c := String(off["recipe"]["out_color"])
+				label = "Buy %s Recipe" % GameData.get_color_name(rc_c)
+				ip = _ink_bottle_tex_path(rc_c)
+			elif String(off["kind"]) == "tower_card":
+				var tid_s := String(off["id"])
+				label = "Buy %s Card" % String(GameData.TOWERS[tid_s]["name"])
+				ip = "res://assets_zine/towers/%s.png" % ("t12_prism" if tid_s == "t12b_mini_prism" else tid_s)
+			elif String(off["kind"]) == "barracks_card":
+				var bid_s := String(off["id"])
+				label = "Buy %s Card" % String(GameData.BARRACKS[bid_s]["name"])
+				ip = "res://assets_zine/barracks/%s.png" % bid_s
+			else:
+				label = "Buy +1 Symbol Removal"
+				ip = "res://assets_zine/symbols/s27_eraser.png"
+			var trailing_box := HBoxContainer.new()
+			trailing_box.add_theme_constant_override("separation", 6)
+			trailing_box.add_child(_make_cost_row([["black", str(int(off["cost_black"]))], ["white", str(int(off["cost_white"]))]], 17, 12, "+"))
+			if not ok:
+				var sold_l := Label.new()
+				sold_l.text = "[SOLD]"
+				sold_l.add_theme_font_override("font", UITheme.get_display_font())
+				sold_l.add_theme_font_size_override("font_size", 11)
+				sold_l.add_theme_color_override("font_color", UITheme.COL_INK_SOFT)
+				trailing_box.add_child(sold_l)
+			var sb := _make_rich_option_btn(ip, label, trailing_box, Color("#fce7f3") if ok else Color("#f5f5f4"), Color("#fbcfe8"), 24)
+			sb.disabled = not ok
+			var oi := i
+			sb.pressed.connect(func() -> void:
+				run.buy_shop_offer(oi)
+				_refresh_all()
+			)
+			_draft_body.add_child(sb)
+
+		var done_b := Button.new()
+		done_b.text = "Continue -> Wave %d" % (run.wave + 1)
+		done_b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		done_b.custom_minimum_size = Vector2(180, 36)
+		UITheme.style_button(done_b, Color("#dcfce7"), Color("#bbf7d0"))
+		done_b.pressed.connect(func() -> void:
+			run.finish_shop()
+			_refresh_all()
+		)
+		_draft_body.add_child(done_b)
+		return
+
+	if not run.pending_builder_draft.is_empty():
+		_draft_overlay.visible = true
+		var kind := String(run.pending_builder_draft["kind"])
+		var bh := Label.new()
+		bh.text = "BUILDER DRAFT 1/%d TO BENCH" % run.pending_builder_draft["options"].size()
+		bh.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		bh.add_theme_font_override("font", UITheme.get_display_font())
+		bh.add_theme_font_size_override("font_size", 19)
+		_draft_body.add_child(bh)
+		var opts: Array = run.pending_builder_draft["options"]
+		var cards: Array[Control] = []
+		for i in range(opts.size()):
+			var oid := String(opts[i])
+			var info: Dictionary = GameData.TOWERS[oid] if kind == "tower" else GameData.BARRACKS[oid]
+			var folder := "towers" if kind == "tower" else "barracks"
+			var tex_oid := "t12_prism" if oid == "t12b_mini_prism" else oid
+			var tier_str := String(info.get("tier", "C"))
+			var idx_c := i
+			var ob := _add_ribbon_slot(tier_str, "res://assets_zine/%s/%s.png" % [folder, tex_oid], String(info["name"]), String(info.get("desc", info.get("role", ""))), func() -> void:
+				run.pick_builder_draft(idx_c)
+				_refresh_all()
+			)
+			cards.append(ob)
+		_animate_draft_cards(cards, bh, null)
+		return
+
+	if not run.pending_symbol_draft.is_empty():
+		_draft_overlay.visible = true
+		var sh := HBoxContainer.new()
+		sh.add_theme_constant_override("separation", 8)
+		_draft_body.add_child(sh)
+		var slbl := Label.new()
+		slbl.text = "PICK 1 SYMBOL · STEP 2/3" if run.phase == "TAX_SYMBOL_DRAFT" else "PICK 1 SYMBOL"
+		slbl.add_theme_font_override("font", UITheme.get_display_font())
+		slbl.add_theme_font_size_override("font_size", 19 if run.phase == "TAX_SYMBOL_DRAFT" else 21)
+		slbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sh.add_child(slbl)
+		var rbtn := Button.new()
+		rbtn.text = "Reroll (%d)" % run.reroll_tokens
+		rbtn.disabled = run.reroll_tokens <= 0
+		UITheme.style_button(rbtn)
+		rbtn.pressed.connect(func() -> void:
+			run.reroll_symbol_draft()
+			_refresh_all()
+		)
+		sh.add_child(rbtn)
+		var slot_h := 92.0 if run.pending_symbol_draft.size() >= 4 else 102.0
+		var cards: Array[Control] = []
+		for sid in run.pending_symbol_draft:
+			var sdef: Dictionary = GameData.SYMBOLS[sid]
+			var s_id := String(sid)
+			var rar := String(sdef.get("rarity", "C"))
+			var sb := _add_ribbon_slot(rar, "res://assets_zine/symbols/%s.png" % s_id, String(sdef["name"]), String(sdef["desc"]), func() -> void:
+				run.pick_symbol_draft(s_id)
+				_refresh_all()
+			, slot_h)
+			cards.append(sb)
+		var skip_s := Button.new()
+		skip_s.text = "Skip"
+		skip_s.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		skip_s.custom_minimum_size = Vector2(120, 32)
+		UITheme.style_button(skip_s)
+		skip_s.pressed.connect(func() -> void:
+			run.skip_symbol_draft()
+			_refresh_all()
+		)
+		_draft_body.add_child(skip_s)
+		_animate_draft_cards(cards, sh, skip_s)
+		return
+
+	_last_draft_sig = ""
+	_draft_overlay.visible = false
+
+func _rebuild_left_tab() -> void:
+	_clear_children(_left_tab_body)
+	if _items_banner_rect != null:
+		_items_banner_rect.visible = true
+	if _items_banner_lbl != null:
+		_items_banner_lbl.text = "ITEMS & RELICS" if left_tab == "item" else "COLOR RECIPES"
+	if _tab_scroll != null:
+		_tab_scroll.offset_top = 14.0
+
+	if left_tab == "item":
+		if (run.relics.has("r10") or (run.relics.has("r24") and not run.telescope_used_cycle)) and run.phase == "PREP":
+			var rel_h := HBoxContainer.new()
+			rel_h.add_theme_constant_override("separation", 6)
+			_left_tab_body.add_child(rel_h)
+			if run.relics.has("r10"):
+				var b10 := Button.new()
+				b10.text = "Swap 2 Cells" if not _swap_mode else "Pick 2 cells..."
+				UITheme.style_button(b10, Color("#fef9c3"), Color("#fde047"))
+				b10.pressed.connect(func() -> void:
+					_swap_mode = not _swap_mode
+					_swap_pick_a = -1
+					_reel_board.swap_mode = _swap_mode
+					_reel_board.swap_idx_a = -1
+					_refresh_all()
+				)
+				rel_h.add_child(b10)
+			if run.relics.has("r24") and not run.telescope_used_cycle:
+				var b24 := Button.new()
+				b24.text = "Telescope ON" if run.telescope_armed else "Activate All-Adj"
+				UITheme.style_button(b24, Color("#fbcfe8"), Color("#f9a8d4"))
+				b24.pressed.connect(func() -> void:
+					run.activate_telescope()
+					_refresh_all()
+				)
+				rel_h.add_child(b24)
+
+		if not run.relics.is_empty():
+			var r_grid := HFlowContainer.new()
+			r_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			r_grid.add_theme_constant_override("h_separation", 8)
+			r_grid.add_theme_constant_override("v_separation", 6)
+			_left_tab_body.add_child(r_grid)
+			for rid in run.relics:
+				var rdef: Dictionary = GameData.RELICS[rid]
+				var rnum := maxi(1, int(String(rid).substr(1)))
+				var charm_idx := ((rnum - 1) % 12) + 1
+				var cpath := "res://assets_zine/relics/charm_%02d.png" % charm_idx
+				var icon_p := cpath if ResourceLoader.exists(cpath) else "res://assets_zine/ui/ui_tab_relics.png"
+				var charm_box := PanelContainer.new()
+				charm_box.custom_minimum_size = Vector2(44, 44)
+				charm_box.tooltip_text = "%s — %s" % [String(rdef["name"]), String(rdef["desc"])]
+				charm_box.add_theme_stylebox_override("panel", UITheme.make_transparent_panel(2, 2))
+				var ric := TextureRect.new()
+				ric.texture = load(icon_p) as Texture2D
+				ric.custom_minimum_size = Vector2(40, 40)
+				ric.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				ric.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				charm_box.add_child(ric)
+				_attach_hold_rmb_tooltip(charm_box, {
+					"icon": icon_p,
+					"title": String(rdef["name"]),
+					"meta": "Relic Charm",
+					"desc": String(rdef["desc"]),
+				})
+				r_grid.add_child(charm_box)
+
+	elif left_tab == "mix":
+		for i in range(run.recipes.size()):
+			var rec: Dictionary = run.recipes[i]
+			var cost_pairs: Array = []
+			for c in rec["inputs"].keys():
+				cost_pairs.append([String(c), str(int(rec["inputs"][c]))])
+			var ok := run.can_mix_recipe(i)
+			var out_c := String(rec["out_color"])
+			var trailing := _make_cost_row(cost_pairs, 17, 12, "+")
+			var btn := _make_rich_option_btn(_ink_bottle_tex_path(out_c), "Mix %s (+%d) · %d%%" % [GameData.get_color_name(out_c), int(rec["out_qty"]), int(round(float(rec["rate"]) * 100.0))], trailing, Color("#ffedd5") if ok else Color("#f5f5f4"), Color("#fed7aa"), 22)
+			btn.disabled = not ok
+			var ri := i
+			btn.pressed.connect(func() -> void:
+				run.mix_recipe(ri)
+				_refresh_all()
+			)
+			_left_tab_body.add_child(btn)
+
+func _rebuild_deck_dialog() -> void:
+	if _deck_dialog == null or _deck_dialog_body == null:
+		return
+	if not _deck_open or (_draft_overlay != null and _draft_overlay.visible):
+		_deck_dialog.visible = false
+		return
+	_deck_dialog.visible = true
+	_deck_dialog_hdr.text = "SYMBOL DECK (%d) · Removals: %d" % [run.deck.size(), run.removal_tokens]
+	_clear_children(_deck_dialog_body)
+
+	var flow := HFlowContainer.new()
+	flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	flow.add_theme_constant_override("h_separation", 8)
+	flow.add_theme_constant_override("v_separation", 8)
+	_deck_dialog_body.add_child(flow)
+
+	var can_remove := run.removal_tokens > 0 and run.phase == "PREP" and run.deck.size() > 1
+	var grouped: Array[Dictionary] = []
+	var grp_idx: Dictionary = {}
+	for card in run.deck:
+		var c_sid := String(card["id"])
+		var c_uid := int(card["uid"])
+		var prog := int(card.get("progress", 0))
+		var bon := int(card.get("permanent_bonus", 0))
+		if not grp_idx.has(c_sid):
+			grp_idx[c_sid] = grouped.size()
+			grouped.append({"id": c_sid, "uids": [c_uid], "max_prog": prog, "max_bonus": bon})
+		else:
+			var g: Dictionary = grouped[int(grp_idx[c_sid])]
+			g["uids"].append(c_uid)
+			g["max_prog"] = maxi(int(g["max_prog"]), prog)
+			g["max_bonus"] = maxi(int(g["max_bonus"]), bon)
+
+	for grp in grouped:
+		var sid := String(grp["id"])
+		var uids: Array = grp["uids"]
+		var cnt := uids.size()
+		var sdef: Dictionary = GameData.SYMBOLS.get(sid, {})
+		var rar := String(sdef.get("rarity", sdef.get("tier", "C")))
+		var pal := RibbonChoiceButton.rarity_palette(rar)
+		var accent: Color = pal["accent"]
+		var bg_col: Color = pal["bg"]
+		var spath := "res://assets_zine/symbols/%s.png" % sid
+		var sname := String(sdef.get("name", sid))
+		var sdesc := String(sdef.get("desc", ""))
+
+		var cell := Control.new()
+		cell.custom_minimum_size = Vector2(58, 58)
+		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		flow.add_child(cell)
+
+		var tile := PanelContainer.new()
+		tile.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		tile.offset_top = 4.0
+		tile.offset_right = -4.0
+		tile.tooltip_text = "%s x%d (%s) — Hold RMB for details" % [sname, cnt, String(pal["badge"])]
+		var t_sb := UITheme.make_paper_card_3d(bg_col, accent, 4, 4, 8, 2)
+		t_sb.border_width_bottom = 3
+		tile.add_theme_stylebox_override("panel", t_sb)
+		cell.add_child(tile)
+
+		if ResourceLoader.exists(spath):
+			var ic := TextureRect.new()
+			ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			ic.texture = load(spath) as Texture2D
+			ic.custom_minimum_size = Vector2(34, 34)
+			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			tile.add_child(ic)
+
+		var cnt_lbl := Label.new()
+		cnt_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cnt_lbl.text = "%d" % cnt
+		cnt_lbl.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		cnt_lbl.offset_left = 5.0
+		cnt_lbl.offset_top = 3.0
+		cnt_lbl.add_theme_font_override("font", UITheme.get_display_font())
+		cnt_lbl.add_theme_font_size_override("font_size", 11)
+		cnt_lbl.add_theme_color_override("font_color", UITheme.COL_INK)
+		cnt_lbl.add_theme_constant_override("outline_size", 3)
+		cnt_lbl.add_theme_color_override("font_outline_color", Color("#fffef9"))
+		cell.add_child(cnt_lbl)
+
+		var extra := ""
+		if sid == "s39_blueprint" and int(grp["max_prog"]) > 0:
+			extra = "%d/3" % int(grp["max_prog"])
+		elif int(grp["max_bonus"]) > 0:
+			extra = "+%d" % int(grp["max_bonus"])
+		if extra != "":
+			var badge := Label.new()
+			badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			badge.text = extra
+			badge.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+			badge.offset_left = 2.0
+			badge.offset_top = -14.0
+			badge.add_theme_font_size_override("font_size", 10)
+			badge.add_theme_color_override("font_color", Color("#ffffff"))
+			var b_sb := StyleBoxFlat.new()
+			b_sb.bg_color = UITheme.COL_INK
+			b_sb.set_corner_radius_all(4)
+			b_sb.content_margin_left = 3
+			b_sb.content_margin_right = 3
+			badge.add_theme_stylebox_override("normal", b_sb)
+			cell.add_child(badge)
+
+		_attach_hold_rmb_tooltip(tile, {
+			"icon": spath,
+			"title": "%s (×%d)" % [sname, cnt] if extra == "" else "%s (×%d) [%s]" % [sname, cnt, extra],
+			"meta": "Owned: %d · Rarity: %s" % [cnt, String(pal["badge"])],
+			"desc": sdesc,
+		})
+
+		if can_remove:
+			var rm := Button.new()
+			rm.text = "×"
+			rm.focus_mode = Control.FOCUS_NONE
+			rm.mouse_filter = Control.MOUSE_FILTER_STOP
+			rm.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+			rm.tooltip_text = "Remove 1 %s (-1 Removal)" % sname
+			rm.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			rm.offset_left = -20.0
+			rm.offset_top = 0.0
+			rm.offset_right = -1.0
+			rm.offset_bottom = 20.0
+			var rm_n := StyleBoxEmpty.new()
+			var rm_h := StyleBoxFlat.new()
+			rm_h.bg_color = Color(0.12, 0.10, 0.08, 0.14)
+			rm_h.set_corner_radius_all(8)
+			var rm_p := rm_h.duplicate() as StyleBoxFlat
+			rm_p.bg_color = Color(0.12, 0.10, 0.08, 0.24)
+			rm.add_theme_stylebox_override("normal", rm_n)
+			rm.add_theme_stylebox_override("hover", rm_h)
+			rm.add_theme_stylebox_override("pressed", rm_p)
+			rm.add_theme_stylebox_override("focus", rm_n)
+			rm.add_theme_color_override("font_color", Color("#1c1917"))
+			rm.add_theme_color_override("font_hover_color", Color("#dc2626"))
+			rm.add_theme_color_override("font_pressed_color", Color("#000000"))
+			rm.add_theme_font_size_override("font_size", 14)
+			rm.add_theme_constant_override("outline_size", 2)
+			rm.add_theme_color_override("font_outline_color", Color("#fffef9"))
+			var cuid := int(uids[uids.size() - 1])
+			rm.pressed.connect(func() -> void:
+				run.remove_deck_card(cuid)
+				_refresh_all()
+			)
+			cell.add_child(rm)
+
+func _rebuild_bench() -> void:
+	_clear_children(_bench_flow)
+	for i in range(run.bench.size()):
+		var card: Dictionary = run.bench[i]
+		var is_t := String(card["kind"]) == "tower"
+		var info: Dictionary = GameData.TOWERS[card["id"]] if is_t else GameData.BARRACKS[card["id"]]
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(46, 58)
+		btn.text = ""
+		btn.tooltip_text = "%s%s — Click to select & deploy" % [String(info["name"]), "*" if int(card.get("waves_waiting", 0)) > 0 else ""]
+		var ipath := "res://assets_zine/%s/%s.png" % ["towers" if is_t else "barracks", ("t12_prism" if String(card["id"]) == "t12b_mini_prism" else String(card["id"]))]
+		if ResourceLoader.exists(ipath):
+			btn.icon = load(ipath)
+			btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			btn.expand_icon = true
+		_attach_hold_rmb_tooltip(btn, {
+			"icon": ipath,
+			"title": String(info.get("name", card["id"])),
+			"meta": "Tower Card" if is_t else "Barracks Card",
+			"desc": String(info.get("desc", info.get("role", ""))),
+		})
+		var base_c := GameData.get_color_hex(String(info.get("color", "orange")))
+		var bg := base_c.lerp(Color("#fcf7ea"), 0.64)
+		if selected_bench_idx == i:
+			bg = Color("#fde047")
+		UITheme.style_button(btn, bg, bg.lightened(0.12), base_c.darkened(0.15), UITheme.COL_INK, 10)
+		var bi := i
+		btn.pressed.connect(func() -> void:
+			selected_bench_idx = -1 if selected_bench_idx == bi else bi
+			_battlefield.drag_bench_idx = selected_bench_idx
+			_refresh_all()
+		)
+		_bench_flow.add_child(btn)
+
+	if selected_bench_idx >= 0 and selected_bench_idx < run.bench.size():
+		var rec_b := Button.new()
+		rec_b.text = "Recycle +1"
+		if ResourceLoader.exists("res://assets_zine/symbols/s04_black.png"):
+			rec_b.icon = load("res://assets_zine/symbols/s04_black.png") as Texture2D
+		rec_b.add_theme_constant_override("icon_max_width", 16)
+		UITheme.style_button(rec_b, Color("#e2e8f0"), Color("#cbd5e1"), UITheme.COL_INK, UITheme.COL_INK, 10)
+		rec_b.pressed.connect(func() -> void:
+			run.recycle_bench_card(selected_bench_idx, true)
+			selected_bench_idx = -1
+			_battlefield.drag_bench_idx = -1
+			_refresh_all()
+		)
+		_bench_flow.add_child(rec_b)
+
+func _get_active_wall_idx() -> int:
+	if run == null or run.battle == null or run.battle.walls.is_empty():
+		return -1
+	var wi := _battlefield.selected_wall_idx if _battlefield != null else 2
+	if wi < 0 or wi >= run.battle.walls.size():
+		wi = 2
+	var cur_w: Dictionary = run.battle.walls[wi]
+	if float(cur_w["hp"]) >= float(cur_w["max_hp"]) - 0.1:
+		var best_wi := -1
+		var best_ratio := 0.999
+		for pass_rep in [true, false]:
+			for idx_w in range(run.battle.walls.size()):
+				var w0: Dictionary = run.battle.walls[idx_w]
+				var r0 := float(w0["hp"]) / maxf(1.0, float(w0["max_hp"]))
+				if r0 < best_ratio and (not pass_rep or run.battle.can_repair_wall(idx_w)):
+					best_ratio = r0
+					best_wi = idx_w
+			if best_wi >= 0:
+				break
+		if best_wi >= 0:
+			wi = best_wi
+			if _battlefield != null:
+				_battlefield.selected_wall_idx = wi
+	return wi
+
+func _ensure_wall_repair_ui() -> void:
+	if _wall_repair_box == null or (_wr_rep_btn != null and is_instance_valid(_wr_rep_btn)):
+		return
+	_clear_children(_wall_repair_box)
+	var wr_card := PanelContainer.new()
+	wr_card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	wr_card.custom_minimum_size = Vector2(158, 46)
+	wr_card.add_theme_stylebox_override("panel", UITheme.make_paper_card_3d(Color("#f7efe0"), UITheme.COL_INK, 8, 4, 8, 2))
+	_wall_repair_box.add_child(wr_card)
+
+	var wr_h := HBoxContainer.new()
+	wr_h.add_theme_constant_override("separation", 6)
+	wr_card.add_child(wr_h)
+	if ResourceLoader.exists("res://assets_zine/ui/ui_icon_brick.png"):
+		var brk := TextureRect.new()
+		brk.texture = load("res://assets_zine/ui/ui_icon_brick.png") as Texture2D
+		brk.custom_minimum_size = Vector2(22, 18)
+		brk.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		brk.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		wr_h.add_child(brk)
+
+	var wr_v := VBoxContainer.new()
+	wr_v.add_theme_constant_override("separation", 2)
+	wr_h.add_child(wr_v)
+
+	_wr_lbl = Label.new()
+	_wr_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_wr_lbl.add_theme_font_size_override("font_size", 10)
+	wr_v.add_child(_wr_lbl)
+
+	_wr_bar = ProgressBar.new()
+	_wr_bar.custom_minimum_size = Vector2(118, 11)
+	_wr_bar.min_value = 0.0
+	_wr_bar.show_percentage = false
+	var sb_bg := StyleBoxFlat.new()
+	sb_bg.bg_color = Color("#b8b2a6")
+	sb_bg.border_color = UITheme.COL_INK
+	sb_bg.set_border_width_all(2)
+	sb_bg.set_corner_radius_all(4)
+	_wr_bar_fill = StyleBoxFlat.new()
+	_wr_bar_fill.bg_color = Color("#e11d48").lerp(Color("#f59e0b"), 0.25)
+	_wr_bar_fill.set_corner_radius_all(3)
+	_wr_bar.add_theme_stylebox_override("background", sb_bg)
+	_wr_bar.add_theme_stylebox_override("fill", _wr_bar_fill)
+	wr_v.add_child(_wr_bar)
+
+	_wr_rep_btn = Button.new()
+	_wr_rep_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_wr_rep_btn.custom_minimum_size = Vector2(112, 44)
+	_wr_rep_btn.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_wr_rep_btn.focus_mode = Control.FOCUS_NONE
+	_wr_rep_btn.add_theme_constant_override("icon_max_width", 18)
+	_wr_rep_btn.pressed.connect(func() -> void:
+		var wi := _get_active_wall_idx()
+		if wi < 0 or wi >= run.battle.walls.size():
+			return
+		var wcol := String(run.battle.walls[wi].get("color", "red"))
+		if run.repair_wall(wi, wcol):
+			_refresh_all()
+			if _battlefield != null:
+				_battlefield.queue_redraw()
+	)
+	_wall_repair_box.add_child(_wr_rep_btn)
+	_wr_styled_col = ""
+
+func _sync_wall_repair() -> void:
+	_ensure_wall_repair_ui()
+	if _wr_rep_btn == null or not is_instance_valid(_wr_rep_btn):
+		return
+	var wi := _get_active_wall_idx()
+	if wi < 0:
+		return
+	var w: Dictionary = run.battle.walls[wi]
+	var wall_col := String(w.get("color", "red"))
+	var col_def: Dictionary = GameData.COLORS.get(wall_col, {})
+	var col_short := String(col_def.get("short", "Red"))
+	var col_name := GameData.get_color_name(wall_col)
+	var col_hex := Color(String(col_def.get("hex", "#e11d48")))
+
+	_wr_lbl.text = "%s (%d/%d)" % [String(w["name"]), int(ceil(float(w["hp"]))), int(w["max_hp"])]
+	_wr_bar.max_value = maxf(1.0, float(w["max_hp"]))
+	_wr_bar.value = float(w["hp"])
+	_wr_bar_fill.bg_color = col_hex.lerp(Color("#f59e0b"), 0.25)
+
+	if wall_col != _wr_styled_col:
+		_wr_styled_col = wall_col
+		_wr_rep_btn.text = "Repair -1"
+		var sym_p := _color_symbol_tex_path(wall_col)
+		_wr_rep_btn.icon = (load(sym_p) as Texture2D) if ResourceLoader.exists(sym_p) else null
+		_wr_rep_btn.add_theme_constant_override("icon_max_width", 20)
+		UITheme.style_button(
+			_wr_rep_btn,
+			col_hex.lerp(Color("#fffef9"), 0.78),
+			col_hex.lerp(Color("#fffef9"), 0.60),
+			UITheme.COL_INK,
+			UITheme.COL_INK,
+			11
+		)
+
+	var can_rep := run.battle.can_repair_wall(wi) and int(run.pigments.get(wall_col, 0)) >= 1
+	_wr_rep_btn.disabled = not can_rep
+	if not run.battle.can_repair_wall(wi):
+		_wr_rep_btn.tooltip_text = "%s is at full HP or Breach-Locked (click any wall to select)" % String(w["name"])
+	elif int(run.pigments.get(wall_col, 0)) < 1:
+		_wr_rep_btn.tooltip_text = "Need 1 %s Ink to repair %s" % [col_name, String(w["name"])]
+	else:
+		_wr_rep_btn.tooltip_text = "Repair %s (+35%% HP, -1 %s Ink)" % [String(w["name"]), col_name]
+
+func _rebuild_wall_repair() -> void:
+	_sync_wall_repair()
+
+func _position_paint_popover() -> void:
+	if _paint_popover == null or not _paint_popover.visible or _paint_anchor_btn == null or not is_instance_valid(_paint_anchor_btn):
+		return
+	_paint_popover.reset_size()
+	var br: Rect2 = _paint_anchor_btn.get_global_rect()
+	var psz: Vector2 = _paint_popover.size
+	var vp: Vector2 = get_viewport_rect().size
+	var px := clampf(br.get_center().x - psz.x * 0.5, 8.0, maxf(8.0, vp.x - psz.x - 16.0))
+	var py := clampf(br.position.y - psz.y - 8.0, 8.0, maxf(8.0, vp.y - psz.y - 8.0))
+	_paint_popover.position = Vector2(px, py)
+
+func _rebuild_paint_popover(pid: String) -> void:
+	if _paint_popover == null or _paint_popover_grid == null:
+		return
+	_clear_children(_paint_popover_grid)
+	var shown := 0
+	for cid in GameData.COLOR_ORDER:
+		var qty := int(run.pigments.get(cid, 0))
+		if qty > 0:
+			shown += 1
+			var c_id := String(cid)
+			var chex := GameData.get_color_hex(c_id)
+			var cb := Button.new()
+			cb.text = ""
+			cb.custom_minimum_size = Vector2(44, 44)
+			cb.tooltip_text = "%s (%d) — Paint Secondary (-1)" % [GameData.get_color_name(c_id), qty]
+			cb.focus_mode = Control.FOCUS_NONE
+			UITheme.style_button(cb, chex.lerp(Color("#fffef9"), 0.72), chex.lerp(Color("#fffef9"), 0.42), chex.darkened(0.25), UITheme.COL_INK, 10)
+			var icon_tr := _make_color_icon_rect(c_id, 22)
+			icon_tr.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+			icon_tr.offset_left = 7.0
+			icon_tr.offset_top = 5.0
+			icon_tr.offset_right = 29.0
+			icon_tr.offset_bottom = 27.0
+			cb.add_child(icon_tr)
+			var q_lbl := Label.new()
+			q_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			q_lbl.text = "%d" % qty
+			q_lbl.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+			q_lbl.offset_left = -22.0
+			q_lbl.offset_top = -15.0
+			q_lbl.offset_right = -4.0
+			q_lbl.offset_bottom = -2.0
+			q_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			q_lbl.add_theme_font_override("font", UITheme.get_display_font())
+			q_lbl.add_theme_font_size_override("font_size", 10)
+			q_lbl.add_theme_color_override("font_color", UITheme.COL_INK)
+			q_lbl.add_theme_constant_override("outline_size", 3)
+			q_lbl.add_theme_color_override("font_outline_color", Color("#fffef9"))
+			cb.add_child(q_lbl)
+			cb.pressed.connect(func() -> void:
+				run.paint_tower_secondary(pid, c_id)
+				_paint_mode_open = false
+				_paint_popover.visible = false
+				_refresh_all()
+			)
+			_paint_popover_grid.add_child(cb)
+	if shown == 0:
+		var none_l := Label.new()
+		none_l.text = "No pigments available."
+		none_l.add_theme_font_size_override("font_size", 11)
+		_paint_popover_grid.add_child(none_l)
+	_paint_popover.visible = true
+	call_deferred("_position_paint_popover")
+
+func _rebuild_inspector() -> void:
+	_clear_children(_inspector_row)
+	_rebuild_wall_repair()
+	_paint_anchor_btn = null
+	var pid := _battlefield.selected_plot_id
+	if pid != "":
+		var tp := run.battle.get_tower_plot(pid)
+		if not tp.is_empty() and not tp["tower"].is_empty():
+			var tw: Dictionary = tp["tower"]
+			var tdef: Dictionary = GameData.TOWERS[tw["tower_id"]]
+			var lbl := Label.new()
+			lbl.text = "%s ★%d" % [String(tdef["name"]), int(tw["star"])]
+			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			lbl.custom_minimum_size = Vector2(0, 0)
+			_inspector_row.add_child(lbl)
+
+			var paint_btn := Button.new()
+			paint_btn.text = "Paint"
+			paint_btn.tooltip_text = "Choose Secondary Color"
+			paint_btn.custom_minimum_size = Vector2(82, 36)
+			paint_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			paint_btn.add_theme_constant_override("icon_max_width", 18)
+			if ResourceLoader.exists("res://assets_zine/symbols/s20_palette.png"):
+				paint_btn.icon = load("res://assets_zine/symbols/s20_palette.png") as Texture2D
+			UITheme.style_button(paint_btn, Color("#ffedd5"), Color("#fed7aa"))
+			paint_btn.pressed.connect(func() -> void:
+				_paint_mode_open = not _paint_mode_open
+				_refresh_all()
+			)
+			_inspector_row.add_child(paint_btn)
+			_paint_anchor_btn = paint_btn
+
+			if _paint_mode_open:
+				_rebuild_paint_popover(pid)
+			elif _paint_popover != null:
+				_paint_popover.visible = false
+			return
+
+		var bp := run.battle.get_barracks_plot(pid)
+		if not bp.is_empty() and not bp["barracks"].is_empty():
+			if _paint_popover != null:
+				_paint_popover.visible = false
+			var bd: Dictionary = bp["barracks"]
+			var bdef: Dictionary = GameData.BARRACKS[bd["barracks_id"]]
+			var blbl := Label.new()
+			blbl.text = "%s ★%d (%d Skill)" % [String(bdef["name"]), int(bd["star"]), bd["skills"].size()]
+			_inspector_row.add_child(blbl)
+			if int(bd["star"]) < 3:
+				var up_b := Button.new()
+				up_b.text = "Upgrade ★"
+				UITheme.style_button(up_b, Color("#fef08a"), Color("#fde047"))
+				up_b.pressed.connect(func() -> void:
+					run.upgrade_barracks_with_pigments(pid)
+					_refresh_all()
+				)
+				_inspector_row.add_child(up_b)
+			if int(bd["star"]) >= 1:
+				var rr_b := Button.new()
+				rr_b.text = "Roll Skill"
+				UITheme.style_button(rr_b)
+				rr_b.pressed.connect(func() -> void:
+					run.reroll_barracks_skill(pid)
+					_refresh_all()
+				)
+				_inspector_row.add_child(rr_b)
+			return
+	if _paint_popover != null:
+		_paint_popover.visible = false
+
+func _setup_demo_battle() -> void:
+	run.wave = 5
+	run.pigments["red"] = 12
+	run.pigments["yellow"] = 15
+	run.pigments["sky_blue"] = 8
+	run.pigments["orange"] = 4
+	run.pigments["green"] = 3
+	run.pigments["purple"] = 3
+	run.discovered_colors["orange"] = true
+	run.discovered_colors["green"] = true
+	run.discovered_colors["purple"] = true
+	run.unlocked_towers["t06_orange"] = true
+	run.unlocked_towers["t07_green"] = true
+	run.unlocked_towers["t08_purple"] = true
+	run.battle.place_tower("P1", "t01_red", {"red": 2})
+	run.battle.place_tower("P4", "t06_orange", {"orange": 2, "red": 1})
+	run.battle.place_tower("P3", "t07_green", {"green": 2, "sky_blue": 1})
+	run.battle.place_tower("P2", "t08_purple", {"purple": 2, "red": 1})
+	run.battle.place_barracks("B1", "b01_infantry", {"red": 1, "orange": 1})
+	run.battle.place_barracks("B2", "b02_archery", {"sky_blue": 1, "green": 1})
+	run.add_card_to_bench("tower", "t06_orange")
+	run.add_card_to_bench("barracks", "b03_stable")
+	run.relics = ["r01", "r02", "r03", "r04", "r05", "r06", "r07", "r08", "r09", "r10", "r11", "r12"]
+	run.start_wave()
+	var fire_count := 0
+	for row in run.battle.grid_tiles:
+		for t in row:
+			if String(t["terrain"]) == "FOREST" and fire_count < 2:
+				run.battle.burning_tiles["%d,%d" % [int(t["gx"]), int(t["gy"])]] = 5.5 - float(fire_count) * 1.3
+				fire_count += 1
+	for _i in range(95):
+		run.step(0.1)
+
+func _setup_demo_spin() -> void:
+	_setup_demo_battle()
+	run.phase = "PREP"
+	run.battle.wave_active = false
+	run.recipes.append({"out_color": "orange", "inputs": {"red": 2, "yellow": 2}, "out_qty": 3, "rate": 0.90, "tier": "U"})
+	run.do_spin()

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Aethel · Thử asset xoay 360°</title>
+  <style>
+    :root{color-scheme:dark;font-family:system-ui,sans-serif;background:#11151b;color:#edf3f6}
+    *{box-sizing:border-box}body{margin:0}main{max-width:1350px;margin:auto;padding:30px 20px 60px}
+    h1{font-size:clamp(24px,3vw,38px);margin:0 0 8px}h2{font-size:22px;margin:0 0 6px}p{line-height:1.55;color:#b8c7cf}
+    .eyebrow{color:#83e4d1;text-transform:uppercase;letter-spacing:.16em;font-size:12px;font-weight:800}
+    .intro{max-width:850px;margin:10px 0 26px}.tabs{display:flex;gap:10px;flex-wrap:wrap;margin:22px 0}
+    button{background:#27343b;color:#fff;border:1px solid #46565c;border-radius:9px;padding:10px 16px;font:inherit;cursor:pointer}
+    button[aria-selected=true]{background:#256c68;border-color:#6fe4d2}.panel{display:none}.panel.active{display:block}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.card{background:#1b232a;border:1px solid #37464b;border-radius:15px;padding:18px;min-width:0}
+    .card h3{margin:0 0 4px;font-size:16px}.meta{font-size:13px;color:#94aab4;margin:0 0 15px}
+    .asset-stage{min-height:210px;display:flex;align-items:center;justify-content:center;gap:42px;border-radius:10px;background:linear-gradient(135deg,#40684b,#223f3b);padding:25px}
+    .asset-stage img{image-rendering:pixelated;width:144px;height:144px;object-fit:contain}.asset-stage img.small{width:48px;height:48px}
+    .source{width:100%;max-height:280px;object-fit:contain;background:#d918d9;border-radius:8px}
+    .check{width:100%;height:auto;border-radius:8px;background:#eaf0f3}
+    iframe{width:100%;height:680px;border:1px solid #37464b;border-radius:12px;background:#10151b}
+    .wide{grid-column:1/-1}.verdict{border-left:4px solid #83e4d1;padding:10px 15px;background:#213638;border-radius:0 9px 9px 0;margin:18px 0 25px}
+    a{color:#8de9dd}ul{line-height:1.7;color:#b8c7cf;padding-left:21px}code{color:#f6ca7a}
+    @media(max-width:800px){.grid{grid-template-columns:1fr}.wide{grid-column:auto}iframe{height:620px}.asset-stage{min-height:170px}}
+  </style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Spin of the City Lord · Aethel</div>
+  <h1>Thử lại asset xoay 360°</h1>
+  <p class="intro">Hai công trình hiện có được tạo lại thành ảnh 4 góc nhìn và cắt bằng <code>sprite-stacking</code>. Chọn một mẫu, kéo trong khung xem để xoay, rồi so với sprite 2D đang dùng trong game. Đây là bản thử nghiệm asset; chưa thay asset trong Godot.</p>
+  <div class="tabs" role="tablist" aria-label="Chọn công trình">
+    <button type="button" data-panel="fire" aria-selected="true">🔥 Trụ Hỏa Long</button>
+    <button type="button" data-panel="frost" aria-selected="false">❄️ Tháp Băng</button>
+  </div>
+
+  <section id="fire" class="panel active">
+    <h2>Trụ Hỏa Long</h2>
+    <p class="meta">48 lớp · mỗi lớp 32 × 31 px · ảnh 4 góc nhìn gen lại từ asset cũ</p>
+    <div class="grid">
+      <div class="card"><h3>Sprite 2D đang dùng</h3><p class="meta">48 × 48 px · thiết kế rõ ở kích thước game</p><div class="asset-stage"><img src="dragon_tower_original.png" alt="Trụ Hỏa Long gốc phóng lớn"><img class="small" src="dragon_tower_original.png" alt="Trụ Hỏa Long kích thước gốc"></div></div>
+      <div class="card"><h3>Ảnh nguồn 4 góc nhìn mới</h3><p class="meta">Top · Side · Front · Back</p><img class="source" src="dragon_tower_4view_generated.png" alt="Bốn góc nhìn Trụ Hỏa Long"></div>
+      <div class="card wide"><h3>Kết quả cắt lớp</h3><p class="meta">Xem nhanh 8 góc và tiết diện; mở khung dưới để xoay tương tác</p><img class="check" src="dragon_tower_stack_check.png" alt="Kiểm tra tám góc xoay Trụ Hỏa Long"></div>
+      <div class="card wide"><h3>Viewer tương tác</h3><p class="meta">Kéo chuột để xoay; dùng chế độ Turntable trong viewer</p><iframe src="dragon_tower_turntable.html" title="Viewer xoay Trụ Hỏa Long" loading="lazy"></iframe><p><a href="dragon_tower_turntable.html">Mở viewer toàn màn hình ↗</a></p></div>
+    </div>
+  </section>
+
+  <section id="frost" class="panel">
+    <h2>Tháp Băng</h2>
+    <p class="meta">48 lớp · mỗi lớp 25 × 26 px · khối đơn giản phù hợp xoay</p>
+    <div class="grid">
+      <div class="card"><h3>Sprite 2D đang dùng</h3><p class="meta">48 × 48 px · thiết kế rõ ở kích thước game</p><div class="asset-stage"><img src="frost_obelisk_original.png" alt="Tháp Băng gốc phóng lớn"><img class="small" src="frost_obelisk_original.png" alt="Tháp Băng kích thước gốc"></div></div>
+      <div class="card"><h3>Ảnh nguồn 4 góc nhìn mới</h3><p class="meta">Top · Side · Front · Back</p><img class="source" src="frost_obelisk_4view_generated.png" alt="Bốn góc nhìn Tháp Băng"></div>
+      <div class="card wide"><h3>Kết quả cắt lớp</h3><p class="meta">Xem nhanh 8 góc và tiết diện; mở khung dưới để xoay tương tác</p><img class="check" src="frost_obelisk_stack_check.png" alt="Kiểm tra tám góc xoay Tháp Băng"></div>
+      <div class="card wide"><h3>Viewer tương tác</h3><p class="meta">Kéo chuột để xoay; dùng chế độ Turntable trong viewer</p><iframe src="frost_obelisk_turntable.html" title="Viewer xoay Tháp Băng" loading="lazy"></iframe><p><a href="frost_obelisk_turntable.html">Mở viewer toàn màn hình ↗</a></p></div>
+    </div>
+  </section>
+
+  <div class="verdict"><strong>Đánh giá thử:</strong> Tháp Băng giữ khối và màu tốt hơn khi xoay. Trụ Hỏa Long xoay được nhưng cờ, cửa và các nét nhỏ không giữ nguyên qua mọi hướng. Với kích thước 48 px trong trận, nên giữ sprite 2D cho giao diện; dùng bản stack có chọn lọc cho vật thể cần xoay gần camera.</div>
+  <div class="grid"><div class="card"><h3>Phân vai công cụ</h3><ul><li><b>Agent Sprite Forge:</b> tạo master, chuẩn hóa sprite 2D và hoạt ảnh nhân vật.</li><li><b>sprite-stacking:</b> cắt 4 góc nhìn thành lớp cho công trình, đạo cụ tĩnh cần xoay.</li></ul></div><div class="card"><h3>Phạm vi bản thử</h3><ul><li>Ảnh 4 góc nhìn: tạo lại bằng host image tool từ PNG gốc.</li><li>Cắt lớp: <code>views_to_slices.py</code> của sprite-stacking.</li><li>Chưa có hoạt ảnh nhân vật, chưa tích hợp renderer Godot.</li></ul></div></div>
+</main>
+<script>
+  const buttons=[...document.querySelectorAll('[data-panel]')];
+  for(const b of buttons)b.addEventListener('click',()=>{
+    for(const x of buttons)x.setAttribute('aria-selected',String(x===b));
+    for(const p of document.querySelectorAll('.panel'))p.classList.toggle('active',p.id===b.dataset.panel);
+  });
+</script>
+</body>
+</html>

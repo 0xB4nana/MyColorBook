@@ -1,0 +1,22 @@
+{
+  "schema": "generate2dsprite.master_spec.v1",
+  "name": "siege_goblin_papercut",
+  "subject": "siege goblin",
+  "identity": "Short green goblin with pointed ears, amber eyes, patched terracotta hood and leather armor, wooden buckler, crooked cleaver, layered cut paper",
+  "pose": null,
+  "recap": "siege goblin (Short green goblin with pointed ears, amber eyes, patched terracotta hood and leather armor, wooden buckler, crooked cleaver, layered cut paper)",
+  "facing": "left",
+  "facing_parts": null,
+  "view": null,
+  "class": "mob",
+  "finish": "hd",
+  "key": "#FF00FF",
+  "genre": null,
+  "pronoun": "they",
+  "identity_ref": null,
+  "style_ref": null,
+  "allowed_text": null,
+  "extra_bans": [],
+  "opaque_parts": null,
+  "extra": null
+}

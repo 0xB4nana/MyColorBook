@@ -1,0 +1,6 @@
+Crisp 16-bit pixel art 2x2 flying creature animation sprite sheet of the EXACT same dark bat rider monster from the reference image, keeping identical purple-black bat wings, red eyes and small goblin rider, thick warm dark brown outlines, wide solid #FF00FF magenta padding around each of the 4 frames, zero text, zero grid lines:
+- Top-left: FLY UPBEAT wings raised high above head, facing right.
+- Top-right: FLY MIDSTROKE wings spread wide horizontally, facing right.
+- Bottom-left: FLY DOWNBEAT / DIVE wings swept low downward, swooping forward right.
+- Bottom-right: HIT / SCREECH recoil tilting back slightly with wings tucked.
+Keep exact same creature scale across all 4 frames, flat pure solid #FF00FF magenta background.

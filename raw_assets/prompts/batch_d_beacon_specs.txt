@@ -1,0 +1,6 @@
+Crisp 16-bit medieval pixel art 2x2 icon grid matching the exact vibrant Kingdom Rush Style 1 palette and thick warm dark brown outlines of the reference image, wide solid #FF00FF magenta spacing between the 4 items, zero text, zero borders, zero cast shadows:
+- Top-left: Golden light counter-beacon brazier pedestal glowing with bright warm sunlight flame.
+- Top-right: Ember Fire Core (Hỏa Tinh) — faceted crimson-orange glowing molten crystal orb.
+- Bottom-left: Eternal Frost Heart (Lõi Băng) — faceted icy cyan glowing frozen heart crystal.
+- Bottom-right: Storm Lightning Shard (Tinh Thể Sét) — jagged electric violet-blue crackling thunder crystal.
+Flat pure solid #FF00FF background, chunky readable silhouettes at 32x32 resolution.

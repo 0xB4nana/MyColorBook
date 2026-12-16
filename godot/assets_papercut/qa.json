@@ -1,0 +1,20 @@
+{
+  "source_png": 258,
+  "generated_png": 258,
+  "missing": [],
+  "extra": [],
+  "size_mismatch": [],
+  "copied_json": 4,
+  "categories": {
+    "enemies": 10,
+    "env": 41,
+    "forts": 6,
+    "gems": 5,
+    "heroes": 11,
+    "spec": 5,
+    "symbols": 29,
+    "towers": 20,
+    "ui": 110,
+    "units_25d": 21
+  }
+}

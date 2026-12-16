@@ -1,0 +1,170 @@
+{
+  "schema": "generate2dsprite.master.v1",
+  "tool": {
+    "name": "master_still",
+    "version": "0.7.0"
+  },
+  "created": "2026-12-10T03:46:29.013Z",
+  "name": "aethel_vanguard_papercut",
+  "subject": "Aethel Vanguard knight",
+  "identity_recap": "Aethel Vanguard knight (Human Vanguard with chestnut hair, cream gold plate armor, red dragon tabard, blue gold shield, broad sword, layered cut paper)",
+  "facing": "right",
+  "view": "side view (profile to three-quarter)",
+  "finish": "hd",
+  "class": "hero",
+  "framing": {
+    "canvas": [
+      1024,
+      1024
+    ],
+    "subject_height_px": 788,
+    "top_margin_px": 138,
+    "lead_px": 0,
+    "preset": "hero",
+    "subject_bbox": [
+      143,
+      138,
+      881,
+      926
+    ],
+    "anchor": [
+      625.5,
+      926.0
+    ],
+    "opaque_area_px": 261153,
+    "width_limited": false
+  },
+  "key": "#FF00FF",
+  "files": {
+    "master": {
+      "path": "master.png",
+      "sha256": "f3ca5f48287762736a0b2106f1369db775a2b8a8cf385f26ac238ff77ccbe3b1",
+      "bytes": 532713,
+      "size": [
+        1024,
+        1024
+      ]
+    },
+    "cutout": {
+      "path": "master_rgba.png",
+      "sha256": "a351f89ba67f53d36f861b483ab2cbdaf801b67beef09cc1e0144993572abf43",
+      "bytes": 634504,
+      "size": [
+        1024,
+        1024
+      ]
+    },
+    "source": {
+      "path": "source.png",
+      "sha256": "3ffc77000bbcce328c0589b5dc8fc6fc129be1d056cba86acd9f924d07e19e82",
+      "bytes": 1245454,
+      "size": [
+        1312,
+        1199
+      ]
+    },
+    "spec": {
+      "path": "spec.json",
+      "sha256": "9f354b9b1b5ae63ecfc3052e56e3dec5faf366ec874b325a8b27d3e2ec342e06",
+      "bytes": 739
+    },
+    "prompt": null
+  },
+  "references": [],
+  "transform": {
+    "mapping": "master = scale * source + offset (continuous pixel coordinates: pixel i spans [i, i + 1))",
+    "source_size": [
+      1312,
+      1199
+    ],
+    "source_subject_bbox": [
+      67,
+      21,
+      1118,
+      1144
+    ],
+    "crop_box": [
+      61,
+      15,
+      1124,
+      1150
+    ],
+    "crop_margin_px": 6,
+    "scale": 0.7016918967052538,
+    "offset": [
+      96.24755120213712,
+      123.26447016918968
+    ],
+    "canvas": [
+      1024,
+      1024
+    ],
+    "resampler": "lanczos",
+    "premultiplied": true,
+    "alpha_floor_px": 12472,
+    "subject_parts": 1,
+    "ignored_parts": 0,
+    "ignored_px": 0,
+    "source_touches": [],
+    "key_rgb": [
+      255,
+      0,
+      255
+    ]
+  },
+  "route": "host-image_gen",
+  "provenance": {
+    "command": "external",
+    "run": null,
+    "take": null,
+    "source_name": "vanguard_generated.png",
+    "source_sha256": "3ffc77000bbcce328c0589b5dc8fc6fc129be1d056cba86acd9f924d07e19e82",
+    "media": null,
+    "media_cli_source": null,
+    "edit": null
+  },
+  "matte": {
+    "requested": "soft",
+    "key_estimate": {
+      "key": [
+        255.0,
+        0.0,
+        255.0
+      ],
+      "source": "native_alpha",
+      "valid": false,
+      "ring_share": 0.0,
+      "coverage": 0.0,
+      "distance_from_declared": 0.0
+    },
+    "quality": "native_alpha",
+    "qa": {
+      "key": [
+        255.0,
+        0.0,
+        255.0
+      ],
+      "opaque_key_px": 0,
+      "outer_ring_spill_fraction": 0.001231048334845147,
+      "semitransparent_fraction": 0.9990008516466632,
+      "enclosed_key_pockets": 0,
+      "key_hued_px": 0,
+      "visible_px": 569485,
+      "outer_ring_px": 15434,
+      "thresholds": {
+        "key_tolerance": 48.0,
+        "spill_threshold": 20.0,
+        "min_pocket_area": 16,
+        "opaque_alpha": 128,
+        "spill_hue_balance": 0.5
+      },
+      "method": "forge_matte.matte_qa v1: straight-colour key distance and dominance on the keyed image; two-channel keys count spill only where the key channels are balanced"
+    },
+    "key_choice": {
+      "status": "ok",
+      "overlap_share": 0.0,
+      "rule": "reject a key when more than 0.5% of subject pixels have key dominance >= 40; first acceptable candidate wins"
+    }
+  },
+  "warnings": []
+}

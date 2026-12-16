@@ -1,0 +1,6 @@
+Crisp 16-bit pixel art 2x2 character animation sprite sheet of the EXACT same chibi green-hooded forest ranger archer Lyra from the reference image, keeping identical green cloak, bow, quiver and brown boots, thick warm dark brown outlines, wide solid #FF00FF magenta padding around each of the 4 frames, zero text, zero grid lines:
+- Top-left: IDLE pose facing left-front, bow held ready at side.
+- Top-right: WALK pose stepping lightly left-front, cloak fluttering slightly.
+- Bottom-left: ATTACK pose drawing bowstring full back to shoot a glowing arrow.
+- Bottom-right: SKILL pose aiming bow upward toward sky releasing arrow volley.
+Keep exact same character height and proportions across all 4 frames, flat pure solid #FF00FF magenta background.

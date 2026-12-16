@@ -1,0 +1,22 @@
+{
+  "schema": "generate2dsprite.master_spec.v1",
+  "name": "aethel_vanguard_papercut",
+  "subject": "Aethel Vanguard knight",
+  "identity": "Human Vanguard with chestnut hair, cream gold plate armor, red dragon tabard, blue gold shield, broad sword, layered cut paper",
+  "pose": null,
+  "recap": "Aethel Vanguard knight (Human Vanguard with chestnut hair, cream gold plate armor, red dragon tabard, blue gold shield, broad sword, layered cut paper)",
+  "facing": "right",
+  "facing_parts": null,
+  "view": null,
+  "class": "hero",
+  "finish": "hd",
+  "key": "#FF00FF",
+  "genre": null,
+  "pronoun": "they",
+  "identity_ref": null,
+  "style_ref": null,
+  "allowed_text": null,
+  "extra_bans": [],
+  "opaque_parts": null,
+  "extra": null
+}

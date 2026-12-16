@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spin of the City Lord — UX/UI v6 (Horde Flood Siege × 4×5 Unlimited)</title>
+  <style>
+    :root {
+      --bg: #0d0f14;
+      --frame: #151218;
+      --panel: #1e1715;
+      --rail: #29211e;
+      --hud: #1d1822;
+      --gold: #f8d878;
+      --gold-border: #c89d45;
+      --wood-border: #6e5638;
+      --text: #f4ede2;
+      --muted: #b6a897;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; min-height: 100vh;
+      background: var(--bg); color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      user-select: none;
+    }
+    .pixel { image-rendering: pixelated; image-rendering: crisp-edges; }
+    .shell { max-width: 1400px; margin: 0 auto; padding: 10px; }
+    .viewport {
+      border-radius: 12px; border: 2px solid var(--wood-border);
+      background: var(--frame); padding: 8px;
+      display: flex; flex-direction: column; gap: 8px;
+      box-shadow: 0 22px 55px rgba(0,0,0,0.68);
+    }
+
+    /* TOP HUD */
+    .top-hud {
+      border-radius: 8px; border: 2px solid #5c4a35; background: var(--hud);
+      padding: 6px 12px; display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 8px; font-size: 12px;
+    }
+    .hud-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .pill {
+      padding: 3px 8px; border-radius: 6px; font-weight: 700;
+      border: 1px solid #524659; background: #151219;
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    .pill-gold { background: #33271d; border-color: #d4a448; color: var(--gold); }
+    .pill-spec { background: #2d1b3d; border-color: #a855f7; color: #e9d5ff; }
+    .pill-spin { background: #163126; border-color: #34d399; color: #6ee7b7; }
+    .pill-ok { background: #182735; border-color: #60a5fa; color: #bfdbfe; }
+
+    /* MAIN SPLIT 35% / 65% */
+    .main-split {
+      display: flex; align-items: stretch; min-height: 590px;
+      border-radius: 10px; overflow: hidden; border: 2px solid #5c4a35; background: #141219;
+    }
+    .left-drawer {
+      flex: 0 0 35%; width: 35%; min-width: 340px;
+      background: var(--panel); padding: 9px;
+      display: flex; flex-direction: column; gap: 7px;
+      overflow-y: auto;
+    }
+    .left-drawer.collapsed { display: none; }
+
+    .tab-rail {
+      width: 52px; flex-shrink: 0; background: var(--rail);
+      border-left: 2px solid #8c7046; border-right: 2px solid #8c7046;
+      display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+      padding: 6px 4px;
+    }
+    .rail-tabs { display: flex; flex-direction: column; gap: 6px; }
+    .rail-btn {
+      width: 42px; height: 52px; border-radius: 8px;
+      border: 2px solid #594738; background: #1e1817; color: #bba992;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 2px; cursor: pointer; font-size: 9px; font-weight: 700;
+    }
+    .rail-btn.active { background: #e3d4af; border-color: var(--gold); color: #1e1712; }
+    .toggle-btn {
+      width: 42px; height: 48px; border-radius: 8px; border: 2px solid #fde68a;
+      background: linear-gradient(180deg, #d97706, #92400e); color: #fff;
+      font-weight: 800; font-size: 11px; cursor: pointer;
+    }
+
+    /* 4x5 SLOT GRID */
+    .slot-row { display: flex; gap: 7px; align-items: stretch; }
+    .slot-board {
+      flex: 1; border-radius: 8px; border: 2px solid var(--gold-border);
+      background: #140f0d; padding: 6px; position: relative;
+    }
+    .slot-grid {
+      display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px;
+      position: relative; z-index: 2;
+    }
+    .slot-cell {
+      aspect-ratio: 1 / 1; border-radius: 6px; border: 1.5px solid #4c3a2b;
+      background: #33251b; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; position: relative;
+      cursor: pointer; padding: 2px; color: #fde68a;
+    }
+    .slot-cell.r-U { border-color: #34d399; }
+    .slot-cell.r-R { border-color: #60a5fa; }
+    .slot-cell.r-VR { border-color: #c084fc; background: #382147; }
+    .slot-cell.r-L { border-color: #f59e0b; background: #422b12; }
+    .slot-cell.selected { outline: 2px solid #fde047; background: #4a3521; }
+    .slot-cell.empty { background: #1b1410; color: #5c4836; font-size: 10px; }
+    .badge-tl {
+      position: absolute; top: 1px; left: 3px; font-size: 8px; font-weight: 800; color: #7dd3fc;
+    }
+    .badge-tr {
+      position: absolute; top: 1px; right: 3px; font-size: 8px; font-weight: 800; color: #4ade80;
+    }
+    .val-lbl { font-size: 8px; font-weight: 800; line-height: 1.1; }
+
+    /* LEVER */
+    .lever-col { width: 42px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+    .lever-btn {
+      width: 40px; height: 158px; background: transparent; border: none;
+      position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; cursor: pointer;
+    }
+    .lever-shaft {
+      position: absolute; bottom: 32px; width: 9px; height: 86px; border-radius: 4px 4px 0 0;
+      background: linear-gradient(90deg, #9ca3af, #f8fafc, #64748b); border: 1px solid #334155;
+      transition: transform 180ms ease; transform-origin: bottom;
+    }
+    .lever-ball {
+      position: absolute; top: 10px; width: 28px; height: 28px; border-radius: 999px;
+      background: radial-gradient(circle at 30% 30%, #ff7b7b, #dc2626 65%, #7f1d1d);
+      border: 2px solid #fecaca; transition: transform 180ms ease;
+    }
+    .lever-btn.pulled .lever-shaft { transform: scaleY(0.32); }
+    .lever-btn.pulled .lever-ball { transform: translateY(62px); }
+    .lever-cost {
+      position: relative; z-index: 2; width: 34px; height: 24px; border-radius: 5px;
+      border: 1px solid #fde68a; background: linear-gradient(180deg, #d4a448, #855e1e);
+      color: #1e1407; font-size: 10px; font-weight: 800; display: flex; align-items: center; justify-content: center;
+    }
+
+    .inspect-card {
+      border-radius: 8px; border: 1.5px solid #e5b553; background: #15100e;
+      padding: 7px 9px; font-size: 10.5px; display: flex; flex-direction: column; gap: 4px;
+    }
+    .items-box {
+      border-radius: 8px; border: 1px solid #7c6137; background: #15100e; padding: 6px;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .items-tray { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; }
+    .item-slot {
+      aspect-ratio: 1 / 1; border-radius: 5px; border: 1.5px solid #a88246; background: #2c2118;
+      display: flex; align-items: center; justify-content: center; font-size: 13px; cursor: pointer;
+    }
+    .item-slot.empty { border-style: dashed; border-color: #4a392b; background: #1b1410; cursor: default; }
+    .item-slot.selected { border-color: #fde047; box-shadow: 0 0 0 2px rgba(253,224,71,0.3); }
+
+    /* RIGHT 65% HORDE SIEGE */
+    .right-stage { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #15131b; }
+    .battlefield {
+      position: relative; flex: 1; min-height: 410px; overflow: hidden;
+      background:
+        radial-gradient(circle at 20% 25%, rgba(74, 222, 128, 0.14), transparent 36%),
+        repeating-linear-gradient(90deg, #214027 0 28px, #1e3b24 28px 56px);
+      display: grid;
+      grid-template-columns: 36% 18% 18% 28%;
+      padding: 36px 12px 12px;
+      gap: 6px;
+    }
+    .bf-overlay-top {
+      position: absolute; top: 8px; left: 10px; right: 10px;
+      display: flex; justify-content: space-between; align-items: center; z-index: 10; font-size: 11px;
+    }
+    .zone-label {
+      font-size: 9px; text-transform: uppercase; letter-spacing: 0.6px;
+      color: #bbf7d0; background: rgba(15, 23, 18, 0.78); padding: 2px 6px; border-radius: 4px;
+      border: 1px solid #3f6212; align-self: flex-start;
+    }
+    .col-zone { display: flex; flex-direction: column; gap: 8px; position: relative; }
+
+    /* FLOOD SWARM */
+    .swarm-cluster {
+      flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px;
+      align-content: space-around; padding: 6px;
+      border-radius: 8px; border: 1px dashed rgba(248, 113, 113, 0.35);
+      background: rgba(20, 14, 14, 0.32);
+    }
+    .mob-unit { display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 9px; color: #fecaca; }
+    .mini-hp { width: 28px; height: 4px; background: #1c1917; border: 1px solid #000; border-radius: 2px; overflow: hidden; }
+    .mini-hp > div { height: 100%; background: #ef4444; }
+
+    /* LAYER 1 FORTS */
+    .fort-card {
+      border-radius: 7px; border: 1.5px solid #92400e; background: rgba(34, 24, 18, 0.9);
+      padding: 6px; font-size: 10px; display: flex; flex-direction: column; gap: 3px;
+    }
+    .fort-card.fire { border-color: #f97316; background: rgba(67, 20, 7, 0.88); }
+
+    /* LAYER 2 WALL SEGMENTS */
+    .wall-seg {
+      flex: 1; border-radius: 8px; border: 2px solid #94a3b8;
+      background: linear-gradient(180deg, #475569, #334155);
+      padding: 6px; display: flex; flex-direction: column; justify-content: space-between;
+      cursor: pointer; position: relative; transition: transform 120ms ease;
+    }
+    .wall-seg:hover { transform: scale(1.02); }
+    .wall-seg.selected { outline: 2px solid #fde047; }
+    .wall-seg.breach {
+      border-color: #ef4444; border-style: dashed;
+      background: radial-gradient(circle, rgba(153, 27, 27, 0.65), rgba(38, 18, 18, 0.88));
+    }
+    .wall-seg.wood {
+      border-color: #b45309; background: linear-gradient(180deg, #784823, #523015);
+    }
+    .hp-bar { width: 100%; height: 7px; background: #14110f; border: 1px solid #000; border-radius: 3px; overflow: hidden; }
+    .hp-fill { height: 100%; transition: width 180ms linear; }
+    .hero-on-wall {
+      display: flex; align-items: center; gap: 5px;
+      background: rgba(15, 17, 23, 0.72); border-radius: 6px; padding: 3px 5px; font-size: 9.5px;
+    }
+
+    /* LAYER 3 TOWERS & CITADEL */
+    .towers-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; flex: 1; }
+    .tower-plot {
+      border-radius: 8px; border: 1.5px solid #6e5638; background: rgba(24, 21, 28, 0.88);
+      padding: 5px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 2px; font-size: 9.5px;
+    }
+    .citadel-box {
+      border-radius: 8px; border: 2px solid #eab308; background: rgba(34, 26, 16, 0.92);
+      padding: 6px; display: flex; align-items: center; gap: 8px; font-size: 10px;
+    }
+
+    /* WALL ACTION BAR OVERLAY */
+    .wall-inspector {
+      position: absolute; bottom: 10px; left: 12px; width: 410px; max-width: calc(100% - 24px);
+      border-radius: 9px; border: 2px solid var(--gold-border); background: rgba(18, 15, 22, 0.95);
+      padding: 8px 10px; font-size: 11px; z-index: 20;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.75);
+    }
+
+    /* BOTTOM DOCK */
+    .bottom-dock {
+      border-top: 2px solid var(--wood-border); background: #1b1822;
+      padding: 8px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .dock-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; }
+    .dock-tabs { display: flex; flex-wrap: wrap; gap: 5px; }
+    .bt-btn {
+      padding: 5px 9px; border-radius: 6px; border: 1.5px solid #453c52;
+      background: #1d1924; color: #a398b0; font-size: 11px; font-weight: 700; cursor: pointer;
+    }
+    .bt-btn.active { background: #31283c; border-color: #e5c176; color: #fde68a; }
+    .wave-btn {
+      padding: 6px 13px; border-radius: 7px; border: 2px solid #86efac;
+      background: #15803d; color: #fff; font-weight: 800; font-size: 11px; cursor: pointer;
+    }
+    .dock-tray {
+      border-radius: 8px; border: 1px solid #473d54; background: #14111a;
+      padding: 7px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 11px;
+    }
+    .card-chip {
+      border-radius: 7px; border: 1.5px solid #6e5638; background: #262030;
+      padding: 5px 8px; display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px;
+    }
+    .btn {
+      padding: 4px 8px; border-radius: 5px; border: 1px solid #64748b;
+      background: #273042; color: #fff; font-size: 10.5px; font-weight: 700; cursor: pointer;
+    }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-amber { background: #b45309; border-color: #fde68a; }
+    .btn-red { background: #991b1b; border-color: #fca5a5; }
+    .btn-green { background: #15803d; border-color: #86efac; }
+  </style>
+</head>
+<body>
+<div class="shell">
+  <div class="viewport">
+    <!-- TOP HUD -->
+    <div class="top-hud">
+      <div class="hud-group">
+        <span class="pill" style="border-color:#d4a448; color:#fde68a;">AETHEL · MAP 1 (M12/25)</span>
+        <span class="pill pill-gold">
+          <img class="pixel" src="/approved_assets/aethel/symbols/sym_coin.png" width="15" height="15" alt="Vàng" />
+          64G
+        </span>
+        <span class="pill">
+          <img class="pixel" src="/approved_assets/aethel/symbols/sym_forest.png" width="15" height="15" alt="Gỗ" />
+          18 Gỗ
+        </span>
+        <span class="pill">
+          <img class="pixel" src="/approved_assets/aethel/symbols/sym_quarry.png" width="15" height="15" alt="Đá" />
+          12 Đá
+        </span>
+        <span class="pill">
+          <img class="pixel" src="/approved_assets/aethel/symbols/sym_mana.png" width="15" height="15" alt="Mana" />
+          7 Mana
+        </span>
+        <span class="pill pill-spec" title="5 Vật Liệu Đặc Biệt: Hỏa Tinh 1 · Lõi Băng 1 · Tinh Thể Sét 0 · Thép Thánh 0 · Ấn Chú 0">
+          2 Khoáng Tinh (SpecMat)
+        </span>
+      </div>
+      <div class="hud-group">
+        <span class="pill" style="border-color:#ef4444; color:#fecaca;">City HP 18/20</span>
+        <span class="pill pill-spin">Spin 3/5</span>
+        <span class="pill" style="border-color:#f59e0b; color:#fde68a;">Tax M15: 75G</span>
+        <span class="pill pill-ok">Nợ: 0/3</span>
+      </div>
+    </div>
+
+    <!-- MAIN SPLIT -->
+    <div class="main-split">
+      <!-- LEFT 35%: 4x5 UNLIMITED DECKBUILDER -->
+      <div class="left-drawer" id="leftDrawer">
+        <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #4a392c; padding-bottom:4px; font-size:11.5px;">
+          <strong style="color:#f8d878;" id="leftTitle">MÁY QUAY 4×5 · DECK 24/∞ (Random 20 ô)</strong>
+          <span class="pill pill-spin" style="font-size:10px; padding:1px 6px;">-1G/Spin</span>
+        </div>
+
+        <div id="tabContentSlot" style="display:flex; flex-direction:column; gap:6px;">
+          <div class="slot-row">
+            <div class="slot-board">
+              <div class="slot-grid" id="slotGrid"></div>
+            </div>
+            <div class="lever-col">
+              <button class="lever-btn" id="leverBtn" type="button" title="Kéo cần gạt quay 20 ô ngẫu nhiên từ Deck 24 lá">
+                <div class="lever-shaft"></div>
+                <div class="lever-ball"></div>
+                <div class="lever-cost">-1G</div>
+              </button>
+              <span style="font-size:9px; color:#a89984;">GẠT</span>
+            </div>
+          </div>
+
+          <div class="inspect-card" id="inspectBox">
+            <div style="display:flex; justify-content:space-between;">
+              <strong style="color:#fde68a;">Click-to-Inspect: Thợ Rèn (VR · #0 Góc)</strong>
+              <span class="pill" style="font-size:9px; padding:1px 5px; border-color:#c084fc; color:#e9d5ff;">VR</span>
+            </div>
+            <div style="color:#cbd5e1;">Đập Quặng Đá kề (+3 Đá +5G, +1G vĩnh viễn) · +5% ATK Trụ toàn màn.</div>
+            <div style="color:#4ade80;">• Pass 1: Nền 2G + Vĩnh viễn 3G = 5G</div>
+            <div style="color:#4ade80;">• Pass 2: Đập Quặng Đá (#1) = +3 Đá +5G (+1G vĩnh viễn)</div>
+            <div style="color:#fbbf24;">• Pass 4: Con Dấu Thành Chủ (ô góc) ×2 → <strong>20G + 6 Đá</strong></div>
+          </div>
+
+          <div class="items-box">
+            <div style="display:flex; justify-content:space-between; font-size:10px;">
+              <strong style="color:#e5c176;">ITEMS (5/8 · Giữ nguyên 3 Map)</strong>
+              <span style="color:#a89984;">Click Item để soi</span>
+            </div>
+            <div class="items-tray" id="itemsTray"></div>
+          </div>
+        </div>
+
+        <div id="tabContentOther" style="display:none; font-size:11px;"></div>
+      </div>
+
+      <!-- VERTICAL TAB RAIL -->
+      <div class="tab-rail">
+        <div class="rail-tabs">
+          <button class="toggle-btn" id="collapseBtn" type="button" title="Thu gọn / Mở rộng 35%">&lt;&lt;&lt;</button>
+          <button class="rail-btn active" data-tab="slot" type="button">4×5</button>
+          <button class="rail-btn" data-tab="tax" type="button">THUẾ</button>
+          <button class="rail-btn" data-tab="shop" type="button">SHOP</button>
+          <button class="rail-btn" data-tab="deck" type="button">DECK</button>
+        </div>
+        <button class="rail-btn" id="slowBtn" type="button" style="height:36px; border-color:#60a5fa; color:#93c5fd;">0.25×</button>
+      </div>
+
+      <!-- RIGHT 65%: 3-LAYER HORDE FLOOD SIEGE -->
+      <div class="right-stage">
+        <div class="battlefield">
+          <div class="bf-overlay-top">
+            <span class="pill pill-ok">SLOW-MO 0.25× (Đang mở 4×5) · Quái Flood đa hướng</span>
+            <span class="pill" style="border-color:#fbbf24; color:#fde68a;">Wave 12/25 · Còn 19s · Auto-Combat 100%</span>
+          </div>
+
+          <!-- FLOOD HORDE -->
+          <div class="col-zone">
+            <span class="zone-label">QUÁI FLOOD (Đa hướng)</span>
+            <div class="swarm-cluster">
+              <div class="mob-unit"><img class="pixel" src="/approved_assets/aethel/enemies/enemy_bat_rider.png" width="28" height="28" /><div class="mini-hp"><div style="width:70%;"></div></div><span>Dơi Bay</span></div>
+              <div class="mob-unit"><img class="pixel" src="/approved_assets/aethel/enemies/enemy_goblin.png" width="26" height="26" /><div class="mini-hp"><div style="width:85%;"></div></div><span>Goblin</span></div>
+              <div class="mob-unit"><img class="pixel" src="/approved_assets/aethel/enemies/enemy_goblin.png" width="26" height="26" /><div class="mini-hp"><div style="width:55%;"></div></div><span>Goblin</span></div>
+              <div class="mob-unit"><img class="pixel" src="/approved_assets/aethel/enemies/enemy_battering_ram.png" width="38" height="38" /><div class="mini-hp"><div style="width:65%;"></div></div><span>Xe Phá</span></div>
+              <div class="mob-unit"><img class="pixel" src="/approved_assets/aethel/enemies/enemy_iron_knight.png" width="28" height="28" /><div class="mini-hp"><div style="width:90%;"></div></div><span>Giáp Sắt</span></div>
+              <div class="mob-unit"><img class="pixel" src="/approved_assets/aethel/enemies/enemy_dark_mage.png" width="28" height="28" /><div class="mini-hp"><div style="width:80%;"></div></div><span>Hắc Pháp</span></div>
+            </div>
+          </div>
+
+          <!-- LAYER 1: FORTIFICATIONS -->
+          <div class="col-zone">
+            <span class="zone-label">LỚP 1: CÔNG SỰ</span>
+            <div class="fort-card">
+              <strong style="color:#fde68a;">Rào Chông Gai</strong>
+              <div class="hp-bar"><div class="hp-fill" style="width:75%; background:#22c55e;"></div></div>
+              <span style="color:#cbd5e1;">240/320 HP · Phản 18 DMG</span>
+            </div>
+            <div class="fort-card fire">
+              <strong style="color:#fdba74;">Hào Dầu Lửa</strong>
+              <span style="color:#fed7aa;">Bền: 2/3 Màn · 14 FIRE/s</span>
+            </div>
+            <div class="fort-card">
+              <strong style="color:#bfdbfe;">Doanh Trại Tiền Tiêu</strong>
+              <img class="pixel" src="/approved_assets/aethel/towers/aethel_barracks_star1.png" width="32" height="32" style="align-self:center;" />
+              <div class="hp-bar"><div class="hp-fill" style="width:62%; background:#eab308;"></div></div>
+              <span style="color:#cbd5e1;">260/420 HP · 2 Lính</span>
+            </div>
+          </div>
+
+          <!-- LAYER 2: 3 MODULAR WALL SEGMENTS + AUTO HEROES -->
+          <div class="col-zone">
+            <span class="zone-label">LỚP 2: TƯỜNG (3 ĐOẠN)</span>
+            <div class="wall-seg" data-wall="0">
+              <div style="display:flex; justify-content:space-between; font-size:9.5px;"><strong>#1 ★2 ĐÁ</strong><span style="color:#86efac;">950/950</span></div>
+              <div class="hp-bar"><div class="hp-fill" style="width:100%; background:#22c55e;"></div></div>
+              <div class="hero-on-wall">
+                <img class="pixel" src="/approved_assets/aethel/heroes/aethel_hero_lyra.png" width="22" height="22" />
+                <div><strong>Lyra [Ranged]</strong><br><span style="color:#7dd3fc;">Bắn Bay + Đất · Auto</span></div>
+              </div>
+            </div>
+
+            <div class="wall-seg breach selected" id="breachWall" data-wall="1">
+              <div style="display:flex; justify-content:space-between; font-size:9.5px;"><strong style="color:#fca5a5;">#2 BREACH!</strong><span style="color:#fca5a5;">0/450</span></div>
+              <div class="hp-bar"><div class="hp-fill" style="width:0%; background:#ef4444;"></div></div>
+              <div class="hero-on-wall" style="border:1px solid #fbbf24;">
+                <img class="pixel" src="/approved_assets/aethel/heroes/aethel_hero_vanguard.png" width="22" height="22" />
+                <div><strong style="color:#fde68a;">Vanguard [Melee]</strong><br><span style="color:#fca5a5;" id="breachSub">Xuống Cận Chiến · Block 4</span></div>
+              </div>
+            </div>
+
+            <div class="wall-seg wood" data-wall="2">
+              <div style="display:flex; justify-content:space-between; font-size:9.5px;"><strong>#3 ★1 GỖ</strong><span style="color:#fde68a;" id="repairHpLbl">240/450</span></div>
+              <div class="hp-bar"><div class="hp-fill" id="repairHpBar" style="width:53%; background:#eab308;"></div></div>
+              <div class="hero-on-wall">
+                <img class="pixel" src="/approved_assets/aethel/heroes/aethel_hero_rogue.png" width="22" height="22" />
+                <div><strong>Rogue [Melee]</strong><br><span style="color:#86efac;">Aura +25%G · Đánh Bay</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- LAYER 3: INNER TOWERS & CITADEL -->
+          <div class="col-zone">
+            <span class="zone-label">LỚP 3: NỘI THÀNH</span>
+            <div class="towers-grid">
+              <div class="tower-plot">
+                <img class="pixel" src="/approved_assets/aethel/towers/aethel_archer_star1.png" width="34" height="34" />
+                <div class="hp-bar"><div class="hp-fill" style="width:100%; background:#22c55e;"></div></div>
+                <span>Cung ★2</span>
+              </div>
+              <div class="tower-plot">
+                <img class="pixel" src="/approved_assets/aethel/towers/aethel_mage_star1.png" width="34" height="34" />
+                <div class="hp-bar"><div class="hp-fill" style="width:92%; background:#22c55e;"></div></div>
+                <span>Phép ★1</span>
+              </div>
+              <div class="tower-plot">
+                <img class="pixel" src="/approved_assets/aethel/towers/aethel_dragon_spire_star1.png" width="34" height="34" />
+                <div class="hp-bar"><div class="hp-fill" style="width:100%; background:#22c55e;"></div></div>
+                <span>Hỏa Long ★2</span>
+              </div>
+              <div class="tower-plot">
+                <img class="pixel" src="/approved_assets/aethel/towers/aethel_catapult_star1.png" width="34" height="34" />
+                <div class="hp-bar"><div class="hp-fill" style="width:88%; background:#22c55e;"></div></div>
+                <span>Pháo Đá ★1</span>
+              </div>
+            </div>
+            <div class="citadel-box">
+              <img class="pixel" src="/approved_assets/aethel/env/aethel_citadel_gate.png" width="38" height="38" />
+              <div>
+                <strong style="color:#fde68a;">THÀNH TRÌ AETHEL</strong><br>
+                <span style="color:#fca5a5;">City HP: 18/20 · Đài Kỹ Công +1.5%/s</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- CONTEXT POPUP FOR SELECTED WALL SEGMENT -->
+          <div class="wall-inspector" id="wallInspector">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+              <strong style="color:#fca5a5;" id="wallInspTitle">ĐOẠN TƯỜNG #2 — ĐANG VỠ (BREACH!)</strong>
+              <span style="font-size:9.5px; color:#fde68a;">Hero: Kỵ Sĩ Vanguard [Melee]</span>
+            </div>
+            <div id="wallInspDesc" style="color:#cbd5e1; margin-bottom:6px;">
+              Vanguard đã nhảy xuống lỗ hổng cận chiến (Block 4 + Đẩy lùi). <strong>KHÓA SỬA:</strong> Còn 3 quái đứng trong lỗ hổng!
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;" id="wallInspBtns">
+              <button class="btn btn-red" id="repairWallBtn" type="button" disabled>Sửa / Dựng Lại (Khóa: còn quái)</button>
+              <button class="btn btn-amber" id="clearBreachBtn" type="button">Demo: Vanguard đẩy lùi sạch quái!</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- BOTTOM DOCK -->
+        <div class="bottom-dock">
+          <div class="dock-top">
+            <div class="dock-tabs" id="dockTabs">
+              <button class="bt-btn active" data-dock="bench" type="button">Bench (3/8 · MERGE!)</button>
+              <button class="bt-btn" data-dock="towers" type="button">Xây Trụ</button>
+              <button class="bt-btn" data-dock="forts" type="button">Công Sự (5)</button>
+              <button class="bt-btn" data-dock="walls" type="button">Tường &amp; Sửa</button>
+              <button class="bt-btn" data-dock="gems" type="button">Ngọc &amp; Khắc Hệ</button>
+              <button class="bt-btn" data-dock="heroes" type="button">6 Auto-Heroes</button>
+            </div>
+            <button class="wave-btn" type="button">▶ MÀN 13/25</button>
+          </div>
+          <div class="dock-tray" id="dockTray"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const CELLS = [
+    { name: "Thợ Rèn", r: "VR", img: "sym_blacksmith.png", val: "20G+6Đá", desc: "Ô Góc #0 (Con Dấu ×2). Đập Quặng Đá kề (#1) + tích +1G vĩnh viễn + buff +5% ATK Trụ." },
+    { name: "Quặng Đá", r: "C", img: "sym_quarry.png", val: "2Đá", desc: "Bị Thợ Rèn (#0) đập vỡ: +3 Đá +5G cho Thợ Rèn, giữ 2 Đá nền." },
+    { name: "Khu Rừng", r: "C", img: "sym_forest.png", val: "2Gỗ", desc: "Nguồn Gỗ dựng Tường Gỗ & Rào Chông." },
+    { name: "Tiều Phu", r: "C", img: "sym_lumberjack.png", val: "3G", desc: "Ăn Khu Rừng (#2) + Rừng Cổ Thụ (#7): +3 Gỗ +4G." },
+    { name: "Xu Vàng", r: "C", img: "sym_coin.png", val: "4G", desc: "Ô Góc #4 (Con Dấu ×2): 2G × 2 = 4G." },
+    { name: "Mầm Cây", r: "C", img: "sym_sapling.png", val: "⏳1→🌲", desc: "Đứng kề Thái Dương Thạch (#6): khi nở sẽ 50/50 biến thành Rừng Cổ Thụ (VR)!" },
+    { name: "Thái Dương Thạch", r: "VR", img: "sym_mana.png", val: "12G", desc: "Tượng trưng VR mới: ×3 sản lượng nhóm Rừng kề & kích 50/50 Cổ Thụ cho Mầm Cây." },
+    { name: "Rừng Cổ Thụ", r: "VR", img: "sym_ancient_forest.png", val: "9Gỗ+3G", desc: "VR: ×3 từ Thái Dương Thạch + buff +5% HP Tường Gỗ." },
+    { name: "Thuế Quan", r: "R", img: "sym_tax_collector.png", val: "7G", desc: "+3G nền + 1G cho mỗi Trụ đang sống trên sân (4 Trụ = +4G)." },
+    { name: "Kho Bạc", r: "R", img: "sym_treasury.png", val: "4G", desc: "Nhân ×2 Vàng 4 hướng trực giao." },
+    { name: "Mỏ Đá Sâu", r: "R", img: "sym_mine.png", val: "1Đá", desc: "Tỷ lệ random mỗi lượt: 40% đẻ Quặng Đá / 8% đẻ Mạch Mana (Deck > 20 vẫn thêm!)." },
+    { name: "Xưởng Chế", r: "R", img: "sym_workshop.png", val: "10G", desc: "Kề Rừng + Quặng → +10G & đúc +1 Xu Vàng vào Deck." },
+    { name: "Chìa Khóa", r: "U", img: "sym_key.png", val: "22G", desc: "Mở Hòm Châu Báu (#13) nổ +22G!" },
+    { name: "Hòm Châu Báu", r: "U", img: "sym_chest.png", val: "💥", desc: "Bị Chìa Khóa (#12) mở vỡ (+22G, 20% rơi thêm SpecMat)." },
+    { name: "Thương Gia", r: "U", img: "sym_merchant.png", val: "6G", desc: "+2G nền + 2G/loại tài nguyên kề." },
+    { name: "Trứng Hỏa Long", r: "U", img: "sym_bp_dragon.png", val: "⏳2", desc: "Ô Góc #15 (×2): +2G & đếm ngược còn 2 lượt nở Hỏa Long Tháp ★1." },
+    { name: "Pháp Sư Khoáng", r: "U", img: "sym_arcanist.png", val: "1Mana", desc: "×2 Mạch Mana kề & +2G." },
+    { name: "Mạch Mana", r: "U", img: "sym_mana.png", val: "4Mana", desc: "Được Pháp Sư Khoáng (#16) nhân ×2 Mana." },
+    { name: "Lệnh Chiêu Mộ", r: "R", img: "sym_hero_scroll.png", val: "⏳1", desc: "Lượt sau nở Auto-Hero ★1 vào Bench." },
+    { name: "Đồng Xu", r: "C", img: "sym_coin.png", val: "4G", desc: "Ô Góc #19 (Con Dấu ×2): 2G × 2 = 4G." }
+  ];
+
+  const OWNED_ITEMS = [
+    { name: "Con Dấu Thành Chủ", r: "R", icon: "👑", desc: "4 ô góc (#0, #4, #15, #19) nhân ×2 toàn bộ Vàng & Tài nguyên." },
+    { name: "Nam Châm Khoáng Sản", r: "U", icon: "🧲", desc: "Tăng 40% xác suất Thợ Rèn / Đào Mỏ rơi cạnh Quặng Đá." },
+    { name: "Khuôn Đúc & Vữa Thành", r: "U", icon: "🛡️", desc: "Giảm -20% phí Vàng & Gỗ/Đá khi Xây, Nâng cấp & Sửa Tường/Trụ!" },
+    { name: "Sổ Cái Kép", r: "R", icon: "📒", desc: "Lượt Spin cuối Kỳ Thuế nhân ×2 tổng Vàng." },
+    { name: "Xúc Xắc Bạc", r: "U", icon: "🎲", desc: "Khóa tối đa 2 ô giữ vị trí (bất chấp Deck 24 lá random 20)." }
+  ];
+
+  const slotGrid = document.getElementById("slotGrid");
+  const inspectBox = document.getElementById("inspectBox");
+  CELLS.forEach((c, idx) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `slot-cell r-${c.r} ${idx === 0 ? "selected" : ""}`;
+    btn.innerHTML = `<span class="badge-tl">${c.r}</span><img class="pixel" src="/approved_assets/aethel/symbols/${c.img}" width="26" height="26" alt="${c.name}"/><span class="val-lbl">${c.val}</span>`;
+    btn.onclick = () => {
+      document.querySelectorAll(".slot-cell").forEach(el => el.classList.remove("selected"));
+      btn.classList.add("selected");
+      inspectBox.innerHTML = `
+        <div style="display:flex; justify-content:space-between;"><strong style="color:#fde68a;">${c.name} (#${idx})</strong><span class="pill" style="font-size:9px;padding:1px 5px;">${c.r}</span></div>
+        <div style="color:#cbd5e1;">${c.desc}</div>
+        <div style="color:#4ade80;">Kết quả ô lượt vừa rồi: <strong>${c.val}</strong></div>
+      `;
+    };
+    slotGrid.appendChild(btn);
+  });
+
+  const itemsTray = document.getElementById("itemsTray");
+  for (let i = 0; i < 8; i++) {
+    const it = OWNED_ITEMS[i];
+    if (!it) {
+      const d = document.createElement("div");
+      d.className = "item-slot empty";
+      itemsTray.appendChild(d);
+    } else {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "item-slot";
+      b.textContent = it.icon;
+      b.title = it.name;
+      b.onclick = () => {
+        document.querySelectorAll(".item-slot").forEach(el => el.classList.remove("selected"));
+        b.classList.add("selected");
+        inspectBox.innerHTML = `
+          <div style="display:flex; justify-content:space-between;"><strong style="color:#fde68a;">${it.icon} ${it.name}</strong><span class="pill" style="font-size:9px;padding:1px 5px;">${it.r}</span></div>
+          <div style="color:#cbd5e1;">${it.desc}</div>
+        `;
+      };
+      itemsTray.appendChild(b);
+    }
+  }
+
+  document.getElementById("leverBtn").onclick = function () {
+    this.classList.add("pulled");
+    setTimeout(() => this.classList.remove("pulled"), 220);
+  };
+
+  document.getElementById("collapseBtn").onclick = function () {
+    const drawer = document.getElementById("leftDrawer");
+    drawer.classList.toggle("collapsed");
+    this.textContent = drawer.classList.contains("collapsed") ? ">>>" : "<<<";
+  };
+
+  document.querySelectorAll(".rail-btn[data-tab]").forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll(".rail-btn[data-tab]").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      const t = btn.dataset.tab;
+      const slot = document.getElementById("tabContentSlot");
+      const other = document.getElementById("tabContentOther");
+      const title = document.getElementById("leftTitle");
+      if (t === "slot") {
+        slot.style.display = "flex"; other.style.display = "none";
+        title.textContent = "MÁY QUAY 4×5 · DECK 24/∞ (Random 20 ô)";
+      } else {
+        slot.style.display = "none"; other.style.display = "block";
+        if (t === "tax") {
+          title.textContent = "THUẾ ĐỊNH KỲ (MỖI 5 MÀN) & DRAFT";
+          other.innerHTML = `<div class="inspect-card"><strong>Kỳ Thuế hiện tại (Màn 15): 75G</strong><div>Vàng đang có: 64G · Cảnh báo nợ: 0/3</div><div style="color:#fde68a;">Đủ 5 màn thu 1 lần · Qua Thuế chọn 1/3 Item (C → Legend) + 1 🎲 + 1 ✂️!</div></div>`;
+        } else if (t === "shop") {
+          title.textContent = "SHOP THÀNH PHỐ (Vật Liệu Đặc Biệt · Hero · Items)";
+          other.innerHTML = `<div class="inspect-card"><strong>Hỏa Tinh (Rare): 22G</strong> · <strong>Tinh Thể Sét (VR): 32G</strong><div>Auto-Hero Bram (VR): 48G · Ngọc Lửa/Băng/Sét/Độc/Ánh Sáng · Item Vòng Quay.</div></div>`;
+        } else {
+          title.textContent = "DECK 24/∞ LÁ (Giữ nguyên 3 Map · Random 20 ô)";
+          other.innerHTML = `<div class="inspect-card"><strong>24 Symbols đang sở hữu</strong><div>Khi Spin, 20 ô sẽ chọn ngẫu nhiên từ 24 lá này. Spawner (Mỏ Đá Sâu / Lều Kiểm Lâm / Vua Midas) vẫn tiếp tục thêm lá mới! Dùng ✂️ Removal Token xóa lá yếu bất kỳ lúc nào.</div></div>`;
+        }
+      }
+    };
+  });
+
+  // BREACH DEMO INTERACTION
+  let breachCleared = false;
+  const clearBtn = document.getElementById("clearBreachBtn");
+  const repairBtn = document.getElementById("repairWallBtn");
+  const wallInspDesc = document.getElementById("wallInspDesc");
+  const breachSub = document.getElementById("breachSub");
+  clearBtn.onclick = () => {
+    if (!breachCleared) {
+      breachCleared = true;
+      breachSub.textContent = "Đã đẩy lùi sạch quái!";
+      breachSub.style.color = "#4ade80";
+      wallInspDesc.innerHTML = "Lỗ hổng #2 đã sạch quái! <strong>ĐÃ MỞ KHÓA DỰNG/SỬA TƯỜNG</strong> — Vanguard sẽ tự leo lại lên đỉnh khi dựng xong.";
+      repairBtn.disabled = false;
+      repairBtn.className = "btn btn-green";
+      repairBtn.textContent = "Dựng lại & Sửa Tường (4 Gỗ + 6G)";
+      clearBtn.textContent = "Dựng xong → Vanguard leo lại tường";
+    } else {
+      const bw = document.getElementById("breachWall");
+      bw.classList.remove("breach");
+      bw.innerHTML = `<div style="display:flex; justify-content:space-between; font-size:9.5px;"><strong>#2 ★1 GỖ (ĐANG SỬA)</strong><span style="color:#fde68a;">135/450</span></div><div class="hp-bar"><div class="hp-fill" style="width:30%; background:#eab308;"></div></div><div class="hero-on-wall"><img class="pixel" src="/approved_assets/aethel/heroes/aethel_hero_vanguard.png" width="22" height="22"/><div><strong>Vanguard [Melee]</strong><br><span style="color:#86efac;">Trên Tường · Aura +25% Armor</span></div></div>`;
+      wallInspDesc.textContent = "Đoạn tường #2 đã được dựng lại và đang hồi 30% HP trong 5s (vẫn chịu sát thương nếu quái áp sát!).";
+      repairBtn.disabled = true;
+      clearBtn.style.display = "none";
+    }
+  };
+
+  // BOTTOM DOCK TABS
+  const DOCK_DATA = {
+    bench: `
+      <div class="card-chip"><img class="pixel" src="/approved_assets/aethel/towers/aethel_dragon_spire_star1.png" width="24" height="24"/><span>Hỏa Long ★1 (MERGE!)</span></div>
+      <div class="card-chip"><img class="pixel" src="/approved_assets/aethel/heroes/aethel_hero_sol.png" width="24" height="24"/><span>Pháp Sư Sol ★1</span></div>
+      <div class="card-chip"><img class="pixel" src="/approved_assets/aethel/towers/aethel_storm_pylon_star1.png" width="24" height="24"/><span>Lôi Đài ★1</span></div>
+      <span style="color:#a89984; margin-left:6px;">Kéo Merge 2 bản sao giống nhau miễn phí, HOẶC chế tạo bằng Vàng + SpecMat!</span>
+    `,
+    towers: `
+      <div class="card-chip"><span>Cung Thủ (4 Gỗ + 6G)</span></div>
+      <div class="card-chip"><span>Pháo Đá (3 Gỗ + 4 Đá + 8G)</span></div>
+      <div class="card-chip"><span>Tháp Phép (2 Đá + 4 Mana + 8G)</span></div>
+      <div class="card-chip"><span>Doanh Trại Tiền Tiêu (3 Gỗ + 3 Đá + 8G)</span></div>
+    `,
+    forts: `
+      <div class="card-chip"><span>Rào Chông Gai (3 Gỗ + 2 Đá + 5G)</span></div>
+      <div class="card-chip"><span>Hào Dầu Lửa (2 Gỗ + 2 Mana + 6G)</span></div>
+      <div class="card-chip"><span>Bẫy Băng/Độc (2 Đá + 2 Mana + 6G)</span></div>
+      <div class="card-chip"><span>Đài Sửa Chữa (4 Gỗ + 4 Đá + 12G)</span></div>
+      <div class="card-chip"><span>Pháo Sáng Khắc Hệ (2 Đá + 4 Mana + 10G)</span></div>
+    `,
+    walls: `
+      <div class="card-chip"><span>★1 Tường Gỗ (450 HP) → Sửa 3G + 3 Gỗ (+30% / 5s dưới hỏa lực)</span></div>
+      <div class="card-chip"><span>★2 Tường Đá (950 HP · 6 Đá + 12G)</span></div>
+      <div class="card-chip"><span>★3 Tường Thép (1800 HP · 10 Đá + 4 Mana + 24G + 1 Thép Thánh)</span></div>
+    `,
+    gems: `
+      <div class="card-chip"><img class="pixel" src="/approved_assets/aethel/gems/gem_fire.png" width="18" height="18"/><span>Lửa (×1.5 Bầy Đông / Băng)</span></div>
+      <div class="card-chip"><img class="pixel" src="/approved_assets/aethel/gems/gem_ice.png" width="18" height="18"/><span>Băng (×1.5 Xe Phá Thành / Lửa)</span></div>
+      <div class="card-chip"><img class="pixel" src="/approved_assets/aethel/gems/gem_lightning.png" width="18" height="18"/><span>Sét (×1.5 Bay / Giáp Sắt)</span></div>
+      <div class="card-chip"><img class="pixel" src="/approved_assets/aethel/gems/gem_poison.png" width="18" height="18"/><span>Độc (×1.5 Giáp Sắt / Ram)</span></div>
+      <div class="card-chip"><img class="pixel" src="/approved_assets/aethel/gems/gem_light.png" width="18" height="18"/><span>Ánh Sáng (×1.5 Hắc Ám)</span></div>
+    `,
+    heroes: `
+      <div class="card-chip"><span>Vanguard [Melee] · Trên tường: Đánh Bay + Aura · Vỡ: Block 4 &amp; Đẩy lùi</span></div>
+      <div class="card-chip"><span>Lyra [Ranged] · Bắn Bay &amp; Đất</span></div>
+      <div class="card-chip"><span>Sol [Ranged] · Thiên Thạch Băng Hỏa</span></div>
+      <div class="card-chip"><span>Rogue [Melee] · +25% Vàng · Vỡ: Chém Độc</span></div>
+      <div class="card-chip"><span>Bram [VR · Ranged] · Hồi HP Tường &amp; Phá Giáp</span></div>
+      <div class="card-chip"><span>Seraphina [L · Ranged] · Hồi HP Tường/Trụ &amp; TRUE DMG</span></div>
+    `
+  };
+  const dockTray = document.getElementById("dockTray");
+  dockTray.innerHTML = DOCK_DATA.bench;
+  document.querySelectorAll(".bt-btn[data-dock]").forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll(".bt-btn[data-dock]").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      dockTray.innerHTML = DOCK_DATA[btn.dataset.dock];
+    };
+  });
+</script>
+</body>
+</html>

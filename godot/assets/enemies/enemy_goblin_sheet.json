@@ -1,0 +1,13 @@
+{
+  "frameWidth": 32,
+  "frameHeight": 32,
+  "frames": 4,
+  "fps": 6,
+  "layout": "horizontal",
+  "actions": [
+    "idle",
+    "walk",
+    "attack",
+    "skill_hit"
+  ]
+}

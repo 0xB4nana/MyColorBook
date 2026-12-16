@@ -1,0 +1,1048 @@
+class_name BattlefieldView
+extends Control
+
+const RENDER_MODE := "3D_POPUP_DIORAMA"
+
+signal plot_clicked(plot_id: String)
+signal wall_clicked(seg_idx: int)
+signal plot_drag_merged(src_plot_id: String, dst_plot_id: String)
+signal bench_dropped_on_plot(bench_idx: int, plot_id: String)
+signal inspect_tooltip_show(info: Dictionary, global_pos: Vector2)
+signal inspect_tooltip_hide()
+
+var run_state: RunState
+var selected_plot_id: String = ""
+var selected_wall_idx: int = 2
+var drag_bench_idx: int = -1
+var _dragging_plot_id: String = ""
+var _hover_plot_id: String = ""
+var _mouse_pos: Vector2 = Vector2.ZERO
+var _rmb_held: bool = false
+var _rmb_down_pos: Vector2 = Vector2.ZERO
+
+var cam_center: Vector2 = BattleEngine.CITADEL_POS
+var cam_zoom: float = 1.0
+var _cam_yaw: float = PI * 0.25
+var _cam_target_yaw: float = PI * 0.25
+var _cam_pitch: float = 0.67 # ~38.4 deg elevation
+var _cam_rot_steps: int = 0
+var _panning: bool = false
+var _orbiting: bool = false
+var _pan_last: Vector2 = Vector2.ZERO
+var _anim_clock: float = 0.0
+
+var _rot_btn_rect: Rect2 = Rect2()
+var _zoom_in_rect: Rect2 = Rect2()
+var _zoom_out_rect: Rect2 = Rect2()
+var _reset_btn_rect: Rect2 = Rect2()
+
+var _vp_container: SubViewportContainer
+var _subvp: SubViewport
+var _cam_pivot: Node3D
+var _cam3d: Camera3D
+var _world_root: Node3D
+var _terrain_holder: Node3D
+var _citadel_holder: Node3D
+var _props_holder: Node3D
+var _sockets_holder: Node3D
+var _towers_holder: Node3D
+var _barracks_holder: Node3D
+var _units_holder: Node3D
+var _vfx_holder: Node3D
+var _hud_overlay: Control
+
+var _map_sig: String = ""
+var _water_mat: ShaderMaterial = null
+var _terrain_mats: Array[ShaderMaterial] = []
+var _wall_tile_entries: Array = []
+var _keep_top_y: float = 2.05
+var _forest_sprites: Dictionary = {}
+var _tower_socket_nodes: Dictionary = {}
+var _barracks_socket_nodes: Dictionary = {}
+var _tower_nodes: Dictionary = {}
+var _barracks_nodes: Dictionary = {}
+var _unit_sprites: Dictionary = {}
+var _ari_sprite: Sprite3D = null
+var _ari_sparkles: Array[MeshInstance3D] = []
+var _fire_pool: Array[Dictionary] = []
+var _drop_pool: Array[MeshInstance3D] = []
+var _zone_pool: Array[MeshInstance3D] = []
+var _proj_pool: Array[MeshInstance3D] = []
+var _fx_pool: Array[MeshInstance3D] = []
+var _tex_cache: Dictionary = {}
+
+class _HudOverlay2D extends Control:
+	var owner_view: BattlefieldView
+	func _draw() -> void:
+		if owner_view != null:
+			owner_view._draw_hud_overlay(self)
+
+func _get_tex(path: String) -> Texture2D:
+	if not _tex_cache.has(path):
+		_tex_cache[path] = load(path) if ResourceLoader.exists(path) else null
+	return _tex_cache[path]
+
+func _get_unit_tex(uname: String) -> Texture2D:
+	var sp := "res://assets_zine/units/%s_sheet.png" % uname
+	if ResourceLoader.exists(sp):
+		return _get_tex(sp)
+	return _get_tex("res://assets_zine/units/%s.png" % uname)
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	clip_contents = true
+
+	_vp_container = SubViewportContainer.new()
+	_vp_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_vp_container.stretch = true
+	_vp_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_vp_container)
+
+	_subvp = SubViewport.new()
+	_subvp.transparent_bg = true
+	_subvp.own_world_3d = true
+	_subvp.msaa_3d = Viewport.MSAA_4X
+	_subvp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_vp_container.add_child(_subvp)
+
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CLEAR_COLOR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#f6efe2")
+	env.ambient_light_energy = 0.80
+	var we := WorldEnvironment.new()
+	we.environment = env
+	_subvp.add_child(we)
+
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-52.0, 34.0, 0.0)
+	sun.light_color = Color("#fffaf0")
+	sun.light_energy = 0.82
+	sun.shadow_enabled = true
+	sun.shadow_opacity = 0.30
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	_subvp.add_child(sun)
+
+	_world_root = Node3D.new()
+	_subvp.add_child(_world_root)
+
+	_terrain_holder = Node3D.new()
+	_citadel_holder = Node3D.new()
+	_props_holder = Node3D.new()
+	_sockets_holder = Node3D.new()
+	_towers_holder = Node3D.new()
+	_barracks_holder = Node3D.new()
+	_units_holder = Node3D.new()
+	_vfx_holder = Node3D.new()
+	for ch in [_terrain_holder, _citadel_holder, _props_holder, _sockets_holder, _towers_holder, _barracks_holder, _units_holder, _vfx_holder]:
+		_world_root.add_child(ch)
+
+	_cam_pivot = Node3D.new()
+	_subvp.add_child(_cam_pivot)
+	_cam3d = Camera3D.new()
+	_cam3d.fov = 26.0
+	_cam3d.near = 0.5
+	_cam3d.far = 120.0
+	_cam_pivot.add_child(_cam3d)
+	_update_camera_3d()
+
+	_hud_overlay = _HudOverlay2D.new()
+	_hud_overlay.owner_view = self
+	_hud_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hud_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_overlay.z_index = 4
+	add_child(_hud_overlay)
+
+func _effective_zoom() -> float:
+	return clampf(cam_zoom if cam_zoom > 0.0 else 1.0, 0.55, 2.2)
+
+func _update_camera_3d() -> void:
+	if _cam_pivot == null or _cam3d == null:
+		return
+	var target := Diorama3DBuilder.world2d_to_3d(cam_center, 0.15)
+	_cam_pivot.position = target
+	var dist := 33.2 / _effective_zoom()
+	var cp := cos(_cam_pitch)
+	var sp := sin(_cam_pitch)
+	var offset := Vector3(sin(_cam_yaw) * cp, sp, cos(_cam_yaw) * cp) * dist
+	_cam3d.position = offset
+	_cam3d.look_at(target, Vector3.UP)
+
+func rotate_camera_90(dir: int = 1) -> void:
+	_cam_rot_steps = (_cam_rot_steps + dir) % 4
+	_cam_target_yaw += float(dir) * PI * 0.5
+
+func set_camera_rotation_immediate(steps: int) -> void:
+	_cam_rot_steps = posmod(steps, 4)
+	_cam_yaw = PI * 0.25 + float(_cam_rot_steps) * PI * 0.5
+	_cam_target_yaw = _cam_yaw
+	_update_camera_3d()
+
+func _project(p3d: Vector3) -> Vector2:
+	if _cam3d == null or _cam3d.is_position_behind(p3d):
+		return Vector2(-9999.0, -9999.0)
+	return _cam3d.unproject_position(p3d)
+
+func world_to_screen(wpos: Vector2) -> Vector2:
+	var y := 0.05
+	if run_state != null:
+		y = Diorama3DBuilder.surface_y_at_world2d(run_state.battle.grid_tiles, wpos)
+	return _project(Diorama3DBuilder.world2d_to_3d(wpos, y))
+
+func _process(delta: float) -> void:
+	_anim_clock += delta
+	_cam_yaw = lerpf(_cam_yaw, _cam_target_yaw, minf(1.0, delta * 12.0))
+	_update_camera_3d()
+	if run_state != null:
+		_ensure_map_built()
+		_sync_dynamic_scene()
+	if _hud_overlay != null:
+		_hud_overlay.queue_redraw()
+
+func _clear_children(n: Node) -> void:
+	for c in n.get_children():
+		n.remove_child(c)
+		c.queue_free()
+
+func _make_billboard_sprite(tex: Texture2D, px_sz: float, cast_shadow: bool = true) -> Sprite3D:
+	var sp := Sprite3D.new()
+	sp.texture = tex
+	sp.pixel_size = px_sz
+	sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	sp.alpha_scissor_threshold = 0.40
+	sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	sp.shaded = false
+	sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sp.centered = true
+	return sp
+
+func _ensure_map_built() -> void:
+	var battle := run_state.battle
+	var sig := "%d|%s|%s|%s" % [
+		battle.get_instance_id(),
+		String(battle.grid_tiles[0][2]["terrain"]),
+		String(battle.grid_tiles[7][2]["terrain"]),
+		String(battle.grid_tiles[12][7]["terrain"]),
+	]
+	if sig == _map_sig:
+		return
+	_map_sig = sig
+
+	_clear_children(_terrain_holder)
+	_clear_children(_citadel_holder)
+	_clear_children(_props_holder)
+	_clear_children(_sockets_holder)
+	_clear_children(_towers_holder)
+	_clear_children(_barracks_holder)
+	_clear_children(_units_holder)
+	_forest_sprites.clear()
+	_tower_socket_nodes.clear()
+	_barracks_socket_nodes.clear()
+	_tower_nodes.clear()
+	_barracks_nodes.clear()
+	_unit_sprites.clear()
+	_ari_sprite = null
+	_ari_sparkles.clear()
+
+	var tinfo := Diorama3DBuilder.build_terrain_node(battle)
+	_terrain_holder.add_child(tinfo["root"])
+	_water_mat = tinfo["water_mat"]
+	_terrain_mats = tinfo["terrain_mats"]
+
+	var cinfo := Diorama3DBuilder.build_citadel_node(battle)
+	_citadel_holder.add_child(cinfo["root"])
+	_wall_tile_entries = cinfo["wall_tile_entries"]
+	_keep_top_y = float(cinfo.get("keep_top_y", 2.05))
+
+	# Pop-up 3D B&W Props
+	for row in battle.grid_tiles:
+		for tile in row:
+			var ter := String(tile["terrain"])
+			var gx := int(tile["gx"])
+			var gy := int(tile["gy"])
+			var sy := Diorama3DBuilder.terrain_surface_y(battle.grid_tiles, gx, gy)
+			var base_p := Diorama3DBuilder.tile_center_3d(gx, gy, sy)
+			if ter == "GRASS":
+				if (gx < 4 or gx > 10 or gy < 4 or gy > 10) and ((gx * 17 + gy * 31) % 29 == 0):
+					var btex := _get_tex("res://assets_zine/env/prop_bush.png")
+					if btex != null:
+						var sp := _make_billboard_sprite(btex, 0.0085)
+						sp.position = base_p + Vector3(0.0, float(btex.get_height()) * 0.0085 * 0.42, 0.0)
+						_props_holder.add_child(sp)
+			elif ter == "FOREST":
+				var pname := "prop_pine_1" if ((gx + gy) % 2 == 0) else "prop_pine_2"
+				var ptex := _get_tex("res://assets_zine/env/%s.png" % pname)
+				if ptex != null:
+					var sp := _make_billboard_sprite(ptex, 0.0135)
+					sp.position = base_p + Vector3(0.0, float(ptex.get_height()) * 0.0135 * 0.44, 0.0)
+					_props_holder.add_child(sp)
+					_forest_sprites["%d,%d" % [gx, gy]] = sp
+			elif ter == "MOUNTAIN":
+				var ctex := _get_tex("res://assets_zine/env/prop_cliff.png")
+				if ctex != null:
+					var sp := _make_billboard_sprite(ctex, 0.012)
+					sp.position = base_p + Vector3(0.0, float(ctex.get_height()) * 0.012 * 0.36, 0.0)
+					_props_holder.add_child(sp)
+			elif ter == "RUINS":
+				var rname := "prop_ruins_2" if ((gx + gy) % 2 == 1) else "prop_ruins"
+				var rtex := _get_tex("res://assets_zine/env/%s.png" % rname)
+				if rtex != null:
+					var sp := _make_billboard_sprite(rtex, 0.014)
+					sp.position = base_p + Vector3(0.0, float(rtex.get_height()) * 0.014 * 0.40, 0.0)
+					_props_holder.add_child(sp)
+			elif ter == "SWAMP" and ((gx + gy) % 2 == 0):
+				var swtex := _get_tex("res://assets_zine/env/prop_swamp.png")
+				if swtex != null:
+					var sp := Sprite3D.new()
+					sp.texture = swtex
+					sp.pixel_size = 0.010
+					sp.axis = Vector3.AXIS_Y
+					sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+					sp.alpha_scissor_threshold = 0.35
+					sp.position = base_p + Vector3(0.0, 0.02, 0.0)
+					_props_holder.add_child(sp)
+
+	var chtex := _get_tex("res://assets_zine/barracks/collector_house.png")
+	if chtex != null:
+		var ch_sp := _make_billboard_sprite(chtex, 0.0105)
+		ch_sp.position = Diorama3DBuilder.world2d_to_3d(battle.collector_house_pos, 0.03 + float(chtex.get_height()) * 0.0105 * 0.42)
+		_props_holder.add_child(ch_sp)
+
+	# Courtyard Stone Socket Decals (Bastions already have painted stone parapet floors)
+	var bsock_tex := _get_tex("res://assets_zine/env/plot_socket_barracks.png")
+	for bp in battle.barracks_plots:
+		var bid := String(bp["id"])
+		var sp := Sprite3D.new()
+		sp.texture = bsock_tex
+		sp.pixel_size = 0.0052
+		sp.axis = Vector3.AXIS_Y
+		sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		sp.alpha_scissor_threshold = 0.25
+		sp.position = Diorama3DBuilder.world2d_to_3d(bp["pos"], 0.042)
+		_sockets_holder.add_child(sp)
+		_barracks_socket_nodes[bid] = sp
+
+	# Ari perched atop Central Keep (y=2.06) + 5 orbiting 3D rainbow sparkles
+	var atex := _get_unit_tex("ari")
+	if atex != null:
+		_ari_sprite = _make_billboard_sprite(atex, 0.0115)
+		_units_holder.add_child(_ari_sprite)
+	var sp_cols := [Color("#ef4444"), Color("#facc15"), Color("#38bdf8"), Color("#22c55e"), Color("#a855f7")]
+	for sc: Color in sp_cols:
+		var sm := MeshInstance3D.new()
+		var sph := SphereMesh.new()
+		sph.radius = 0.045
+		sph.height = 0.09
+		sm.mesh = sph
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = sc
+		sm.material_override = mat
+		_vfx_holder.add_child(sm)
+		_ari_sparkles.append(sm)
+
+func _apply_sheet_or_single(sp: Sprite3D, tex: Texture2D, frame_idx: int, facing_x: float) -> void:
+	sp.texture = tex
+	if tex.get_width() >= tex.get_height() * 3:
+		var fw := float(tex.get_width()) * 0.25
+		var fh := float(tex.get_height())
+		sp.region_enabled = true
+		sp.region_rect = Rect2(float(clampi(frame_idx, 0, 3)) * fw, 0.0, fw, fh)
+	else:
+		sp.region_enabled = false
+	sp.flip_h = (facing_x < 0.0)
+
+func _sync_dynamic_scene() -> void:
+	var battle := run_state.battle
+	var bloom := battle.page_color_progress
+	var cur_zoom := _effective_zoom()
+	if _water_mat != null:
+		_water_mat.set_shader_parameter("bloom_amount", bloom)
+		_water_mat.set_shader_parameter("zoom_level", cur_zoom)
+	for tm: ShaderMaterial in _terrain_mats:
+		tm.set_shader_parameter("zoom_level", cur_zoom)
+		tm.set_shader_parameter("bloom_amount", bloom)
+
+	# Illustrated Castle Walls: breach swap, shield tint, selection glow & dynamic screen-edge flip
+	for wentry in _wall_tile_entries:
+		var wi := int(wentry["w_idx"])
+		var wdict: Dictionary = battle.walls[wi]
+		var breached := bool(wdict["breached"]) and not bool(wentry["is_slot"])
+		var sp: Sprite3D = wentry["sprite"]
+		var bsp: Sprite3D = wentry["breach_sprite"]
+		sp.visible = not breached
+		if bsp != null:
+			bsp.visible = breached
+		if not breached:
+			var gx := int(wentry["gx"])
+			var gy := int(wentry["gy"])
+			if bool(wentry["allow_flip"]):
+				var edx := 1 if (gy == 5 or gy == 9) else 0
+				var edy := 1 if (edx == 0) else 0
+				var pa := _project(Diorama3DBuilder.tile_center_3d(gx, gy, 0.0))
+				var pb := _project(Diorama3DBuilder.tile_center_3d(gx + edx, gy + edy, 0.0))
+				if pa.x >= 0.0 and pb.x >= 0.0:
+					var scr := pb - pa
+					var slopes_slash := (scr.x * scr.y) < 0.0
+					sp.flip_h = (slopes_slash != bool(wentry["native_slash"]))
+			var mod: Color = wentry["base_mod"]
+			if float(wdict.get("shield_hp", 0.0)) > 0.0:
+				mod = mod.lerp(Color("#bae6fd"), 0.25)
+			if wi == selected_wall_idx:
+				mod = mod.lightened(0.14)
+			sp.modulate = mod
+
+	var show_sockets := (drag_bench_idx >= 0 or _dragging_plot_id != "")
+
+	# Tower Plots
+	for tp in battle.tower_plots:
+		var pid := String(tp["id"])
+		var tw: Dictionary = tp["tower"]
+		var is_sel := (pid == selected_plot_id or pid == _hover_plot_id)
+		var tnode: Sprite3D = _tower_nodes.get(pid)
+		if tw.is_empty():
+			if tnode != null:
+				tnode.visible = false
+		else:
+			var tid := String(tw["tower_id"])
+			var tex_id := "t12_prism" if tid == "t12b_mini_prism" else tid
+			var ttex := _get_tex("res://assets_zine/towers/%s.png" % tex_id)
+			if tnode == null and ttex != null:
+				tnode = _make_billboard_sprite(ttex, 0.0115)
+				_towers_holder.add_child(tnode)
+				_tower_nodes[pid] = tnode
+			if tnode != null and ttex != null:
+				tnode.texture = ttex
+				tnode.visible = true
+				var star := int(tw.get("star", 1))
+				var rec := clampf(float(tp.get("recoil", 0.0)) / 0.18, 0.0, 1.0)
+				var sc := (1.0 + 0.08 * float(star - 1)) * (1.0 + sin(rec * PI) * 0.10)
+				tnode.scale = Vector3(sc, sc, sc)
+				tnode.modulate = Color("#fde68a") if tid == "t12b_mini_prism" else (Color(1.2, 1.15, 0.95) if is_sel else Color.WHITE)
+				var base_p := Diorama3DBuilder.world2d_to_3d(tp["pos"], 0.98)
+				var cam_fwd := Vector3(sin(_cam_yaw), 0.0, cos(_cam_yaw)) * 0.16
+				tnode.position = base_p + cam_fwd + Vector3(0.0, float(ttex.get_height()) * 0.0115 * sc * 0.44 - sin(rec * PI) * 0.05, 0.0)
+
+	# Barracks Plots
+	for bp in battle.barracks_plots:
+		var bid := String(bp["id"])
+		var bd: Dictionary = bp["barracks"]
+		var is_sel_b := (bid == selected_plot_id or bid == _hover_plot_id)
+		var bsock: Sprite3D = _barracks_socket_nodes.get(bid)
+		if bsock != null:
+			bsock.visible = bd.is_empty()
+			bsock.modulate = Color("#fde047") if is_sel_b else (Color.WHITE if show_sockets else Color(1, 1, 1, 0.88))
+		var bnode: Sprite3D = _barracks_nodes.get(bid)
+		if bd.is_empty():
+			if bnode != null:
+				bnode.visible = false
+		else:
+			var btid := String(bd["barracks_id"])
+			var btex := _get_tex("res://assets_zine/barracks/%s.png" % btid)
+			if bnode == null and btex != null:
+				bnode = _make_billboard_sprite(btex, 0.0105)
+				_barracks_holder.add_child(bnode)
+				_barracks_nodes[bid] = bnode
+			if bnode != null and btex != null:
+				bnode.texture = btex
+				bnode.visible = true
+				bnode.modulate = Color(1.18, 1.15, 0.96) if is_sel_b else Color.WHITE
+				bnode.position = Diorama3DBuilder.world2d_to_3d(bp["pos"], 0.03 + float(btex.get_height()) * 0.0105 * 0.44)
+
+	# Burning pine tree tint + 3D flickering flames
+	for fkey in _forest_sprites.keys():
+		var fsp: Sprite3D = _forest_sprites[fkey]
+		var burning := battle.burning_tiles.has(fkey)
+		fsp.modulate = Color("#fb923c") if burning else Color.WHITE.lerp(Color("#86efac"), bloom * 0.55)
+
+	var fi_idx := 0
+	for bkey in battle.burning_tiles.keys():
+		var parts := String(bkey).split(",")
+		if parts.size() != 2:
+			continue
+		var gx := int(parts[0])
+		var gy := int(parts[1])
+		var sy := Diorama3DBuilder.terrain_surface_y(battle.grid_tiles, gx, gy)
+		var fpos := Diorama3DBuilder.tile_center_3d(gx, gy, sy + 0.25)
+		if fi_idx >= _fire_pool.size():
+			var fm := MeshInstance3D.new()
+			var cone := CylinderMesh.new()
+			cone.top_radius = 0.02
+			cone.bottom_radius = 0.16
+			cone.height = 0.42
+			fm.mesh = cone
+			var fmat := StandardMaterial3D.new()
+			fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			fmat.albedo_color = Color("#fb923c")
+			fm.material_override = fmat
+			var fl := OmniLight3D.new()
+			fl.light_color = Color("#fb923c")
+			fl.light_energy = 1.4
+			fl.omni_range = 2.6
+			fm.add_child(fl)
+			_vfx_holder.add_child(fm)
+			_fire_pool.append({"mesh": fm, "light": fl})
+		var fentry: Dictionary = _fire_pool[fi_idx]
+		var fmesh: MeshInstance3D = fentry["mesh"]
+		var flgt: OmniLight3D = fentry["light"]
+		var flicker := 1.0 + 0.22 * sin(_anim_clock * 14.0 + float(gx * 3 + gy))
+		fmesh.visible = true
+		fmesh.position = fpos
+		fmesh.scale = Vector3(1.0, flicker, 1.0)
+		flgt.light_energy = 1.2 * flicker
+		fi_idx += 1
+	for hi in range(fi_idx, _fire_pool.size()):
+		_fire_pool[hi]["mesh"].visible = false
+
+	# Ari atop Central Keep
+	if _ari_sprite != null:
+		var ari_atk := clampf(float(battle.ari.get("attack_anim", 0.0)) / 0.28, 0.0, 1.0)
+		var ari_hop := sin(ari_atk * PI) * 0.16
+		var atex := _ari_sprite.texture
+		var ah := float(atex.get_height()) * _ari_sprite.pixel_size * 0.46
+		var a_frame := 3 if ari_atk > 0.12 else (int(floor(_anim_clock * 2.2)) % 2)
+		_apply_sheet_or_single(_ari_sprite, atex, a_frame, float(battle.ari.get("facing_x", 1.0)))
+		var ap := Diorama3DBuilder.tile_center_3d(7, 7, _keep_top_y + ah * 0.34 + ari_hop) + Vector3(sin(_cam_yaw), 0.0, cos(_cam_yaw)) * 0.12
+		_ari_sprite.position = ap
+		for si in range(_ari_sparkles.size()):
+			var ang := _anim_clock * 1.8 + float(si) * TAU / 5.0
+			var rad := 0.28 + ari_atk * 0.16
+			_ari_sparkles[si].position = ap + Vector3(cos(ang) * rad, 0.12 + sin(_anim_clock * 3.0 + float(si)) * 0.06, sin(ang) * rad)
+
+	# Units & Enemies Pool
+	var active_keys: Dictionary = {}
+	var unit_entries: Array = []
+	if not bool(battle.nami["ko"]):
+		unit_entries.append(["nami", "nami", battle.nami])
+	for s in battle.soldiers:
+		if float(s["hp"]) > 0.0:
+			var bid_s := String(s.get("barracks_id", "b01_infantry"))
+			unit_entries.append(["s_%d" % int(s["uid"]), "unit_" + bid_s.substr(0, 3), s])
+	for col_u in battle.collectors:
+		unit_entries.append(["c_%d" % int(col_u["uid"]), "unit_collector", col_u])
+	for e in battle.enemies:
+		if float(e["hp"]) > 0.0:
+			var kind := String(e["kind"])
+			var ekind := "boss_ink_tyrant" if kind == "mini_boss" else kind
+			unit_entries.append(["e_%d" % int(e["uid"]), ekind, e])
+
+	for ue in unit_entries:
+		var ukey := String(ue[0])
+		var tname := String(ue[1])
+		var obj: Dictionary = ue[2]
+		active_keys[ukey] = true
+		var utex := _get_unit_tex(tname)
+		if utex == null:
+			continue
+		var sp: Sprite3D = _unit_sprites.get(ukey)
+		var px_sz := 0.0105
+		if tname == "nami": px_sz = 0.0112
+		elif tname == "boss_ink_tyrant": px_sz = 0.0165 if String(obj.get("kind", "")) == "boss_ink_tyrant" else 0.0138
+		elif tname == "e05_hippo": px_sz = 0.0125
+		if sp == null:
+			sp = _make_billboard_sprite(utex, px_sz)
+			_units_holder.add_child(sp)
+			_unit_sprites[ukey] = sp
+		sp.visible = true
+		var atk_t := clampf(float(obj.get("attack_anim", 0.0)) / 0.24, 0.0, 1.0)
+		var wphase := float(obj.get("walk_phase", 0.0))
+		var frame_idx := 0
+		if atk_t > 0.12:
+			frame_idx = 3
+		elif wphase > 0.01:
+			frame_idx = 1 if sin(wphase) >= 0.0 else 2
+		_apply_sheet_or_single(sp, utex, frame_idx, float(obj.get("facing_x", 1.0)))
+		var gy_s := Diorama3DBuilder.surface_y_at_world2d(battle.grid_tiles, obj["pos"])
+		var fly_y := 0.55 + sin(_anim_clock * 5.0 + float(int(obj.get("uid", 0)))) * 0.08 if bool(obj.get("flying", false)) else 0.0
+		var hop := absf(sin(wphase)) * 0.11
+		var uh := float(utex.get_height()) * px_sz * 0.44
+		sp.position = Diorama3DBuilder.world2d_to_3d(obj["pos"], gy_s + uh + hop + fly_y)
+		sp.modulate = Color(1.42, 0.72, 0.72) if float(obj.get("hit_flash", 0.0)) > 0.0 else Color.WHITE
+
+	for k in _unit_sprites.keys():
+		if not active_keys.has(k):
+			_unit_sprites[k].visible = false
+
+	# Dropped pigments 3D spheres
+	var di := 0
+	for dp in battle.dropped_pigments:
+		if di >= _drop_pool.size():
+			var dm := MeshInstance3D.new()
+			var sph := SphereMesh.new()
+			sph.radius = 0.10
+			sph.height = 0.20
+			dm.mesh = sph
+			var dmat := StandardMaterial3D.new()
+			dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			dm.material_override = dmat
+			_vfx_holder.add_child(dm)
+			_drop_pool.append(dm)
+		var dmi: MeshInstance3D = _drop_pool[di]
+		var dy := Diorama3DBuilder.surface_y_at_world2d(battle.grid_tiles, dp["pos"])
+		dmi.visible = true
+		dmi.position = Diorama3DBuilder.world2d_to_3d(dp["pos"], dy + 0.12 + sin(_anim_clock * 4.0 + float(di)) * 0.03)
+		(dmi.material_override as StandardMaterial3D).albedo_color = GameData.get_color_hex(String(dp["color"]))
+		di += 1
+	for hi in range(di, _drop_pool.size()):
+		_drop_pool[hi].visible = false
+
+	# 3D AoE Zones
+	var zi := 0
+	for z in battle.zones:
+		if zi >= _zone_pool.size():
+			var zm := MeshInstance3D.new()
+			var cyl := CylinderMesh.new()
+			cyl.top_radius = 1.0
+			cyl.bottom_radius = 1.0
+			cyl.height = 0.03
+			zm.mesh = cyl
+			var zmat := StandardMaterial3D.new()
+			zmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			zmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			zm.material_override = zmat
+			zm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_vfx_holder.add_child(zm)
+			_zone_pool.append(zm)
+		var zmi: MeshInstance3D = _zone_pool[zi]
+		var zy := Diorama3DBuilder.surface_y_at_world2d(battle.grid_tiles, z["pos"])
+		var r3d := float(z["radius"]) / 56.0
+		zmi.visible = true
+		zmi.position = Diorama3DBuilder.world2d_to_3d(z["pos"], zy + 0.03)
+		zmi.scale = Vector3(r3d, 1.0, r3d)
+		var zc: Color = z["color"]
+		zc.a = 0.28
+		(zmi.material_override as StandardMaterial3D).albedo_color = zc
+		zi += 1
+	for hi in range(zi, _zone_pool.size()):
+		_zone_pool[hi].visible = false
+
+	# 3D Parabolic Paint Projectiles
+	var pi := 0
+	for p in battle.projectiles:
+		if pi >= _proj_pool.size():
+			var pm := MeshInstance3D.new()
+			var sph := SphereMesh.new()
+			sph.radius = 0.095
+			sph.height = 0.19
+			pm.mesh = sph
+			var pmat := StandardMaterial3D.new()
+			pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			pm.material_override = pmat
+			_vfx_holder.add_child(pm)
+			_proj_pool.append(pm)
+		var pmi: MeshInstance3D = _proj_pool[pi]
+		var orig: Vector2 = p.get("origin", p["pos"])
+		var cur: Vector2 = p["pos"]
+		var tot := maxf(16.0, float(p.get("total_dist", 60.0)))
+		var frac := clampf(orig.distance_to(cur) / tot, 0.0, 1.0)
+		var sl := float(p.get("start_lift", -70.0))
+		var start_y := 1.45 if sl < -95.0 else (1.05 if sl < -45.0 else 0.35)
+		var arc_y := lerpf(start_y, 0.25, frac) + sin(frac * PI) * (float(p.get("arc_h", 24.0)) * 0.025)
+		pmi.visible = true
+		pmi.position = Diorama3DBuilder.world2d_to_3d(cur, arc_y)
+		(pmi.material_override as StandardMaterial3D).albedo_color = GameData.get_color_hex(String(p["primary"]))
+		pi += 1
+	for hi in range(pi, _proj_pool.size()):
+		_proj_pool[hi].visible = false
+
+	# 3D Ring / Splash / Poof Effects
+	var ei := 0
+	for fx in battle.effects:
+		var k := String(fx["kind"])
+		if k != "ring" and k != "splash" and k != "poof":
+			continue
+		if ei >= _fx_pool.size():
+			var em := MeshInstance3D.new()
+			var sph := SphereMesh.new()
+			sph.radius = 0.20
+			sph.height = 0.40
+			em.mesh = sph
+			var emat := StandardMaterial3D.new()
+			emat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			emat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			em.material_override = emat
+			em.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_vfx_holder.add_child(em)
+			_fx_pool.append(em)
+		var emi: MeshInstance3D = _fx_pool[ei]
+		var max_t := maxf(0.01, float(fx.get("max_timer", 0.25)))
+		var ratio := clampf(float(fx["timer"]) / max_t, 0.0, 1.0)
+		var prog := 1.0 - ratio
+		var fc: Color = fx.get("color", Color.WHITE)
+		fc.a = ratio * 0.55
+		var fy := Diorama3DBuilder.surface_y_at_world2d(battle.grid_tiles, fx["pos"])
+		var sc_fx := (0.6 + prog * 1.4) * (float(fx.get("radius", 18.0)) / 18.0)
+		emi.visible = true
+		emi.position = Diorama3DBuilder.world2d_to_3d(fx["pos"], fy + 0.25 + (prog * 0.45 if k == "poof" else 0.0))
+		emi.scale = Vector3(sc_fx, sc_fx * (0.3 if k == "ring" else 0.8), sc_fx)
+		(emi.material_override as StandardMaterial3D).albedo_color = fc
+		ei += 1
+	for hi in range(ei, _fx_pool.size()):
+		_fx_pool[hi].visible = false
+
+func _draw_hud_overlay(cv: CanvasItem) -> void:
+	if run_state == null:
+		return
+	var battle := run_state.battle
+	var font: Font = UITheme.get_body_font()
+	var z := _effective_zoom()
+
+	# Wall HP & Sky-Blue Shield Bars at wall midpoints
+	var wall_mids := [Vector2i(7, 5), Vector2i(9, 7), Vector2i(7, 9), Vector2i(5, 7)]
+	for wi in range(4):
+		var w: Dictionary = battle.walls[wi]
+		var hp := float(w["hp"])
+		var max_hp := maxf(1.0, float(w["max_hp"]))
+		var sh_hp := float(w.get("shield_hp", 0.0))
+		var breached := bool(w["breached"])
+		var m_sc := _project(Diorama3DBuilder.tile_center_3d(wall_mids[wi].x, wall_mids[wi].y, 1.15))
+		if m_sc.x < 0.0:
+			continue
+		if breached:
+			var btxt := "BREACH LOCKED!" if battle.is_wall_breach_locked(wi) else "BREACHED!"
+			var bcol := Color("#e11d48") if battle.is_wall_breach_locked(wi) else Color("#f97316")
+			Fortress25DRenderer._draw_tag_pill(cv, font, m_sc, btxt, bcol, 9)
+		elif hp < max_hp - 0.5 or sh_hp > 0.0 or wi == selected_wall_idx:
+			var bw := 36.0 * z
+			cv.draw_rect(Rect2(m_sc - Vector2(bw * 0.5, 2.0), Vector2(bw, 4.5)), Color("#1c1917"), true)
+			cv.draw_rect(Rect2(m_sc - Vector2(bw * 0.5, 2.0), Vector2(bw * clampf(hp / max_hp, 0.0, 1.0), 4.5)), Color("#22c55e"), true)
+			if sh_hp > 0.0:
+				var sr := clampf(sh_hp / max_hp, 0.14, 1.0)
+				cv.draw_rect(Rect2(m_sc - Vector2(bw * 0.5, 6.0), Vector2(bw * sr, 3.2)), Color("#38bdf8"), true)
+
+	# Tower Plot badges & highlights
+	var show_sockets := (drag_bench_idx >= 0 or _dragging_plot_id != "")
+	for tp in battle.tower_plots:
+		var pid := String(tp["id"])
+		var tw: Dictionary = tp["tower"]
+		var is_sel := (pid == selected_plot_id or pid == _hover_plot_id)
+		var sc := _project(Diorama3DBuilder.world2d_to_3d(tp["pos"], 1.00))
+		if sc.x < 0.0:
+			continue
+		if tw.is_empty():
+			if is_sel or show_sockets:
+				cv.draw_arc(sc, 14.0 * z, 0.0, TAU, 16, Color("#eab308") if is_sel else UITheme.COL_INK, 2.0)
+				Fortress25DRenderer._draw_tag_pill(cv, font, sc + Vector2(0, -14.0), pid, UITheme.COL_INK, 8)
+		else:
+			var star := int(tw.get("star", 1))
+			var extra := ""
+			if int(tw.get("resonance_stacks", 0)) > 0:
+				extra += " R%d" % int(tw["resonance_stacks"])
+			if star > 1 or extra != "" or is_sel:
+				var top_sc := _project(Diorama3DBuilder.world2d_to_3d(tp["pos"], 1.95))
+				Fortress25DRenderer._draw_stars_badge(cv, font, top_sc, star, extra, 9)
+			var mp := _get_merge_preview_for(pid) if pid == _hover_plot_id else {}
+			if not mp.is_empty() and bool(mp.get("valid", false)):
+				cv.draw_arc(sc, 20.0 * z, 0.0, TAU, 18, Color("#22c55e"), 2.8)
+
+	for bp in battle.barracks_plots:
+		var bid := String(bp["id"])
+		var bd: Dictionary = bp["barracks"]
+		var is_sel := (bid == selected_plot_id or bid == _hover_plot_id)
+		var sc := _project(Diorama3DBuilder.world2d_to_3d(bp["pos"], 0.06))
+		if sc.x < 0.0:
+			continue
+		if bd.is_empty():
+			if is_sel or show_sockets:
+				cv.draw_arc(sc, 13.0 * z, 0.0, TAU, 14, Color("#eab308") if is_sel else UITheme.COL_INK, 1.8)
+				Fortress25DRenderer._draw_tag_pill(cv, font, sc + Vector2(0, -14.0), bid, UITheme.COL_INK, 8)
+		elif int(bd.get("star", 0)) >= 1 or is_sel:
+			Fortress25DRenderer._draw_stars_badge(cv, font, sc + Vector2(0, -34.0 * z), int(bd["star"]), "", 8)
+
+	# Enemy HP bars + freeze ring + stolen color orb
+	for e in battle.enemies:
+		if float(e["hp"]) <= 0.0:
+			continue
+		var gy_s := Diorama3DBuilder.surface_y_at_world2d(battle.grid_tiles, e["pos"])
+		var fly_y := 0.55 if bool(e.get("flying", false)) else 0.0
+		var ep := _project(Diorama3DBuilder.world2d_to_3d(e["pos"], gy_s + 0.65 + fly_y))
+		if ep.x < 0.0:
+			continue
+		var ehp := float(e["hp"])
+		var emhp := maxf(1.0, float(e["max_hp"]))
+		if ehp < emhp - 0.5:
+			var ebw := 24.0 * z
+			cv.draw_rect(Rect2(ep - Vector2(ebw * 0.5, 4.0), Vector2(ebw, 3.5)), Color("#1c1917"), true)
+			cv.draw_rect(Rect2(ep - Vector2(ebw * 0.5, 4.0), Vector2(ebw * clampf(ehp / emhp, 0.0, 1.0), 3.5)), Color("#ef4444"), true)
+		if String(e.get("stolen_color", "")) != "":
+			var oc := GameData.get_color_hex(String(e["stolen_color"]))
+			cv.draw_circle(ep + Vector2(12, -2), 5.5, oc)
+			cv.draw_arc(ep + Vector2(12, -2), 5.5, 0.0, TAU, 10, UITheme.COL_INK, 1.5)
+		if float(e.get("freeze_timer", 0.0)) > 0.0:
+			cv.draw_arc(ep + Vector2(0, 8), 14.0 * z, 0.0, TAU, 12, Color("#0d9488"), 2.0)
+
+	# Airborne beams, slashes & floating damage/ink numbers
+	for fx in battle.effects:
+		var k := String(fx["kind"])
+		var max_t := maxf(0.01, float(fx.get("max_timer", 0.25)))
+		var ratio := clampf(float(fx["timer"]) / max_t, 0.0, 1.0)
+		var prog := 1.0 - ratio
+		var fc: Color = fx.get("color", Color.WHITE)
+		if k == "beam":
+			var p0 := _project(Diorama3DBuilder.world2d_to_3d(fx["p0"], 0.75))
+			var p1 := _project(Diorama3DBuilder.world2d_to_3d(fx["p1"], 0.45))
+			if p0.x >= 0.0 and p1.x >= 0.0:
+				cv.draw_line(p0, p1, Color(fc.r, fc.g, fc.b, ratio), 3.0 * z)
+		elif k == "slash":
+			var sp_s := _project(Diorama3DBuilder.world2d_to_3d(fx["pos"], 0.40))
+			var p0_s := _project(Diorama3DBuilder.world2d_to_3d(fx.get("p0", fx["pos"]), 0.40))
+			if sp_s.x >= 0.0:
+				var ang := (sp_s - p0_s).angle()
+				cv.draw_arc(sp_s, 16.0 * z, ang - 1.1, ang + 1.1, 12, Color(fc.r, fc.g, fc.b, ratio), 3.6 * z)
+		elif k == "ink_drop":
+			var idp := _project(Diorama3DBuilder.world2d_to_3d(fx["pos"], 0.45 + prog * 0.75))
+			if idp.x >= 0.0:
+				var dtype := String(fx.get("drop_type", "black"))
+				var q_txt := "+%d" % int(fx.get("qty", 1))
+				if dtype == "black" or dtype == "both":
+					cv.draw_circle(idp + Vector2(-6, 0), 5.0, Color(0.10, 0.09, 0.08, ratio))
+				if dtype == "white" or dtype == "both":
+					var wc := idp + (Vector2(5, 0) if dtype == "both" else Vector2(-6, 0))
+					cv.draw_circle(wc, 5.0, Color(0.99, 0.98, 0.94, ratio))
+					cv.draw_arc(wc, 5.0, 0.0, TAU, 10, Color(0.08, 0.06, 0.05, ratio), 1.4)
+				cv.draw_string(font, idp + Vector2(10, 4), q_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.12, 0.10, 0.08, ratio))
+		elif k == "dmg_num":
+			var dn := _project(Diorama3DBuilder.world2d_to_3d(fx["pos"], 0.55 + prog * 0.85))
+			if dn.x >= 0.0:
+				var txt := String(fx.get("text", ""))
+				cv.draw_string(font, dn + Vector2(1, 1), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.08, 0.06, 0.05, ratio))
+				cv.draw_string(font, dn, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(fc.r, fc.g, fc.b, ratio))
+
+	# Dragging merge line & tooltip
+	if _dragging_plot_id != "":
+		var src_tp := battle.get_tower_plot(_dragging_plot_id)
+		if not src_tp.is_empty():
+			var sp := _project(Diorama3DBuilder.world2d_to_3d(src_tp["pos"], 1.35))
+			if sp.x >= 0.0:
+				cv.draw_line(sp, _mouse_pos, Color("#eab308"), 3.0)
+
+	var active_preview := _get_merge_preview_for(_hover_plot_id) if _hover_plot_id != "" else {}
+	if not active_preview.is_empty():
+		var tip_pos := _mouse_pos + Vector2(14, -48)
+		tip_pos.x = clampf(tip_pos.x, 8.0, maxf(8.0, size.x - 240.0))
+		tip_pos.y = clampf(tip_pos.y, 8.0, maxf(8.0, size.y - 68.0))
+		var tip_r := Rect2(tip_pos, Vector2(230, 56))
+		cv.draw_rect(Rect2(tip_r.position + Vector2(2, 3), tip_r.size), UITheme.COL_SHADOW, true)
+		cv.draw_rect(tip_r, UITheme.COL_CARD, true)
+		cv.draw_rect(tip_r, Color("#16a34a") if bool(active_preview.get("valid", false)) else Color("#e11d48"), false, 2.2)
+		cv.draw_string(font, tip_pos + Vector2(8, 18), String(active_preview.get("title", active_preview.get("reason", ""))), HORIZONTAL_ALIGNMENT_LEFT, 214, 11, UITheme.COL_INK)
+		cv.draw_string(font, tip_pos + Vector2(8, 36), String(active_preview.get("desc", "")), HORIZONTAL_ALIGNMENT_LEFT, 214, 9, UITheme.COL_INK_SOFT)
+
+	# Corner 3D Diorama Camera Controls
+	_rot_btn_rect = Rect2(size.x - 146, 8, 44, 26)
+	_zoom_out_rect = Rect2(size.x - 98, 8, 26, 26)
+	_zoom_in_rect = Rect2(size.x - 68, 8, 26, 26)
+	_reset_btn_rect = Rect2(size.x - 38, 8, 30, 26)
+	for btn_info in [[_rot_btn_rect, "90°"], [_zoom_out_rect, "-"], [_zoom_in_rect, "+"], [_reset_btn_rect, "0"]]:
+		var r: Rect2 = btn_info[0]
+		cv.draw_rect(Rect2(r.position + Vector2(1.5, 2.0), r.size), UITheme.COL_SHADOW, true)
+		cv.draw_rect(r, UITheme.COL_CARD, true)
+		cv.draw_rect(r, UITheme.COL_INK, false, 1.8)
+		cv.draw_string(font, r.get_center() + Vector2(-8, 4), String(btn_info[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, UITheme.COL_INK)
+
+func _hit_plot(spos: Vector2) -> String:
+	if run_state == null or _cam3d == null:
+		return ""
+	var z := _effective_zoom()
+	for tp in run_state.battle.tower_plots:
+		var p_top := _project(Diorama3DBuilder.world2d_to_3d(tp["pos"], 1.45))
+		var p_mid := _project(Diorama3DBuilder.world2d_to_3d(tp["pos"], 1.00))
+		if (p_top.x >= 0.0 and p_top.distance_to(spos) <= 24.0 * z) or (p_mid.x >= 0.0 and p_mid.distance_to(spos) <= 22.0 * z):
+			return String(tp["id"])
+	for bp in run_state.battle.barracks_plots:
+		var p := _project(Diorama3DBuilder.world2d_to_3d(bp["pos"], 0.25))
+		if p.x >= 0.0 and p.distance_to(spos) <= 22.0 * z:
+			return String(bp["id"])
+	return ""
+
+func _wall_idx_for_tile(gx: int, gy: int) -> int:
+	if gy == 5 and gx >= 5 and gx < 9: return 0
+	if gx == 9 and gy >= 5 and gy < 9: return 1
+	if gy == 9 and gx > 5 and gx <= 9: return 2
+	return 3
+
+func _hit_wall(spos: Vector2) -> int:
+	if run_state == null or _cam3d == null:
+		return -1
+	var z := _effective_zoom()
+	for gy in range(BattleEngine.CITADEL_MIN, BattleEngine.CITADEL_MAX + 1):
+		for gx in range(BattleEngine.CITADEL_MIN, BattleEngine.CITADEL_MAX + 1):
+			if gx == BattleEngine.CITADEL_MIN or gx == BattleEngine.CITADEL_MAX or gy == BattleEngine.CITADEL_MIN or gy == BattleEngine.CITADEL_MAX:
+				var wc := _project(Diorama3DBuilder.tile_center_3d(gx, gy, 0.45))
+				if wc.x >= 0.0 and wc.distance_to(spos) <= 24.0 * z:
+					return _wall_idx_for_tile(gx, gy)
+	return -1
+
+func _build_inspect_info(spos: Vector2) -> Dictionary:
+	if run_state == null or _cam3d == null:
+		return {}
+	var z := _effective_zoom()
+	var pid := _hit_plot(spos)
+	if pid != "":
+		var tp := run_state.battle.get_tower_plot(pid)
+		if not tp.is_empty():
+			var tw: Dictionary = tp["tower"]
+			if tw.is_empty():
+				return {"icon": "res://assets_zine/env/plot_socket_tower.png", "title": "Tower Bastion %s (%s)" % [pid, String(tp.get("layer", "L3"))], "meta": "Empty Wall Socket", "desc": "Drag or click a Tower card from Bench to deploy here."}
+			var tid := String(tw["tower_id"])
+			var tdef: Dictionary = GameData.TOWERS.get(tid, {})
+			var tid_tex := "t12_prism" if tid == "t12b_mini_prism" else tid
+			var sec_s := " + %s" % GameData.get_color_name(String(tw["secondary_color"])) if String(tw.get("secondary_color", "")) != "" else ""
+			return {
+				"icon": "res://assets_zine/towers/%s.png" % tid_tex,
+				"title": "%s ★%d" % [String(tdef.get("name", tid)), int(tw.get("star", 1))],
+				"meta": "%s%s · DMG %d · CD %.2fs" % [GameData.get_color_name(String(tw["primary_color"])), sec_s, int(tdef.get("dmg", 0)), float(tdef.get("cd", 1.0))],
+				"desc": String(tdef.get("desc", "")),
+			}
+		var bp := run_state.battle.get_barracks_plot(pid)
+		if not bp.is_empty():
+			var bd: Dictionary = bp["barracks"]
+			if bd.is_empty():
+				return {"icon": "res://assets_zine/env/plot_socket_barracks.png", "title": "Courtyard Plot %s" % pid, "meta": "Empty Barracks Socket", "desc": "Deploy any Barracks card from Bench here."}
+			var bid := String(bd["barracks_id"])
+			var bdef: Dictionary = GameData.BARRACKS.get(bid, {})
+			return {
+				"icon": "res://assets_zine/barracks/%s.png" % bid,
+				"title": "%s ★%d" % [String(bdef.get("name", bid)), int(bd.get("star", 0))],
+				"meta": "Units: %d · Skills: %d" % [int(bdef.get("unit_counts", [1])[clampi(int(bd.get("star", 0)), 0, 3)]), bd.get("skills", []).size()],
+				"desc": String(bdef.get("role", "")),
+			}
+
+	for e in run_state.battle.enemies:
+		if float(e["hp"]) <= 0.0:
+			continue
+		var fly_y := 0.55 if bool(e.get("flying", false)) else 0.0
+		var ep := _project(Diorama3DBuilder.world2d_to_3d(e["pos"], 0.35 + fly_y))
+		if ep.x >= 0.0 and ep.distance_to(spos) <= 26.0 * z:
+			var kind := String(e["kind"])
+			var edef: Dictionary = GameData.ENEMIES.get(kind, {})
+			var ekind := "boss_ink_tyrant" if kind == "mini_boss" else kind
+			return {
+				"icon": "res://assets_zine/units/%s.png" % ekind,
+				"title": String(edef.get("name", kind)),
+				"meta": "HP %d/%d · Armor %d%% · DMG %d" % [int(e["hp"]), int(e["max_hp"]), int(round(float(e["armor"]) * 100.0)), int(e["dmg"])],
+				"desc": String(edef.get("desc", "")),
+			}
+
+	var wi := _hit_wall(spos)
+	if wi >= 0 and wi < run_state.battle.walls.size():
+		var w: Dictionary = run_state.battle.walls[wi]
+		return {
+			"icon": "res://assets_zine/env/wall_tile_sw_gate.png" if wi == 2 else "res://assets_zine/env/wall_tile_ne.png",
+			"title": String(w["name"]),
+			"meta": "HP %d/%d · Shield %d" % [int(w["hp"]), int(w["max_hp"]), int(w.get("shield_hp", 0.0))],
+			"desc": "Blocks ground enemies. Repair with White ink when no enemy stands inside breach radius.",
+		}
+
+	# Raycast cursor onto 3D ground plane y = 0.0
+	var ray_o := _cam3d.project_ray_origin(spos)
+	var ray_d := _cam3d.project_ray_normal(spos)
+	if absf(ray_d.y) > 0.001:
+		var t_hit := -ray_o.y / ray_d.y
+		if t_hit > 0.0:
+			var hit := ray_o + ray_d * t_hit
+			var gx := int(floor(hit.x + 7.5))
+			var gy := int(floor(hit.z + 7.5))
+			if gx >= 0 and gx < BattleEngine.GRID_N and gy >= 0 and gy < BattleEngine.GRID_N:
+				var ter := String(run_state.battle.grid_tiles[gy][gx]["terrain"])
+				var tinfo: Dictionary = BattleEngine.TERRAIN_INFO.get(ter, {})
+				return {"icon": "", "title": "%s (%d, %d)" % [String(tinfo.get("name", ter)), gx, gy], "meta": "Walkable" if bool(tinfo.get("walkable", true)) else "Blocked (Ground)", "desc": String(tinfo.get("desc", ""))}
+	return {}
+
+func _get_merge_preview_for(plot_id: String) -> Dictionary:
+	if run_state == null or plot_id == "":
+		return {}
+	var dst_tp := run_state.battle.get_tower_plot(plot_id)
+	if dst_tp.is_empty() or dst_tp["tower"].is_empty():
+		return {}
+	if _dragging_plot_id != "" and _dragging_plot_id != plot_id:
+		var src_tp := run_state.battle.get_tower_plot(_dragging_plot_id)
+		if not src_tp.is_empty() and not src_tp["tower"].is_empty():
+			return TowerMergeEngine.preview_merge(src_tp["tower"], dst_tp["tower"], run_state.unlocked_towers)
+	if drag_bench_idx >= 0 and drag_bench_idx < run_state.bench.size():
+		var card: Dictionary = run_state.bench[drag_bench_idx]
+		if String(card["kind"]) == "tower":
+			var tdef: Dictionary = GameData.TOWERS.get(String(card["id"]), {})
+			var src_tw := {"tower_id": card["id"], "primary_color": tdef.get("color", "red"), "star": 1, "secondary_color": "", "resonance_stacks": 0, "fusion_track": "NONE", "prism_catalyst": ""}
+			return TowerMergeEngine.preview_merge(src_tw, dst_tp["tower"], run_state.unlocked_towers)
+	return {}
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		_mouse_pos = event.position
+		if _rmb_held and not _panning and event.position.distance_to(_rmb_down_pos) > 8.0:
+			_panning = true
+			_pan_last = event.position
+			inspect_tooltip_hide.emit()
+		if _orbiting:
+			var d_orb: Vector2 = event.position - _pan_last
+			_cam_target_yaw -= d_orb.x * 0.009
+			_cam_yaw = _cam_target_yaw
+			_cam_pitch = clampf(_cam_pitch + d_orb.y * 0.006, 0.38, 1.15)
+			_pan_last = event.position
+		elif _panning:
+			var delta_p: Vector2 = (event.position - _pan_last) / _effective_zoom()
+			var right_2d := Vector2(cos(_cam_yaw), -sin(_cam_yaw))
+			cam_center -= right_2d * (delta_p.x * 1.15)
+			_pan_last = event.position
+		_hover_plot_id = _hit_plot(event.position)
+	elif event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
+			cam_zoom = clampf(_effective_zoom() * 1.10, 0.60, 2.0)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
+			cam_zoom = clampf(_effective_zoom() * 0.90, 0.60, 2.0)
+		elif event.button_index == MOUSE_BUTTON_MIDDLE:
+			_orbiting = event.pressed
+			_pan_last = event.position
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			if event.pressed:
+				_rmb_held = true
+				_rmb_down_pos = event.position
+				_panning = false
+				var info := _build_inspect_info(event.position)
+				if not info.is_empty():
+					inspect_tooltip_show.emit(info, get_global_mouse_position())
+			else:
+				_rmb_held = false
+				_panning = false
+				inspect_tooltip_hide.emit()
+		elif event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed:
+				if _rot_btn_rect.has_point(event.position):
+					rotate_camera_90(1)
+					return
+				if _zoom_in_rect.has_point(event.position):
+					cam_zoom = clampf(_effective_zoom() * 1.15, 0.60, 2.0)
+					return
+				if _zoom_out_rect.has_point(event.position):
+					cam_zoom = clampf(_effective_zoom() * 0.85, 0.60, 2.0)
+					return
+				if _reset_btn_rect.has_point(event.position):
+					cam_center = BattleEngine.CITADEL_POS
+					cam_zoom = 1.0
+					_cam_pitch = 0.67
+					set_camera_rotation_immediate(0)
+					return
+				var pid := _hit_plot(event.position)
+				if pid != "":
+					if drag_bench_idx >= 0:
+						bench_dropped_on_plot.emit(drag_bench_idx, pid)
+						return
+					var tp := run_state.battle.get_tower_plot(pid)
+					if not tp.is_empty() and not tp["tower"].is_empty() and run_state.phase == "PREP":
+						_dragging_plot_id = pid
+					selected_plot_id = pid
+					plot_clicked.emit(pid)
+					return
+				var wi := _hit_wall(event.position)
+				if wi >= 0:
+					selected_wall_idx = wi
+					wall_clicked.emit(wi)
+					return
+			else:
+				if _dragging_plot_id != "":
+					var dst := _hit_plot(event.position)
+					if dst != "" and dst != _dragging_plot_id:
+						plot_drag_merged.emit(_dragging_plot_id, dst)
+					_dragging_plot_id = ""

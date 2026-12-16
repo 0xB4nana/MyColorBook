@@ -1,0 +1,6 @@
+Crisp 16-bit medieval pixel art 2x2 grid matching the exact vibrant Kingdom Rush Style 1 palette and thick warm dark brown outlines of the reference image, wide solid #FF00FF magenta spacing between the 4 sprites, zero text, zero borders, zero drop shadows:
+- Top-left: Holy Mithril Steel Ingot (Thép Thánh Quang) — gleaming silver-gold radiant forged metal bar.
+- Top-right: Royal Sealstone Crown Crest (Ấn Chú Hoàng Gia) — ornate golden royal medallion encrusted with ruby.
+- Bottom-left: Chibi medieval dwarf siege master hero Bram in brass-and-leather armor holding a handheld mortar cannon and hammer, facing left-front.
+- Bottom-right: Chibi radiant paladin saintess hero Seraphina in white-and-gold armor with small angel wings and a glowing golden sun staff, facing left-front.
+Flat pure solid #FF00FF background, crisp readable silhouettes at 32x32 resolution.

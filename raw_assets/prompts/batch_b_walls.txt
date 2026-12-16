@@ -1,0 +1,6 @@
+Crisp 16-bit medieval pixel art 2x2 sprite sheet matching the exact bright Kingdom Rush and Stardew Valley palette and warm dark brown outlines of the reference style image, with wide empty solid magenta #FF00FF margins separating all 4 wall blocks, zero text, zero borders, zero ground shadows:
+- Top-left: Modular fortified ★1 wooden palisade wall segment seen from three-quarter top-down view, sturdy oak logs and iron bands.
+- Top-right: Modular thick ★2 medieval gray stone battlement wall segment with crenelations, clean top-down three-quarter view.
+- Bottom-left: Modular ★3 dark rune steel fortress wall segment with silver iron plates and glowing blue arcane runes.
+- Bottom-right: Crumbled breached broken stone wall rubble gap, jagged fallen bricks, clear breach opening.
+Flat pure solid #FF00FF magenta background behind every piece, chunky silhouettes readable at 48x48 pixels.

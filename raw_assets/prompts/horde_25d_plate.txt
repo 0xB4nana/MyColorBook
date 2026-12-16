@@ -1,0 +1,6 @@
+Create a crisp 16-bit SNES/GBA pixel art 2.5D isometric-oblique tactical terrain plate (42-degree elevated top-down view) following the exact layout zones of the reference guide.
+Left half (x 0..55%): broad sunlit medieval dirt siege plain and meadow grass with subtle trampled wagon tracks leading east, bordered top and bottom by layered 3/4-perspective dark green pine forest trees.
+Center ridge (x 55%..63%): a clean raised grassy embankment and flat cobblestone ledge stepping up slightly toward the east.
+Right inner terrace (x 63%..88%): clean sunlit grey-beige medieval stone courtyard flagstones with subtle weathered mortar tiles, completely flat and unobstructed.
+Far right edge (x 88%..100%): a shimmering deep royal-blue moat canal crossed at center-vertical by a sturdy arched cobblestone bridge.
+Strict rules: pure pixel art terrain ground only, warm golden-hour northwest directional sunlight, soft southeast shadows under tree edges, NO buildings, NO walls, NO towers, NO circles or grid UI markers baked onto the stone courtyard, NO characters, NO text.

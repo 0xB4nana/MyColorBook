@@ -1,0 +1,6 @@
+Create a crisp 16-bit SNES/GBA pixel art 2.5D isometric-oblique expansive open battlefield terrain map (matching the vibrant lush green palette of Stardew Valley and Kingdom Rush) following the layout of the reference guide.
+Scale & Horizon: A HUGE wide-open sunlit medieval grassy plain covering almost the entire frame, seen from an elevated ~40-degree isometric camera, large enough for zooming in & out smoothly.
+Outer Perimeter: Lush clusters of 3/4-perspective pine and oak trees scattered naturally around the far outer corners and outer border only, leaving wide seamless green meadow openings around all 360 degrees so armies can flood organically from anywhere without being channeled into rigid straight lanes.
+Ground Texture: Organic patchy sunlit meadows, soft wildflowers, tiny rocks, moss patches, and subtle winding worn dirt/grass trails gently fading into the open grassland — STRICTLY NO rigid straight cross-roads or + shaped highways.
+Dead Center: A compact, clean, flat isometric-diamond cobblestone stone terrace clearing (about 1/4 the width of the map) with a gentle raised stone step curb, completely empty and ready for a dynamic central castle to be placed on top in-engine.
+Strict rules: pure terrain landscape ONLY, warm golden sunlight from northwest, NO castle, NO walls, NO towers, NO buildings, NO characters, NO grid lines, NO text or UI.

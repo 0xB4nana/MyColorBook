@@ -1,0 +1,4 @@
+Single imposing 2.5D 3/4 oblique pixel art Medieval Royal Citadel Keep fortress facing LEFT (West), centered cleanly on a solid flat pure #FF00FF magenta background.
+Style: Crisp 16-bit Kingdom Rush meets Stardew Valley pixel art, thick dark brown #231410 1px outer silhouette, warm golden-hour sunlight from upper-left (northwest), clear 3D side walls, battlement depth, and dark recessed arches.
+Structure: A tall vertical citadel wall-keep (taller than wide, ~1:1.7 aspect) with a central arched oak-and-iron portcullis gatehouse glowing softly amber inside, flanked by two tall crenelated stone watchtowers with royal crimson-and-gold conical roofs, gold banners, buttresses, and raised stone battlements.
+Strict rules: single standalone building centered in frame with generous pure #FF00FF magenta margin around all sides, NO ground floor tile beneath, NO floating UI, NO text.

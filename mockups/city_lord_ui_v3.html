@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <style id="standalone-theme-fallback">
+    :root {
+      --background: #0f1117;
+      --foreground: #f1f5f9;
+      --card: #181c26;
+      --card-border: #2e3446;
+      --border: #3a4258;
+      --muted-foreground: #94a3b8;
+      --primary: #f59e0b;
+      --primary-foreground: #111827;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --error: #ef4444;
+      --chart-1: #a855f7;
+      --chart-2: #38bdf8;
+      --chart-3: #22c55e;
+      --chart-4: #64748b;
+    }
+    body {
+      background-color: var(--background) !important;
+      color: var(--foreground);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+  </style>
+
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spin of the City Lord — UX/UI v3 (Left 5×5 Cabinet + Vertical Bookmark Tabs)</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .pixel-canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
+    .bevel { box-shadow: inset 0 2px 0 rgba(255,255,255,0.12), inset 0 -2px 0 rgba(0,0,0,0.45); }
+    .lever-shaft { transform-origin: bottom center; transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+    .lever-shaft.pulled { transform: scaleY(0.28) translateY(42px); }
+    .lever-ball { transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+    .lever-ball.pulled { transform: translateY(72px) scale(1.08); }
+    @keyframes reelPop {
+      0% { transform: translateY(-5px); opacity: 0.45; }
+      100% { transform: translateY(0); opacity: 1; }
+    }
+    .reel-pop { animation: reelPop 200ms ease-out; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-full p-2 sm:p-3">
+  <div class="max-w-[1260px] mx-auto space-y-2">
+
+    <!-- Compact hint strip -->
+    <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs">
+      <div>
+        <span class="px-2 py-0.5 rounded font-bold bg-[var(--primary)] text-[var(--primary-foreground)] mr-1.5">UX/UI v3</span>
+        <span class="text-[var(--muted-foreground)]">Tủ Máy Quay 5×5 + Cần Gạt + Items ở <strong class="text-[var(--foreground)]">bên Trái</strong> · 4 Bookmark Tab dọc ở <strong class="text-[var(--foreground)]">mép Phải</strong> (bấm chuyển Chiến trường / Thuế / Shop / Sổ Deck!) · 4 Icon Tab vuông ở <strong class="text-[var(--foreground)]">đáy</strong>.</span>
+      </div>
+      <button id="btn-collapse-slot" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-semibold cursor-pointer">
+        Thu gọn Máy Quay (1×)
+      </button>
+    </div>
+
+    <!-- MAIN GAME FRAME -->
+    <div class="rounded-xl border-2 border-[#5c4b37] bg-[#16141a] text-[#f3ece0] p-2.5 sm:p-3 shadow-2xl select-none">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+
+        <!-- ==================== LEFT COLUMN: 5x5 SLOT CABINET + SIDE LEVER + ITEMS TRAY BELOW ==================== -->
+        <div id="left-cabinet" class="lg:col-span-5 flex flex-col justify-between gap-2.5">
+
+          <!-- Ornate Slot Machine + Mounted Side Lever -->
+          <div class="flex items-stretch gap-1.5">
+            <!-- Cabinet Body -->
+            <div class="flex-1 rounded-xl border-2 border-[#a88246] bg-[#241c1a] p-2.5 bevel flex flex-col gap-2">
+              <!-- Cabinet Crown Header (Nation Emblem + Spin Cost + Deck Book) -->
+              <div class="flex items-center justify-between gap-1.5 pb-1.5 border-b border-[#4a392c] text-xs font-mono">
+                <div class="flex items-center gap-1.5">
+                  <span class="w-6 h-6 rounded bg-[#3b2a1e] border border-[#d4a448] flex items-center justify-center text-sm">👑</span>
+                  <div>
+                    <div class="font-bold text-[#f8d878] leading-none">AETHEL 5×5</div>
+                    <div class="text-[10px] text-[#a89984]">SPIN: <span id="cab-spin-quota" class="text-[#6ee7b7] font-bold">3/5</span></div>
+                  </div>
+                </div>
+                <div class="px-2 py-0.5 rounded bg-[#181210] border border-[#7c5d32] text-[#fcd34d] font-bold">
+                  -6G / lượt
+                </div>
+                <button id="btn-open-deck" type="button" title="Xem toàn bộ Deck Symbol 5×5"
+                  class="px-2 py-1 rounded bg-[#322723] hover:bg-[#46362f] border border-[#8c704c] text-xs cursor-pointer">
+                  📖 Deck
+                </button>
+              </div>
+
+              <!-- 5x5 PURE REEL GRID (25 SYMBOL SLOTS) -->
+              <div class="relative rounded-lg bg-[#16110f] border-2 border-[#6e5435] p-1.5">
+                <svg id="slot-svg" viewBox="0 0 500 500" class="pointer-events-none absolute inset-1.5 w-[calc(100%-12px)] h-[calc(100%-12px)] z-20"></svg>
+                <div id="slot-grid" class="grid grid-cols-5 gap-1 relative z-10"></div>
+              </div>
+
+              <!-- Live Yield Readout Strip inside Cabinet -->
+              <div id="spin-toast" class="text-[11px] font-mono text-center py-1 rounded bg-[#181311] border border-[#3d2f24] text-[#86efac] truncate px-2">
+                Kéo cần gạt bên hông để quay 25 ô!
+              </div>
+            </div>
+
+            <!-- SIDE-MOUNTED MECHANICAL LEVER (Inspired by ref, tailored for 5x5) -->
+            <div class="w-11 shrink-0 flex flex-col items-center justify-center">
+              <button id="btn-lever" type="button" title="Kéo Cần Gạt để Quay 5×5 (-6G)"
+                class="relative w-11 h-44 flex flex-col items-center justify-end cursor-pointer group focus:outline-none">
+                <!-- Mounting bracket into cabinet -->
+                <div class="absolute left-0 bottom-7 w-4 h-10 rounded-r bg-[#6b532f] border-y-2 border-r-2 border-[#c89d45]"></div>
+                <!-- Lever metallic arm -->
+                <div id="lever-shaft" class="lever-shaft absolute bottom-10 right-2.5 w-2.5 h-24 rounded-t bg-gradient-to-r from-[#9ca3af] via-[#f8fafc] to-[#64748b] border border-[#334155]"></div>
+                <!-- Crimson Knob -->
+                <div id="lever-ball" class="lever-ball absolute top-2 right-0.5 w-8 h-8 rounded-full bg-gradient-to-br from-[#ff6b6b] via-[#dc2626] to-[#7f1d1d] border-2 border-[#fecaca] shadow-lg group-hover:scale-110">
+                  <div class="w-2.5 h-2.5 rounded-full bg-white/45 translate-x-1.5 translate-y-1"></div>
+                </div>
+                <!-- Base Cap -->
+                <div class="relative z-10 ml-1 w-7 h-7 rounded bg-[#c89d45] border-2 border-[#fde68a] flex items-center justify-center text-[9px] font-mono font-extrabold text-[#1e1407]">
+                  -6G
+                </div>
+              </button>
+              <span class="text-[10px] font-mono text-[#a89984] mt-1">GẠT</span>
+            </div>
+          </div>
+
+          <!-- DEDICATED SPIN ITEMS TRAY STRICTLY BELOW MACHINE -->
+          <div class="rounded-xl border-2 border-[#6e5435] bg-[#1e1817] p-2.5 bevel space-y-1.5">
+            <div class="flex items-center justify-between text-[11px] font-mono">
+              <span class="font-bold text-[#e5c176]">⚙️ ITEMS VÒNG QUAY <span class="text-[#a89984]">(5/8)</span></span>
+              <span id="item-desc" class="text-[#a89984] truncate max-w-[205px]">Rê chuột xem hiệu ứng</span>
+            </div>
+            <div id="items-tray" class="grid grid-cols-8 gap-1"></div>
+          </div>
+        </div>
+
+        <!-- ==================== RIGHT COLUMN: TOP HUD + MAIN VIEWPORT + VERTICAL BOOKMARKS + BOTTOM ICON TABS ==================== -->
+        <div id="right-stage" class="lg:col-span-7 flex flex-col gap-2">
+
+          <!-- SLIM PINNED TOP STATUS STRIP (Reference-inspired compactness) -->
+          <div class="rounded-lg border-2 border-[#5c4b37] bg-[#221d24] px-3 py-1.5 bevel flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+            <div class="flex flex-wrap items-center gap-3">
+              <span class="text-[#fde047] font-bold">🪙 <span id="hud-gold">48</span></span>
+              <span class="text-[#fb7185] font-bold">❤️ 18/20</span>
+              <span class="text-[#7dd3fc] font-bold">⚔️ 1/3</span>
+              <span class="text-[#cbd5e1]">🪵<strong id="hud-wood" class="text-[#e0a96d] ml-0.5">8</strong> · 🪨<strong id="hud-stone" class="text-white ml-0.5">6</strong> · 💎<strong id="hud-mana" class="text-[#5eead4] ml-0.5">4</strong></span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2.5">
+              <span class="text-[#fcd34d]">📜 Tax: <strong>45G</strong></span>
+              <span class="text-[#f87171]">😈 Boss: <strong>còn 1 kỳ</strong></span>
+              <span class="px-1.5 py-0.5 rounded bg-[#16131a] border border-[#524659] text-[#cbd5e1]">Nợ 0/3</span>
+            </div>
+          </div>
+
+          <!-- MAIN PANEL + VERTICAL BOOKMARK TABS ON RIGHT EDGE -->
+          <div class="flex items-stretch flex-1 min-h-[370px]">
+            <!-- Main Framed Content Viewport -->
+            <div class="flex-1 rounded-l-xl rounded-br-xl border-2 border-[#8c7352] bg-[#1a1820] overflow-hidden flex flex-col relative">
+              <!-- Panel Body (Switches via Right Vertical Bookmark Tabs) -->
+              <div id="main-panel-body" class="flex-1 relative flex flex-col"></div>
+            </div>
+
+            <!-- VERTICAL BOOKMARK TABS (Right Edge — Signature Ergonomic Upgrade!) -->
+            <div id="vertical-tabs" class="w-11 sm:w-12 shrink-0 flex flex-col gap-1.5 pt-3 -ml-[2px] z-20"></div>
+          </div>
+
+          <!-- CHUNKY BOTTOM ICON TABS + QUICK DRAWER (Only shown on Battlefield / Management) -->
+          <div class="flex flex-col gap-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div id="bottom-icon-tabs" class="flex items-center gap-1.5"></div>
+              <div class="flex items-center gap-1.5 font-mono text-xs">
+                <button id="btn-pause" type="button" class="px-2.5 py-1.5 rounded-lg border-2 border-[#5c5368] bg-[#24202b] hover:border-[#f8d878] font-bold cursor-pointer">
+                  ⏸ Pause
+                </button>
+                <button id="btn-wave" type="button" class="px-3.5 py-1.5 rounded-lg border-2 border-[#86efac] bg-[#15803d] hover:bg-[#16a34a] text-white font-bold cursor-pointer shadow">
+                  ▶ GỌI WAVE
+                </button>
+              </div>
+            </div>
+            <!-- Compact Contextual Tray for Active Bottom Icon Tab -->
+            <div id="bottom-tray" class="rounded-lg border-2 border-[#5c4b37] bg-[#1f1b24] p-2"></div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      gold: 48, wood: 8, stone: 6, mana: 4,
+      spins: 3, spinQuota: 5,
+      cabinetOpen: true, paused: false,
+      rightTab: "battle",     // battle | tax | shop | deck
+      bottomTab: "bench",     // bench | build | gems | heroes
+      heroSkillPulse: 0,
+      bench: [
+        { icon: "🐉", name: "Hỏa Long", star: 1, merge: true },
+        { icon: "🐉", name: "Hỏa Long", star: 1, merge: true },
+        { icon: "🏹", name: "Lyra", star: 1, merge: false },
+        { icon: "❄️", name: "Ngọc Băng", star: 0, merge: false },
+        { icon: "🔥", name: "Ngọc Lửa", star: 0, merge: false }
+      ]
+    };
+
+    const ITEMS = [
+      { icon: "⚙️", name: "Bánh Răng Vàng", desc: "Giảm Spin Cost -2G" },
+      { icon: "👑", name: "Con Dấu Thành Chủ", desc: "4 góc lưới 5×5 nhân ×2" },
+      { icon: "🧲", name: "Nam Châm Khoáng", desc: "+40% Thợ Rèn kề Mỏ Đá" },
+      { icon: "⏳", name: "Đồng Hồ Cát", desc: "Tặng 1 Spin miễn phí/Kỳ" },
+      { icon: "🎲", name: "Xúc Xắc Bạc", desc: "Khóa 2 ô giữ sang lượt sau" }
+    ];
+
+    const DECK_POOL = [
+      { id: "forest", icon: "🌲", lbl: "+2🪵", g: 0, w: 2, s: 0, m: 0 },
+      { id: "forest", icon: "🌲", lbl: "+2🪵", g: 0, w: 2, s: 0, m: 0 },
+      { id: "forest", icon: "🌲", lbl: "+2🪵", g: 0, w: 2, s: 0, m: 0 },
+      { id: "quarry", icon: "🪨", lbl: "+2🪨", g: 0, w: 0, s: 2, m: 0 },
+      { id: "quarry", icon: "🪨", lbl: "+2🪨", g: 0, w: 0, s: 2, m: 0 },
+      { id: "mana", icon: "💎", lbl: "+2💎", g: 0, w: 0, s: 0, m: 2 },
+      { id: "coin", icon: "🪙", lbl: "+2G", g: 2, w: 0, s: 0, m: 0 },
+      { id: "coin", icon: "🪙", lbl: "+2G", g: 2, w: 0, s: 0, m: 0 },
+      { id: "lumber", icon: "🪓", lbl: "Kề🌲", g: 1, w: 0, s: 0, m: 0 },
+      { id: "smith", icon: "⚒️", lbl: "×2🪙", g: 1, w: 0, s: 0, m: 0 },
+      { id: "peasant", icon: "🧑", lbl: "+1G", g: 1, w: 0, s: 0, m: 0 },
+      { id: "bp", icon: "📜", lbl: "🐉★1", g: 0, w: 0, s: 0, m: 0, bp: true }
+    ];
+
+    let cells = [], tethers = [];
+
+    function spin5x5() {
+      const next = Array(25).fill(null);
+      const idxs = [...Array(25).keys()].sort(() => Math.random() - 0.5);
+      DECK_POOL.forEach((s, i) => next[idxs[i]] = { ...s });
+      cells = next;
+      let g = 0, w = 0, s = 0, m = 0;
+      const links = [];
+      for (let i = 0; i < 25; i++) {
+        const c = cells[i];
+        if (!c) continue;
+        g += c.g; w += c.w; s += c.s; m += c.m;
+        const r = Math.floor(i / 5), col = i % 5;
+        if (c.id === "lumber" || c.id === "smith") {
+          for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+            if (!dr && !dc) continue;
+            const nr = r + dr, nc = col + dc;
+            if (nr < 0 || nr >= 5 || nc < 0 || nc >= 5) continue;
+            const nb = cells[nr * 5 + nc];
+            if (!nb) continue;
+            if (c.id === "lumber" && nb.id === "forest") { g += 2; w += 1; links.push({ a: [col, r], b: [nc, nr], txt: "+2G" }); }
+            if (c.id === "smith" && (nb.id === "coin" || nb.id === "quarry")) { g += 3; links.push({ a: [col, r], b: [nc, nr], txt: "+3G" }); }
+          }
+        }
+      }
+      tethers = links.slice(0, 4);
+      return { g, w, s, m };
+    }
+
+    function renderSlot(anim = false) {
+      document.getElementById("slot-grid").innerHTML = cells.map((c, i) => {
+        const corner = i === 0 || i === 4 || i === 20 || i === 24;
+        const ring = corner ? "border-[#d4a448]" : "border-[#4a392c]";
+        if (!c) return `<div class="aspect-square rounded border ${ring} bg-[#1b1512] flex items-center justify-center text-[9px] font-mono text-[#524032]">${corner ? "×2" : "·"}</div>`;
+        const bg = c.bp ? "bg-[#203048] border-[#60a5fa]" : "bg-[#31251e] " + ring;
+        return `<div class="aspect-square rounded border ${bg} flex flex-col items-center justify-center relative ${anim ? "reel-pop" : ""}" style="animation-delay:${(i % 5) * 25}ms">
+          ${corner ? `<span class="absolute top-0.5 left-0.5 text-[8px] font-mono font-bold text-[#fbbf24]">×2</span>` : ""}
+          <span class="text-base leading-none">${c.icon}</span>
+          <span class="text-[8px] font-mono font-bold text-[#fde68a] mt-0.5 leading-none">${c.lbl}</span>
+        </div>`;
+      }).join("");
+
+      document.getElementById("slot-svg").innerHTML = tethers.map((t) => {
+        const x1 = t.a[0] * 100 + 50, y1 = t.a[1] * 100 + 50, x2 = t.b[0] * 100 + 50, y2 = t.b[1] * 100 + 50;
+        const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+        return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fbbf24" stroke-width="6" stroke-dasharray="10 6" opacity="0.9"/>
+          <rect x="${mx - 24}" y="${my - 12}" width="48" height="24" rx="5" fill="#18120f" stroke="#fbbf24" stroke-width="2"/>
+          <text x="${mx}" y="${my + 5}" text-anchor="middle" fill="#fde047" font-size="14" font-family="monospace" font-weight="bold">${t.txt}</text>`;
+      }).join("");
+    }
+
+    function renderItemsTray() {
+      const tray = document.getElementById("items-tray");
+      const desc = document.getElementById("item-desc");
+      tray.innerHTML = [...Array(8).keys()].map((i) => {
+        const it = ITEMS[i];
+        if (!it) return `<div class="aspect-square rounded border border-dashed border-[#47382b] bg-[#16110f]"></div>`;
+        return `<button type="button" data-i="${i}" class="it-btn aspect-square rounded border border-[#9c783b] bg-[#2a2018] hover:border-[#fde047] flex items-center justify-center text-base cursor-pointer">${it.icon}</button>`;
+      }).join("");
+      tray.querySelectorAll(".it-btn").forEach((b) => {
+        b.addEventListener("mouseenter", () => {
+          const it = ITEMS[Number(b.dataset.i)];
+          desc.textContent = `${it.name}: ${it.desc}`;
+          desc.className = "text-[#fde68a] truncate max-w-[205px]";
+        });
+      });
+    }
+
+    // ==================== RIGHT VERTICAL BOOKMARK TABS ====================
+    const V_TABS = [
+      { id: "battle", icon: "⚔️", title: "Chiến trường Thủ Thành" },
+      { id: "tax", icon: "📜", title: "Sổ Thuế & Nợ + Draft" },
+      { id: "shop", icon: "💰", title: "Shop Thành Phố" },
+      { id: "deck", icon: "📖", title: "Deck 5×5 & Quốc gia" }
+    ];
+
+    function renderVerticalTabs() {
+      const el = document.getElementById("vertical-tabs");
+      el.innerHTML = V_TABS.map((t) => {
+        const active = state.rightTab === t.id;
+        return `<button type="button" data-vt="${t.id}" title="${t.title}"
+          class="vt-btn h-14 rounded-r-lg border-y-2 border-r-2 flex flex-col items-center justify-center cursor-pointer transition-all ${
+            active
+              ? "bg-[#d6c7a1] border-[#8c7352] text-[#1f1914] font-bold translate-x-0 shadow"
+              : "bg-[#312926] border-[#59493a] text-[#b8a995] hover:bg-[#423732]"
+          }">
+          <span class="text-lg leading-none">${t.icon}</span>
+        </button>`;
+      }).join("");
+      el.querySelectorAll(".vt-btn").forEach((b) => {
+        b.addEventListener("click", () => {
+          state.rightTab = b.dataset.vt;
+          renderVerticalTabs();
+          renderMainPanel();
+        });
+      });
+    }
+
+    // ==================== BOTTOM CHUNKY ICON TABS ====================
+    const B_TABS = [
+      { id: "bench", icon: "📦", label: "Bench", badge: "MERGE" },
+      { id: "build", icon: "🏗️", label: "Xây Trụ", badge: "" },
+      { id: "gems", icon: "💎", label: "Ngọc", badge: "2" },
+      { id: "heroes", icon: "🛡️", label: "Hero", badge: "1/3" }
+    ];
+
+    function renderBottomTabs() {
+      const el = document.getElementById("bottom-icon-tabs");
+      el.innerHTML = B_TABS.map((t) => {
+        const active = state.bottomTab === t.id;
+        return `<button type="button" data-bt="${t.id}" class="bt-btn relative px-3 py-1.5 rounded-lg border-2 flex items-center gap-1.5 text-xs font-mono cursor-pointer transition-all ${
+          active
+            ? "bg-[#302838] border-[#e5c176] text-[#fde68a] font-bold"
+            : "bg-[#1e1a24] border-[#443b4f] text-[#a398b0] hover:text-white"
+        }">
+          <span class="text-base leading-none">${t.icon}</span>
+          <span class="hidden sm:inline">${t.label}</span>
+          ${t.badge ? `<span class="px-1 rounded text-[9px] font-bold ${t.badge === "MERGE" ? "bg-[#16a34a] text-white" : "bg-[#2563eb] text-white"}">${t.badge}</span>` : ""}
+        </button>`;
+      }).join("");
+      el.querySelectorAll(".bt-btn").forEach((b) => {
+        b.addEventListener("click", () => {
+          state.bottomTab = b.dataset.bt;
+          renderBottomTabs();
+          renderBottomTray();
+        });
+      });
+    }
+
+    function renderBottomTray() {
+      const tray = document.getElementById("bottom-tray");
+      if (state.bottomTab === "bench") {
+        tray.innerHTML = `<div class="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
+          ${[...Array(8).keys()].map((i) => {
+            const c = state.bench[i];
+            if (!c) return `<div class="h-14 rounded border border-dashed border-[#443b4f] bg-[#16131a] flex items-center justify-center text-[10px] font-mono text-[#5c5269]">Trống</div>`;
+            return `<button type="button" data-m="${c.merge ? 1 : 0}" class="m-card h-14 rounded border ${c.merge ? "border-[#4ade80] bg-[#163024]" : "border-[#584d66] bg-[#292333]"} px-1 flex flex-col items-center justify-center relative cursor-pointer">
+              ${c.merge && i === 0 ? `<span class="absolute -right-2 top-1/2 -translate-y-1/2 z-10 px-1 rounded bg-[#16a34a] text-white text-[9px] font-bold">→</span>` : ""}
+              <span class="text-lg leading-none">${c.icon}</span>
+              <span class="text-[9px] font-mono text-[#fde68a] truncate max-w-full">${c.star ? "★".repeat(c.star) : c.name}</span>
+            </button>`;
+          }).join("")}
+        </div>`;
+        tray.querySelectorAll('.m-card[data-m="1"]').forEach((c) => c.addEventListener("click", () => {
+          if (state.bench[0]?.merge && state.bench[1]?.merge) {
+            state.bench[0] = { icon: "🐉", name: "Hỏa Long", star: 2, merge: false };
+            state.bench.splice(1, 1);
+            state.gold += 8;
+            B_TABS[0].badge = "";
+            syncHUD(); renderBottomTabs(); renderBottomTray();
+          }
+        }));
+      } else if (state.bottomTab === "build") {
+        tray.innerHTML = `<div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs font-mono">
+          <div class="p-1.5 rounded border border-[#a88246] bg-[#2a232e] flex items-center gap-2"><span class="text-xl">🏹</span><div><div class="font-bold">Cung Thủ</div><div class="text-[10px] text-[#fde68a]">4🪵 · Bắn Bay</div></div></div>
+          <div class="p-1.5 rounded border border-[#a88246] bg-[#2a232e] flex items-center gap-2"><span class="text-xl">☄️</span><div><div class="font-bold">Pháo Đá</div><div class="text-[10px] text-[#fde68a]">3🪵 4🪨 · AoE</div></div></div>
+          <div class="p-1.5 rounded border border-[#a88246] bg-[#2a232e] flex items-center gap-2"><span class="text-xl">🔮</span><div><div class="font-bold">Tháp Phép</div><div class="text-[10px] text-[#fde68a]">2🪨 4💎 · Xuyên</div></div></div>
+          <div class="p-1.5 rounded border border-[#a88246] bg-[#2a232e] flex items-center gap-2"><span class="text-xl">🛡️</span><div><div class="font-bold">Doanh Trại</div><div class="text-[10px] text-[#fde68a]">3🪵 3🪨 · Chặn</div></div></div>
+        </div>`;
+      } else if (state.bottomTab === "gems") {
+        tray.innerHTML = `<div class="grid grid-cols-2 gap-2 text-xs font-mono">
+          <div class="p-2 rounded border border-[#38bdf8] bg-[#1a2838] flex items-center gap-2"><span class="text-xl">❄️</span><div><div class="font-bold text-[#bae6fd]">Ngọc Băng (×1)</div><div class="text-[10px] text-[#94a3b8]">Làm chậm 35% · Kéo thả lên Trụ/Hero</div></div></div>
+          <div class="p-2 rounded border border-[#f97316] bg-[#301e18] flex items-center gap-2"><span class="text-xl">🔥</span><div><div class="font-bold text-[#fed7aa]">Ngọc Lửa (×1)</div><div class="text-[10px] text-[#94a3b8]">Đốt +30% DMG · Kéo thả lên Trụ/Hero</div></div></div>
+        </div>`;
+      } else {
+        tray.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2 text-xs font-mono px-1">
+          <div class="flex items-center gap-2"><span class="text-xl">⚔️</span><div><strong>Kỵ Sĩ Thành Chủ ★2</strong> <span class="text-[#7dd3fc]">(Chặn trên cầu · HP 315)</span></div></div>
+          <button id="btn-skill-inline" type="button" class="px-2.5 py-1 rounded bg-[#2563eb] hover:bg-[#3b82f6] text-white font-bold cursor-pointer">🛡️ Kích Khiên Hoàng Gia</button>
+        </div>`;
+        document.getElementById("btn-skill-inline")?.addEventListener("click", () => state.heroSkillPulse = 1);
+      }
+    }
+
+    // ==================== MAIN RIGHT PANEL CONTENT (4 BOOKMARK SCREENS) ====================
+    let canvasEl = null, ctx = null;
+
+    function renderMainPanel() {
+      const body = document.getElementById("main-panel-body");
+      if (state.rightTab === "battle") {
+        body.innerHTML = `
+          <canvas id="td-canvas" width="660" height="380" class="pixel-canvas w-full h-full block"></canvas>
+          <div class="absolute top-2 left-2 flex items-center gap-1.5 text-[11px] font-mono">
+            <span id="spd-tag" class="px-2 py-0.5 rounded bg-[#0f172a]/85 border border-[#38bdf8] text-[#7dd3fc] font-bold">⏱ SLOW-MO 0.25×</span>
+          </div>
+          <button id="btn-hero-top" type="button" class="absolute top-2 right-2 px-2.5 py-0.5 rounded bg-[#1d4ed8]/90 hover:bg-[#2563eb] border border-[#93c5fd] text-[11px] font-mono font-bold text-white cursor-pointer">
+            ⚔️ SKILL KỴ SĨ
+          </button>
+        `;
+        canvasEl = document.getElementById("td-canvas");
+        ctx = canvasEl.getContext("2d");
+        document.getElementById("btn-hero-top").addEventListener("click", () => state.heroSkillPulse = 1);
+        updateSpeedTag();
+      } else if (state.rightTab === "tax") {
+        canvasEl = null; ctx = null;
+        body.innerHTML = `
+          <div class="p-4 flex-1 bg-[#1e1a26] flex flex-col justify-between gap-3">
+            <div class="text-center font-mono">
+              <span class="px-3 py-1 rounded bg-[#d6c7a1] text-[#1f1914] font-bold text-xs tracking-wider">MÀN CHUYỂN 1 · SỔ THUẾ & DRAFT</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 flex-1">
+              <div class="rounded-lg border-2 border-[#a89574] bg-[#e5d9bc] text-[#261f18] p-3 flex flex-col justify-between">
+                <div class="text-xs font-mono font-bold border-b border-[#bfa982] pb-1">📜 ĐÓNG THUẾ KỲ 2</div>
+                <div class="space-y-1 text-xs font-mono my-2">
+                  <div>Thuế phải nộp: <strong class="text-[#991b1b]">45 Gold</strong></div>
+                  <div>Vàng hiện có: <strong class="text-[#166534]">${state.gold} Gold</strong></div>
+                  <div>Cảnh báo Nợ: <strong>0 / 3 kỳ</strong></div>
+                </div>
+                <div class="space-y-1 text-[11px] font-mono">
+                  <div class="py-1 text-center rounded bg-[#15803d] text-white font-bold">✓ NỘP 45G</div>
+                  <div class="py-1 text-center rounded bg-[#b45309] text-white font-bold">BÁN THÁO 50% / NỢ +20%</div>
+                </div>
+              </div>
+              <div class="rounded-lg border-2 border-[#a89574] bg-[#e5d9bc] text-[#261f18] p-3 flex flex-col justify-between">
+                <div class="text-xs font-mono font-bold border-b border-[#bfa982] pb-1">⚙️ DRAFT +1 ITEM (RANDOM)</div>
+                <div class="space-y-1.5 text-xs my-2">
+                  <div class="p-1.5 rounded bg-[#d4c49e] border border-[#8c7352]">📒 <strong>Sổ Cái Kép</strong>: Spin cuối kỳ ×2 Vàng</div>
+                  <div class="p-1.5 rounded bg-[#d4c49e] border border-[#8c7352]">🎺 <strong>Kèn Triệu Tập</strong>: 4 Spin ra 1 Hero</div>
+                  <div class="p-1.5 rounded bg-[#d4c49e] border border-[#8c7352]">🔥 <strong>Lò Chuyển Hóa</strong>: ≥10 NL thưởng +6G</div>
+                </div>
+                <div class="text-[10px] font-mono text-center text-[#6b563b]">Mở sau khi nộp Tax</div>
+              </div>
+              <div class="rounded-lg border-2 border-[#a89574] bg-[#e5d9bc] text-[#261f18] p-3 flex flex-col justify-between">
+                <div class="text-xs font-mono font-bold border-b border-[#bfa982] pb-1">🌱 DRAFT +1 SYMBOL MỚI</div>
+                <div class="space-y-1.5 text-xs my-2">
+                  <div class="p-1.5 rounded bg-[#d4c49e] border border-[#8c7352]">🏛️ <strong>Kho Bạc</strong>: ×2 ô Vàng 4 hướng</div>
+                  <div class="p-1.5 rounded bg-[#d4c49e] border border-[#8c7352]">🧙 <strong>Pháp Sư Khoáng</strong>: ×2 Mạch Mana</div>
+                  <div class="p-1.5 rounded bg-[#d4c49e] border border-[#8c7352]">📜 <strong>Bản Vẽ Băng Đài</strong>: Rơi Trụ Băng</div>
+                </div>
+                <div class="text-[10px] font-mono text-center text-[#6b563b]">Nạp thẳng vào Deck 5×5</div>
+              </div>
+            </div>
+          </div>
+        `;
+      } else if (state.rightTab === "shop") {
+        canvasEl = null; ctx = null;
+        body.innerHTML = `
+          <div class="p-4 flex-1 bg-[#1e1a26] flex flex-col justify-between gap-3">
+            <div class="flex items-center justify-between font-mono text-xs">
+              <span class="px-3 py-1 rounded bg-[#d6c7a1] text-[#1f1914] font-bold">MÀN CHUYỂN 2 · SHOP THÀNH PHỐ</span>
+              <span class="text-[#fde047]">Reroll: 5G · Xóa Symbol: 8G</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 flex-1 text-xs">
+              <div class="rounded-lg border-2 border-[#a89574] bg-[#e5d9bc] text-[#261f18] p-2.5 space-y-2">
+                <div class="font-mono font-bold border-b border-[#bfa982] pb-1">⚔️ CHIÊU MỘ HERO</div>
+                <div class="p-2 rounded bg-[#d4c49e] border border-[#8c7352]">🧙 <strong>Pháp Sư Sol ★1</strong><div class="text-[11px]">AoE Băng Hỏa · <strong>28G</strong></div></div>
+                <div class="p-2 rounded bg-[#d4c49e] border border-[#8c7352]">🗡️ <strong>Thương Nhân ★1</strong><div class="text-[11px]">Giết quái +12G · <strong>25G</strong></div></div>
+              </div>
+              <div class="rounded-lg border-2 border-[#a89574] bg-[#e5d9bc] text-[#261f18] p-2.5 space-y-2">
+                <div class="font-mono font-bold border-b border-[#bfa982] pb-1">💎 NGỌC THUỘC TÍNH</div>
+                <div class="p-2 rounded bg-[#d4c49e] border border-[#8c7352]">⚡ <strong>Ngọc Sét</strong><div class="text-[11px]">Nảy 3 mục tiêu · <strong>20G</strong></div></div>
+                <div class="p-2 rounded bg-[#d4c49e] border border-[#8c7352]">☠️ <strong>Ngọc Độc</strong><div class="text-[11px]">Trừ 30% Giáp · <strong>22G</strong></div></div>
+              </div>
+              <div class="rounded-lg border-2 border-[#a89574] bg-[#e5d9bc] text-[#261f18] p-2.5 space-y-2">
+                <div class="font-mono font-bold border-b border-[#bfa982] pb-1">⚙️ ITEM VÒNG QUAY</div>
+                <div class="p-2 rounded bg-[#d4c49e] border border-[#8c7352]">🛡️ <strong>Bảo Hiểm Ô Trống</strong><div class="text-[11px]">+1G mỗi ô trống · <strong>20G</strong></div></div>
+                <div class="p-2 rounded bg-[#d4c49e] border border-[#8c7352]">🔗 <strong>Dây Chuyền Ngang</strong><div class="text-[11px]">3 ô giống ngang +12G · <strong>30G</strong></div></div>
+              </div>
+            </div>
+          </div>
+        `;
+      } else {
+        canvasEl = null; ctx = null;
+        body.innerHTML = `
+          <div class="p-4 flex-1 bg-[#1e1a26] space-y-3 text-xs">
+            <div class="flex items-center justify-between font-mono">
+              <span class="px-3 py-1 rounded bg-[#d6c7a1] text-[#1f1914] font-bold">📖 DECK STARTER (12/25 Ô) · VƯƠNG QUỐC AETHEL</span>
+              <span class="text-[#86efac]">Nội tại: Merge ★2/+8G · ★3/+20G</span>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono">
+              <div class="p-2 rounded border border-[#7c6137] bg-[#2a221d]">🌲 <strong>3× Khu Rừng</strong><div class="text-[10px] text-[#cbd5e1]">+2 Gỗ / ô</div></div>
+              <div class="p-2 rounded border border-[#7c6137] bg-[#2a221d]">🪨 <strong>2× Mỏ Đá</strong><div class="text-[10px] text-[#cbd5e1]">+2 Đá / ô</div></div>
+              <div class="p-2 rounded border border-[#7c6137] bg-[#2a221d]">💎 <strong>1× Mạch Mana</strong><div class="text-[10px] text-[#cbd5e1]">+2 Mana</div></div>
+              <div class="p-2 rounded border border-[#7c6137] bg-[#2a221d]">🪙 <strong>2× Xu Vàng</strong><div class="text-[10px] text-[#cbd5e1]">+2 Vàng / ô</div></div>
+              <div class="p-2 rounded border border-[#7c6137] bg-[#2a221d]">🪓 <strong>1× Tiều Phu</strong><div class="text-[10px] text-[#cbd5e1]">Kề Rừng +1🪵 +1G</div></div>
+              <div class="p-2 rounded border border-[#7c6137] bg-[#2a221d]">⚒️ <strong>1× Thợ Rèn</strong><div class="text-[10px] text-[#cbd5e1]">Kề Đá +1🪨 · Xu ×2</div></div>
+              <div class="p-2 rounded border border-[#7c6137] bg-[#2a221d]">🧑 <strong>1× Dân Làng</strong><div class="text-[10px] text-[#cbd5e1]">+1G (Xóa/Combo)</div></div>
+              <div class="p-2 rounded border border-[#60a5fa] bg-[#1e2d45]">📜 <strong>1× Bản Vẽ Hỏa Long</strong><div class="text-[10px] text-[#bae6fd]">Rơi 🐉★1 vào Bench</div></div>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    function syncHUD() {
+      document.getElementById("hud-gold").textContent = state.gold;
+      document.getElementById("hud-wood").textContent = state.wood;
+      document.getElementById("hud-stone").textContent = state.stone;
+      document.getElementById("hud-mana").textContent = state.mana;
+      document.getElementById("cab-spin-quota").textContent = `${state.spins}/${state.spinQuota}`;
+    }
+
+    function updateSpeedTag() {
+      const tag = document.getElementById("spd-tag");
+      if (!tag) return;
+      if (state.paused) {
+        tag.textContent = "⏸ PAUSED 0×";
+        tag.className = "px-2 py-0.5 rounded bg-[#3b1f22]/90 border border-[#f87171] text-[#fca5a5] font-bold";
+      } else if (state.cabinetOpen) {
+        tag.textContent = "⏱ SLOW-MO 0.25×";
+        tag.className = "px-2 py-0.5 rounded bg-[#0f172a]/85 border border-[#38bdf8] text-[#7dd3fc] font-bold";
+      } else {
+        tag.textContent = "▶ NORMAL 1.0×";
+        tag.className = "px-2 py-0.5 rounded bg-[#143326]/90 border border-[#4ade80] text-[#86efac] font-bold";
+      }
+    }
+
+    // ==================== WIRING ====================
+    document.getElementById("btn-lever").addEventListener("click", () => {
+      if (state.gold < 6) return;
+      const sh = document.getElementById("lever-shaft"), ba = document.getElementById("lever-ball");
+      sh.classList.add("pulled"); ba.classList.add("pulled");
+      setTimeout(() => { sh.classList.remove("pulled"); ba.classList.remove("pulled"); }, 260);
+      state.gold -= 6;
+      state.spins = Math.min(state.spinQuota, state.spins + 1);
+      const r = spin5x5();
+      state.gold += r.g; state.wood += r.w; state.stone += r.s; state.mana += r.m;
+      document.getElementById("spin-toast").textContent = `Nổ thưởng: +${r.g}G · +${r.w}🪵 · +${r.s}🪨 · +${r.m}💎`;
+      syncHUD(); renderSlot(true);
+    });
+
+    document.getElementById("btn-open-deck").addEventListener("click", () => {
+      state.rightTab = "deck";
+      renderVerticalTabs(); renderMainPanel();
+    });
+
+    document.getElementById("btn-collapse-slot").addEventListener("click", () => {
+      state.cabinetOpen = !state.cabinetOpen;
+      const cab = document.getElementById("left-cabinet"), st = document.getElementById("right-stage"), btn = document.getElementById("btn-collapse-slot");
+      if (state.cabinetOpen) {
+        cab.classList.remove("hidden"); st.classList.remove("lg:col-span-12"); st.classList.add("lg:col-span-7");
+        btn.textContent = "Thu gọn Máy Quay (1×)";
+      } else {
+        cab.classList.add("hidden"); st.classList.remove("lg:col-span-7"); st.classList.add("lg:col-span-12");
+        btn.textContent = "Mở Máy Quay 5×5 (0.25×)";
+      }
+      updateSpeedTag();
+    });
+
+    document.getElementById("btn-pause").addEventListener("click", () => {
+      state.paused = !state.paused;
+      document.getElementById("btn-pause").textContent = state.paused ? "▶ Tiếp" : "⏸ Pause";
+      updateSpeedTag();
+    });
+
+    // ==================== BATTLEFIELD CANVAS ANIMATION ====================
+    const PATH = [{x:48,y:86},{x:165,y:86},{x:205,y:152},{x:178,y:266},{x:330,y:280},{x:382,y:190},{x:515,y:190},{x:585,y:190}];
+    const sample = (t) => {
+      const s = Math.max(0, Math.min(0.999, t)) * (PATH.length - 1), i = Math.floor(s), f = s - i;
+      return { x: PATH[i].x + (PATH[i+1].x - PATH[i].x) * f, y: PATH[i].y + (PATH[i+1].y - PATH[i].y) * f };
+    };
+    const foes = [{t:0.12,v:0.055,k:"g"},{t:0.26,v:0.048,k:"g"},{t:0.44,v:0.036,k:"o"},{t:0.59,v:0.04,k:"o"},{t:0.69,v:0.052,k:"g"}];
+    const shots = [], coins = [];
+    let tk = 0;
+
+    function drawTree(x, y) {
+      ctx.fillStyle = "#4e342e"; ctx.fillRect(x-3, y+6, 6, 8);
+      ctx.fillStyle = "#1b4d2e"; ctx.fillRect(x-13, y-2, 26, 9);
+      ctx.fillStyle = "#266b3c"; ctx.fillRect(x-10, y-9, 20, 9);
+      ctx.fillStyle = "#358f4d"; ctx.fillRect(x-6, y-16, 12, 8);
+    }
+
+    function drawTower(x, y, type, stars) {
+      ctx.fillStyle = "#4e4131"; ctx.fillRect(x-20, y-7, 40, 22);
+      ctx.fillStyle = "#7c674c"; ctx.fillRect(x-18, y-5, 36, 18);
+      if (type === "ice") {
+        ctx.fillStyle = "#7b6c5c"; ctx.fillRect(x-13, y-24, 26, 28);
+        ctx.fillStyle = "#38bdf8"; ctx.fillRect(x-5, y-38, 10, 12);
+      } else if (type === "fire") {
+        ctx.fillStyle = "#4c3834"; ctx.fillRect(x-14, y-28, 28, 32);
+        ctx.fillStyle = "#f97316"; ctx.fillRect(x-8, y-40 + Math.sin(tk*0.25)*2, 16, 11);
+        ctx.fillStyle = "#fde047"; ctx.fillRect(x-4, y-36 + Math.sin(tk*0.25)*2, 8, 6);
+      } else {
+        ctx.fillStyle = "#334155"; ctx.fillRect(x-10, y-30, 20, 34);
+        ctx.fillStyle = "#a855f7"; ctx.fillRect(x-6, y-39, 12, 9);
+      }
+      ctx.fillStyle = "#fbbf24"; ctx.font = "bold 11px monospace"; ctx.textAlign = "center";
+      ctx.fillText("★".repeat(stars), x, y + 24);
+    }
+
+    function stepBattle(dt) {
+      if (!ctx) return;
+      tk += dt * 60;
+      ctx.fillStyle = "#2b6333"; ctx.fillRect(0, 0, 660, 380);
+      ctx.fillStyle = "#35783f"; ctx.fillRect(14, 14, 632, 352);
+      // Cliffs
+      ctx.fillStyle = "#4b5563"; ctx.fillRect(0, 0, 660, 30);
+      ctx.fillStyle = "#64748b"; ctx.fillRect(0, 0, 660, 18);
+      // River + ripples
+      ctx.fillStyle = "#0369a1"; ctx.fillRect(416, 18, 52, 362);
+      ctx.fillStyle = "#0ea5e9"; ctx.fillRect(423, 18, 38, 362);
+      ctx.fillStyle = "#bae6fd";
+      for (let ry = 30; ry < 370; ry += 32) ctx.fillRect(428 + Math.sin(tk*0.08 + ry)*5, ry, 13, 3);
+      // Road
+      ctx.lineCap = "round"; ctx.lineJoin = "round";
+      ctx.strokeStyle = "#8c6d46"; ctx.lineWidth = 42; ctx.beginPath(); PATH.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y)); ctx.stroke();
+      ctx.strokeStyle = "#caa978"; ctx.lineWidth = 32; ctx.beginPath(); PATH.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y)); ctx.stroke();
+      // Bridge
+      ctx.fillStyle = "#64748b"; ctx.fillRect(408, 164, 70, 52);
+      ctx.fillStyle = "#cbd5e1"; ctx.fillRect(408, 164, 70, 6); ctx.fillRect(408, 210, 70, 6);
+      ctx.fillStyle = "#94a3b8"; ctx.fillRect(412, 171, 62, 38);
+      // Trees
+      [[90,32],[135,28],[280,34],[335,30],[510,40],[42,215],[68,325],[120,348],[270,348],[520,332]].forEach(([x,y])=>drawTree(x,y));
+      // Portal
+      ctx.fillStyle = "#312e81"; ctx.fillRect(22, 54, 40, 64);
+      ctx.fillStyle = "#7c3aed"; ctx.fillRect(29, 63, 26, 46);
+      // Citadel
+      ctx.fillStyle = "#475569"; ctx.fillRect(580, 78, 80, 220);
+      ctx.fillStyle = "#64748b"; ctx.fillRect(588, 86, 66, 204);
+      ctx.fillStyle = "#3b2314"; ctx.fillRect(576, 158, 26, 64);
+      [74, 254].forEach((ty) => {
+        ctx.fillStyle = "#334155"; ctx.fillRect(572, ty, 34, 44);
+        ctx.fillStyle = "#dc2626"; ctx.fillRect(584, ty - 20, 16 + Math.sin(tk*0.14+ty)*3, 10);
+      });
+      // Towers
+      drawTower(124, 164, "ice", 2);
+      drawTower(278, 192, "fire", 2);
+      drawTower(516, 114, "zap", 2);
+      // Hero Knight
+      const hx = 456, hy = 188;
+      if (state.heroSkillPulse > 0) {
+        ctx.strokeStyle = `rgba(96,165,250,${state.heroSkillPulse})`; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.arc(hx, hy, 22 + (1 - state.heroSkillPulse)*26, 0, Math.PI*2); ctx.stroke();
+        state.heroSkillPulse = Math.max(0, state.heroSkillPulse - dt * 1.4);
+      }
+      ctx.fillStyle = "#38bdf8"; ctx.fillRect(hx-11, hy-13, 9, 20);
+      ctx.fillStyle = "#e2e8f0"; ctx.fillRect(hx-3, hy-16, 13, 22);
+      ctx.fillStyle = "#dc2626"; ctx.fillRect(hx-1, hy-21, 9, 5);
+      ctx.fillStyle = "#22c55e"; ctx.fillRect(hx-11, hy-28, 24, 4);
+      // Enemies
+      foes.forEach((e) => {
+        e.t += e.v * dt;
+        if (e.t > 0.74) { e.t = 0.05; coins.push({ x: hx - 10, y: hy - 22, l: 1 }); }
+        const p = sample(e.t), b = Math.sin(tk*0.25 + e.t*20)*2;
+        ctx.fillStyle = e.k === "o" ? "#15803d" : "#4ade80";
+        ctx.fillRect(p.x - (e.k==="o"?9:7), p.y - 12 + b, e.k==="o"?18:14, e.k==="o"?18:14);
+        ctx.fillStyle = "#ef4444"; ctx.fillRect(p.x - 8, p.y - 18 + b, 16, 3);
+      });
+      if (Math.random() < dt * 2.2) {
+        const tg = sample(foes[Math.floor(Math.random()*foes.length)].t);
+        const s = [{x:124,y:130,c:"#38bdf8"},{x:278,y:154,c:"#f97316"},{x:516,y:80,c:"#c084fc"}][Math.floor(Math.random()*3)];
+        shots.push({ x:s.x, y:s.y, tx:tg.x, ty:tg.y, p:0, c:s.c });
+      }
+      for (let i = shots.length - 1; i >= 0; i--) {
+        const s = shots[i]; s.p += dt * 2.4;
+        ctx.fillStyle = s.c; ctx.fillRect(s.x+(s.tx-s.x)*s.p-4, s.y+(s.ty-s.y)*s.p-4, 8, 8);
+        if (s.p >= 1) shots.splice(i, 1);
+      }
+      for (let i = coins.length - 1; i >= 0; i--) {
+        const c = coins[i]; c.l -= dt * 0.9; c.y -= dt * 22;
+        ctx.fillStyle = `rgba(253,224,71,${Math.max(0,c.l)})`; ctx.font = "bold 12px monospace"; ctx.fillText("+3G", c.x, c.y);
+        if (c.l <= 0) coins.splice(i, 1);
+      }
+      if (state.cabinetOpen && !state.paused) {
+        ctx.strokeStyle = "rgba(56,189,248,0.45)"; ctx.lineWidth = 6; ctx.strokeRect(3, 3, 654, 374);
+      }
+    }
+
+    let prev = performance.now();
+    function raf(now) {
+      const dt = Math.min(0.05, (now - prev) / 1000); prev = now;
+      const scale = state.paused ? 0 : (state.cabinetOpen ? 0.25 : 1.0);
+      stepBattle(dt * scale);
+      requestAnimationFrame(raf);
+    }
+
+    spin5x5(); syncHUD(); renderSlot(); renderItemsTray(); renderVerticalTabs(); renderBottomTabs(); renderBottomTray(); renderMainPanel();
+    requestAnimationFrame(raf);
+  </script>
+</body>
+</html>

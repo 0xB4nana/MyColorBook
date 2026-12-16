@@ -1,0 +1,2306 @@
+[
+  {
+    "id": "enemies_01",
+    "source": "raw_assets/papercut_batches/enemies_01_source.png",
+    "cols": 4,
+    "rows": 4,
+    "items": [
+      {
+        "index": 0,
+        "path": "enemies/enemy_bat_rider.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 1,
+        "path": "enemies/enemy_battering_ram.png",
+        "size": [
+          48,
+          48
+        ]
+      },
+      {
+        "index": 2,
+        "path": "enemies/enemy_boss_dragon.png",
+        "size": [
+          64,
+          64
+        ]
+      },
+      {
+        "index": 3,
+        "path": "enemies/enemy_boss_orc.png",
+        "size": [
+          64,
+          64
+        ]
+      },
+      {
+        "index": 4,
+        "path": "enemies/enemy_dark_mage.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 5,
+        "path": "enemies/enemy_goblin.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 6,
+        "path": "enemies/enemy_iron_knight.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 7,
+        "path": "enemies/enemy_rebel.png",
+        "size": [
+          32,
+          32
+        ]
+      }
+    ]
+  },
+  {
+    "id": "sheet_01",
+    "source": "raw_assets/papercut_batches/sheet_01_source.png",
+    "cols": 2,
+    "rows": 2,
+    "items": [
+      {
+        "index": 0,
+        "path": "enemies/enemy_bat_rider_sheet.png",
+        "size": [
+          128,
+          32
+        ]
+      },
+      {
+        "index": 1,
+        "path": "enemies/enemy_goblin_sheet.png",
+        "size": [
+          128,
+          32
+        ]
+      },
+      {
+        "index": 2,
+        "path": "heroes/aethel_hero_lyra_sheet.png",
+        "size": [
+          128,
+          32
+        ]
+      },
+      {
+        "index": 3,
+        "path": "heroes/aethel_hero_vanguard_sheet.png",
+        "size": [
+          128,
+          32
+        ]
+      }
+    ]
+  },
+  {
+    "id": "sheet_02",
+    "source": "raw_assets/papercut_batches/sheet_02_source.png",
+    "cols": 2,
+    "rows": 2,
+    "items": [
+      {
+        "index": 0,
+        "path": "units_25d/aethel_hero_lyra_sheet_25d.png",
+        "size": [
+          160,
+          40
+        ]
+      },
+      {
+        "index": 1,
+        "path": "units_25d/aethel_hero_vanguard_sheet_25d.png",
+        "size": [
+          160,
+          40
+        ]
+      },
+      {
+        "index": 2,
+        "path": "units_25d/enemy_bat_rider_sheet_25d.png",
+        "size": [
+          160,
+          40
+        ]
+      },
+      {
+        "index": 3,
+        "path": "units_25d/enemy_goblin_sheet_25d.png",
+        "size": [
+          160,
+          40
+        ]
+      }
+    ]
+  },
+  {
+    "id": "plate_01",
+    "source": "raw_assets/papercut_batches/plate_01_source.png",
+    "cols": 2,
+    "rows": 1,
+    "items": [
+      {
+        "index": 0,
+        "path": "env/aethel_battlefield_plate.png",
+        "size": [
+          420,
+          220
+        ]
+      },
+      {
+        "index": 1,
+        "path": "env/aethel_central_25d_plate.png",
+        "size": [
+          420,
+          220
+        ]
+      }
+    ]
+  },
+  {
+    "id": "plate_02",
+    "source": "raw_assets/papercut_batches/plate_02_source.png",
+    "cols": 2,
+    "rows": 1,
+    "items": [
+      {
+        "index": 0,
+        "path": "env/aethel_diorama_25d_plate.png",
+        "size": [
+          420,
+          220
+        ]
+      },
+      {
+        "index": 1,
+        "path": "env/aethel_horde_25d_plate.png",
+        "size": [
+          420,
+          220
+        ]
+      }
+    ]
+  },
+  {
+    "id": "plate_03",
+    "source": "raw_assets/papercut_batches/plate_03_source.png",
+    "cols": 2,
+    "rows": 1,
+    "items": [
+      {
+        "index": 0,
+        "path": "env/aethel_horde_map1_plate.png",
+        "size": [
+          420,
+          220
+        ]
+      }
+    ]
+  },
+  {
+    "id": "plate_big_01",
+    "source": "raw_assets/papercut_batches/plate_big_01_source.png",
+    "cols": 1,
+    "rows": 1,
+    "items": [
+      {
+        "index": 0,
+        "path": "env/aethel_central_world_plate.png",
+        "size": [
+          768,
+          512
+        ]
+      }
+    ]
+  },
+  {
+    "id": "large_prop_01",
+    "source": "raw_assets/papercut_batches/large_prop_01_source.png",
+    "cols": 1,
+    "rows": 1,
+    "items": [
+      {
+        "index": 0,
+        "path": "env/aethel_citadel_25d.png",
+        "size": [
+          128,
+          224
+        ]
+      }
+    ]
+  },
+  {
+    "id": "env_01",
+    "source": "raw_assets/papercut_batches/env_01_source.png",
+    "cols": 4,
+    "rows": 4,
+    "items": [
+      {
+        "index": 0,
+        "path": "env/aethel_citadel_gate.png",
+        "size": [
+          64,
+          64
+        ]
+      },
+      {
+        "index": 1,
+        "path": "env/aethel_portal.png",
+        "size": [
+          48,
+          48
+        ]
+      },
+      {
+        "index": 2,
+        "path": "env/bastion_corner_pixel.png",
+        "size": [
+          36,
+          48
+        ]
+      },
+      {
+        "index": 3,
+        "path": "env/build_scaffold_25d.png",
+        "size": [
+          36,
+          44
+        ]
+      },
+      {
+        "index": 4,
+        "path": "env/citadel_keep_25d_iso.png",
+        "size": [
+          84,
+          92
+        ]
+      },
+      {
+        "index": 5,
+        "path": "env/pad_l1_earth.png",
+        "size": [
+          32,
+          22
+        ]
+      },
+      {
+        "index": 6,
+        "path": "env/pad_l3_stone.png",
+        "size": [
+          32,
+          22
+        ]
+      },
+      {
+        "index": 7,
+        "path": "env/tile_bridge.png",
+        "size": [
+          52,
+          48
+        ]
+      },
+      {
+        "index": 8,
+        "path": "env/tile_chasm.png",
+        "size": [
+          52,
+          48
+        ]
+      },
+      {
+        "index": 9,
+        "path": "env/tile_citadel.png",
+        "size": [
+          52,
+          48
+        ]
+      },
+      {
+        "index": 10,
+        "path": "env/tile_cracked.png",
+        "size": [
+          52,
+          48
+        ]
+      },
+      {
+        "index": 11,
+        "path": "env/tile_forest.png",
+        "size": [
+          52,
+          56
+        ]
+      },
+      {
+        "index": 12,
+        "path": "env/tile_grass.png",
+        "size": [
+          52,
+          48
+        ]
+      },
+      {
+        "index": 13,
+        "path": "env/tile_grass_var2.png",
+        "size": [
+          52,
+          48
+        ]
+      },
+      {
+        "index": 14,
+        "path": "env/tile_l1_plot.png",
+        "size": [
+          52,
+          48
+        ]
+      },
+      {
+        "index": 15,
+        "path": "env/tile_l3_plot.png",
+        "size": [
+          52,
+          48
+        ]
+      }
+    ]
+  },
+  {
+    "id": "env_02",
+    "source": "raw_assets/papercut_batches/env_02_source.png",
+    "cols": 4,
+    "rows": 4,
+    "items": [
+      {
+        "index": 0,
+        "path": "env/tile_mountain.png",
+        "size": [
+          52,
+          64
+        ]
+      },
+      {
+        "index": 1,
+        "path": "env/tile_water.png",
+        "size": [
+          52,
+          48
+        ]
+      },
+      {
+        "index": 2,
+        "path": "env/tile_waterfall_edge.png",
+        "size": [
+          52,
+          48
+        ]
+      },
+      {
+        "index": 3,
+        "path": "env/wall_breach.png",
+        "size": [
+          48,
+          48
+        ]
+      },
+      {
+        "index": 4,
+        "path": "env/wall_iso_breach_backslash.png",
+        "size": [
+          116,
+          96
+        ]
+      },
+      {
+        "index": 5,
+        "path": "env/wall_iso_breach_slash.png",
+        "size": [
+          116,
+          96
+        ]
+      },
+      {
+        "index": 6,
+        "path": "env/wall_iso_t1_backslash.png",
+        "size": [
+          116,
+          96
+        ]
+      },
+      {
+        "index": 7,
+        "path": "env/wall_iso_t1_slash.png",
+        "size": [
+          116,
+          96
+        ]
+      },
+      {
+        "index": 8,
+        "path": "env/wall_iso_t2_backslash.png",
+        "size": [
+          116,
+          96
+        ]
+      },
+      {
+        "index": 9,
+        "path": "env/wall_iso_t2_slash.png",
+        "size": [
+          116,
+          96
+        ]
+      },
+      {
+        "index": 10,
+        "path": "env/wall_iso_t3_backslash.png",
+        "size": [
+          116,
+          96
+        ]
+      },
+      {
+        "index": 11,
+        "path": "env/wall_iso_t3_slash.png",
+        "size": [
+          116,
+          96
+        ]
+      },
+      {
+        "index": 12,
+        "path": "env/wall_steel.png",
+        "size": [
+          48,
+          48
+        ]
+      },
+      {
+        "index": 13,
+        "path": "env/wall_stone.png",
+        "size": [
+          48,
+          48
+        ]
+      },
+      {
+        "index": 14,
+        "path": "env/wall_wood.png",
+        "size": [
+          48,
+          48
+        ]
+      }
+    ]
+  },
+  {
+    "id": "forts_01",
+    "source": "raw_assets/papercut_batches/forts_01_source.png",
+    "cols": 4,
+    "rows": 4,
+    "items": [
+      {
+        "index": 0,
+        "path": "forts/fort_barricade.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 1,
+        "path": "forts/fort_beacon.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 2,
+        "path": "forts/fort_oil_trench.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 3,
+        "path": "forts/fort_repair_post.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 4,
+        "path": "forts/fort_sky_net.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 5,
+        "path": "forts/fort_trap.png",
+        "size": [
+          32,
+          32
+        ]
+      }
+    ]
+  },
+  {
+    "id": "gems_01",
+    "source": "raw_assets/papercut_batches/gems_01_source.png",
+    "cols": 4,
+    "rows": 4,
+    "items": [
+      {
+        "index": 0,
+        "path": "gems/gem_fire.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 1,
+        "path": "gems/gem_ice.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 2,
+        "path": "gems/gem_light.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 3,
+        "path": "gems/gem_lightning.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 4,
+        "path": "gems/gem_poison.png",
+        "size": [
+          32,
+          32
+        ]
+      }
+    ]
+  },
+  {
+    "id": "heroes_01",
+    "source": "raw_assets/papercut_batches/heroes_01_source.png",
+    "cols": 4,
+    "rows": 4,
+    "items": [
+      {
+        "index": 0,
+        "path": "heroes/aethel_healer.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 1,
+        "path": "heroes/aethel_hero_bram.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 2,
+        "path": "heroes/aethel_hero_lyra.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 3,
+        "path": "heroes/aethel_hero_rogue.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 4,
+        "path": "heroes/aethel_hero_seraphina.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 5,
+        "path": "heroes/aethel_hero_sol.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 6,
+        "path": "heroes/aethel_hero_vanguard.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 7,
+        "path": "heroes/aethel_soldier.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 8,
+        "path": "heroes/builder_worker.png",
+        "size": [
+          32,
+          32
+        ]
+      }
+    ]
+  },
+  {
+    "id": "spec_01",
+    "source": "raw_assets/papercut_batches/spec_01_source.png",
+    "cols": 4,
+    "rows": 4,
+    "items": [
+      {
+        "index": 0,
+        "path": "spec/spec_aegis.png",
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "index": 1,
+        "path": "spec/spec_fire.png",
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "index": 2,
+        "path": "spec/spec_frost.png",
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "index": 3,
+        "path": "spec/spec_royal.png",
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "index": 4,
+        "path": "spec/spec_storm.png",
+        "size": [
+          16,
+          16
+        ]
+      }
+    ]
+  },
+  {
+    "id": "symbols_01",
+    "source": "raw_assets/papercut_batches/symbols_01_source.png",
+    "cols": 4,
+    "rows": 4,
+    "items": [
+      {
+        "index": 0,
+        "path": "symbols/sym_ancient_forest.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 1,
+        "path": "symbols/sym_arcanist.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 2,
+        "path": "symbols/sym_blacksmith.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 3,
+        "path": "symbols/sym_bp_dragon.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 4,
+        "path": "symbols/sym_bp_frost.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 5,
+        "path": "symbols/sym_bp_tax.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 6,
+        "path": "symbols/sym_bronze_arrow.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 7,
+        "path": "symbols/sym_chest.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 8,
+        "path": "symbols/sym_coin.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 9,
+        "path": "symbols/sym_dove.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 10,
+        "path": "symbols/sym_forest.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 11,
+        "path": "symbols/sym_forester.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 12,
+        "path": "symbols/sym_hero_scroll.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 13,
+        "path": "symbols/sym_key.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 14,
+        "path": "symbols/sym_lumberjack.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 15,
+        "path": "symbols/sym_mana.png",
+        "size": [
+          32,
+          32
+        ]
+      }
+    ]
+  },
+  {
+    "id": "symbols_02",
+    "source": "raw_assets/papercut_batches/symbols_02_source.png",
+    "cols": 4,
+    "rows": 4,
+    "items": [
+      {
+        "index": 0,
+        "path": "symbols/sym_merchant.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 1,
+        "path": "symbols/sym_mine.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 2,
+        "path": "symbols/sym_miner.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 3,
+        "path": "symbols/sym_peasant.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 4,
+        "path": "symbols/sym_quarry.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 5,
+        "path": "symbols/sym_refinery.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 6,
+        "path": "symbols/sym_sapling.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 7,
+        "path": "symbols/sym_sunstone.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 8,
+        "path": "symbols/sym_tax_collector.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 9,
+        "path": "symbols/sym_treasury.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 10,
+        "path": "symbols/sym_wall_mason.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 11,
+        "path": "symbols/sym_war_drum.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 12,
+        "path": "symbols/sym_workshop.png",
+        "size": [
+          32,
+          32
+        ]
+      }
+    ]
+  },
+  {
+    "id": "towers_01",
+    "source": "raw_assets/papercut_batches/towers_01_source.png",
+    "cols": 4,
+    "rows": 4,
+    "items": [
+      {
+        "index": 0,
+        "path": "towers/aethel_archer_star1.png",
+        "size": [
+          48,
+          48
+        ]
+      },
+      {
+        "index": 1,
+        "path": "towers/aethel_barracks_star1.png",
+        "size": [
+          48,
+          48
+        ]
+      },
+      {
+        "index": 2,
+        "path": "towers/aethel_catapult_star1.png",
+        "size": [
+          48,
+          48
+        ]
+      },
+      {
+        "index": 3,
+        "path": "towers/aethel_dragon_spire_star1.png",
+        "size": [
+          48,
+          48
+        ]
+      },
+      {
+        "index": 4,
+        "path": "towers/aethel_frost_obelisk_star1.png",
+        "size": [
+          48,
+          48
+        ]
+      },
+      {
+        "index": 5,
+        "path": "towers/aethel_infirmary_star1.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 6,
+        "path": "towers/aethel_mage_star1.png",
+        "size": [
+          48,
+          48
+        ]
+      },
+      {
+        "index": 7,
+        "path": "towers/aethel_paladin_keep_star1.png",
+        "size": [
+          48,
+          48
+        ]
+      },
+      {
+        "index": 8,
+        "path": "towers/aethel_storm_pylon_star1.png",
+        "size": [
+          48,
+          48
+        ]
+      },
+      {
+        "index": 9,
+        "path": "towers/aethel_tax_bastion_star1.png",
+        "size": [
+          48,
+          48
+        ]
+      },
+      {
+        "index": 10,
+        "path": "towers/tower_25d_archer.png",
+        "size": [
+          36,
+          48
+        ]
+      },
+      {
+        "index": 11,
+        "path": "towers/tower_25d_barracks.png",
+        "size": [
+          36,
+          48
+        ]
+      },
+      {
+        "index": 12,
+        "path": "towers/tower_25d_catapult.png",
+        "size": [
+          36,
+          48
+        ]
+      },
+      {
+        "index": 13,
+        "path": "towers/tower_25d_dragon_spire.png",
+        "size": [
+          36,
+          48
+        ]
+      },
+      {
+        "index": 14,
+        "path": "towers/tower_25d_frost_obelisk.png",
+        "size": [
+          36,
+          48
+        ]
+      },
+      {
+        "index": 15,
+        "path": "towers/tower_25d_infirmary.png",
+        "size": [
+          36,
+          48
+        ]
+      }
+    ]
+  },
+  {
+    "id": "towers_02",
+    "source": "raw_assets/papercut_batches/towers_02_source.png",
+    "cols": 4,
+    "rows": 4,
+    "items": [
+      {
+        "index": 0,
+        "path": "towers/tower_25d_mage.png",
+        "size": [
+          36,
+          48
+        ]
+      },
+      {
+        "index": 1,
+        "path": "towers/tower_25d_paladin_keep.png",
+        "size": [
+          36,
+          48
+        ]
+      },
+      {
+        "index": 2,
+        "path": "towers/tower_25d_storm_pylon.png",
+        "size": [
+          36,
+          48
+        ]
+      },
+      {
+        "index": 3,
+        "path": "towers/tower_25d_tax_bastion.png",
+        "size": [
+          36,
+          48
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ui_01",
+    "source": "raw_assets/papercut_batches/ui_01_source.png",
+    "cols": 4,
+    "rows": 4,
+    "items": [
+      {
+        "index": 0,
+        "path": "ui/dock_bench.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 1,
+        "path": "ui/dock_forts.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 2,
+        "path": "ui/dock_gems.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 3,
+        "path": "ui/dock_heroes.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 4,
+        "path": "ui/dock_towers.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 5,
+        "path": "ui/dock_walls.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 6,
+        "path": "ui/ico_gold.png",
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "index": 7,
+        "path": "ui/ico_mana.png",
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "index": 8,
+        "path": "ui/ico_stone.png",
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "index": 9,
+        "path": "ui/ico_w_dusk.png",
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "index": 10,
+        "path": "ui/ico_w_rain.png",
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "index": 11,
+        "path": "ui/ico_w_snow.png",
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "index": 12,
+        "path": "ui/ico_w_storm.png",
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "index": 13,
+        "path": "ui/ico_w_sunny.png",
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "index": 14,
+        "path": "ui/ico_wood.png",
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "index": 15,
+        "path": "ui/tab_deck.png",
+        "size": [
+          32,
+          32
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ui_02",
+    "source": "raw_assets/papercut_batches/ui_02_source.png",
+    "cols": 4,
+    "rows": 4,
+    "items": [
+      {
+        "index": 0,
+        "path": "ui/tab_gamble.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 1,
+        "path": "ui/tab_shop.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 2,
+        "path": "ui/tab_tax.png",
+        "size": [
+          32,
+          32
+        ]
+      }
+    ]
+  },
+  {
+    "id": "units_25d_01",
+    "source": "raw_assets/papercut_batches/units_25d_01_source.png",
+    "cols": 4,
+    "rows": 4,
+    "items": [
+      {
+        "index": 0,
+        "path": "units_25d/aethel_healer_25d.png",
+        "size": [
+          40,
+          40
+        ]
+      },
+      {
+        "index": 1,
+        "path": "units_25d/aethel_hero_bram_25d.png",
+        "size": [
+          40,
+          40
+        ]
+      },
+      {
+        "index": 2,
+        "path": "units_25d/aethel_hero_lyra_25d.png",
+        "size": [
+          40,
+          40
+        ]
+      },
+      {
+        "index": 3,
+        "path": "units_25d/aethel_hero_rogue_25d.png",
+        "size": [
+          40,
+          40
+        ]
+      },
+      {
+        "index": 4,
+        "path": "units_25d/aethel_hero_seraphina_25d.png",
+        "size": [
+          40,
+          40
+        ]
+      },
+      {
+        "index": 5,
+        "path": "units_25d/aethel_hero_sol_25d.png",
+        "size": [
+          40,
+          40
+        ]
+      },
+      {
+        "index": 6,
+        "path": "units_25d/aethel_hero_vanguard_25d.png",
+        "size": [
+          40,
+          40
+        ]
+      },
+      {
+        "index": 7,
+        "path": "units_25d/aethel_soldier_25d.png",
+        "size": [
+          40,
+          40
+        ]
+      },
+      {
+        "index": 8,
+        "path": "units_25d/builder_worker_25d.png",
+        "size": [
+          40,
+          40
+        ]
+      },
+      {
+        "index": 9,
+        "path": "units_25d/enemy_bat_rider_25d.png",
+        "size": [
+          40,
+          40
+        ]
+      },
+      {
+        "index": 10,
+        "path": "units_25d/enemy_battering_ram_25d.png",
+        "size": [
+          56,
+          56
+        ]
+      },
+      {
+        "index": 11,
+        "path": "units_25d/enemy_boss_dragon_25d.png",
+        "size": [
+          72,
+          72
+        ]
+      },
+      {
+        "index": 12,
+        "path": "units_25d/enemy_boss_orc_25d.png",
+        "size": [
+          72,
+          72
+        ]
+      },
+      {
+        "index": 13,
+        "path": "units_25d/enemy_dark_mage_25d.png",
+        "size": [
+          40,
+          40
+        ]
+      },
+      {
+        "index": 14,
+        "path": "units_25d/enemy_goblin_25d.png",
+        "size": [
+          40,
+          40
+        ]
+      },
+      {
+        "index": 15,
+        "path": "units_25d/enemy_iron_knight_25d.png",
+        "size": [
+          40,
+          40
+        ]
+      }
+    ]
+  },
+  {
+    "id": "units_25d_02",
+    "source": "raw_assets/papercut_batches/units_25d_02_source.png",
+    "cols": 4,
+    "rows": 4,
+    "items": [
+      {
+        "index": 0,
+        "path": "units_25d/enemy_rebel_25d.png",
+        "size": [
+          40,
+          40
+        ]
+      }
+    ]
+  },
+  {
+    "id": "add_env_01",
+    "source": "raw_assets/papercut_batches/add_env_01_source.png",
+    "cols": 4,
+    "rows": 4,
+    "items": [
+      {
+        "index": 0,
+        "path": "env/env_cloud_1.png",
+        "size": [
+          64,
+          28
+        ]
+      },
+      {
+        "index": 1,
+        "path": "env/env_cloud_2.png",
+        "size": [
+          84,
+          34
+        ]
+      },
+      {
+        "index": 2,
+        "path": "env/env_cloud_3.png",
+        "size": [
+          52,
+          24
+        ]
+      }
+    ]
+  },
+  {
+    "id": "add_ui_01",
+    "source": "raw_assets/papercut_batches/add_ui_01_source.png",
+    "cols": 4,
+    "rows": 4,
+    "items": [
+      {
+        "index": 0,
+        "path": "ui/btn_center_icon.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 1,
+        "path": "ui/btn_center_icon_hover.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 2,
+        "path": "ui/gamble_cabinet_9patch.png",
+        "size": [
+          64,
+          64
+        ]
+      },
+      {
+        "index": 3,
+        "path": "ui/gamble_cost_plaque.png",
+        "size": [
+          44,
+          18
+        ]
+      },
+      {
+        "index": 4,
+        "path": "ui/gamble_crest_crown.png",
+        "size": [
+          96,
+          24
+        ]
+      },
+      {
+        "index": 5,
+        "path": "ui/gamble_lever_knob.png",
+        "size": [
+          24,
+          24
+        ]
+      },
+      {
+        "index": 6,
+        "path": "ui/gamble_lever_knob_disabled.png",
+        "size": [
+          24,
+          24
+        ]
+      },
+      {
+        "index": 7,
+        "path": "ui/gamble_lever_mount.png",
+        "size": [
+          20,
+          40
+        ]
+      },
+      {
+        "index": 8,
+        "path": "ui/gamble_reel_strip.png",
+        "size": [
+          48,
+          64
+        ]
+      },
+      {
+        "index": 9,
+        "path": "ui/hud_air_badge.png",
+        "size": [
+          36,
+          20
+        ]
+      },
+      {
+        "index": 10,
+        "path": "ui/hud_wave_medallion_day.png",
+        "size": [
+          96,
+          110
+        ]
+      },
+      {
+        "index": 11,
+        "path": "ui/hud_wave_medallion_night.png",
+        "size": [
+          96,
+          110
+        ]
+      },
+      {
+        "index": 12,
+        "path": "ui/ico_heart.png",
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "index": 13,
+        "path": "ui/ui_btn_amber_hover.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 14,
+        "path": "ui/ui_btn_amber_normal.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 15,
+        "path": "ui/ui_btn_amber_pressed.png",
+        "size": [
+          32,
+          32
+        ]
+      }
+    ]
+  },
+  {
+    "id": "add_ui_02",
+    "source": "raw_assets/papercut_batches/add_ui_02_source.png",
+    "cols": 4,
+    "rows": 4,
+    "items": [
+      {
+        "index": 0,
+        "path": "ui/ui_btn_crimson_hover.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 1,
+        "path": "ui/ui_btn_crimson_normal.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 2,
+        "path": "ui/ui_btn_crimson_pressed.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 3,
+        "path": "ui/ui_btn_cta_hover.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 4,
+        "path": "ui/ui_btn_cta_normal.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 5,
+        "path": "ui/ui_btn_cta_pressed.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 6,
+        "path": "ui/ui_btn_tintable_disabled.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 7,
+        "path": "ui/ui_btn_tintable_hover.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 8,
+        "path": "ui/ui_btn_tintable_normal.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 9,
+        "path": "ui/ui_btn_tintable_pressed.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 10,
+        "path": "ui/ui_hud_chip_9patch.png",
+        "size": [
+          24,
+          24
+        ]
+      },
+      {
+        "index": 11,
+        "path": "ui/ui_hud_chip_blue_9patch.png",
+        "size": [
+          24,
+          24
+        ]
+      },
+      {
+        "index": 12,
+        "path": "ui/ui_panel_dark_9patch.png",
+        "size": [
+          48,
+          48
+        ]
+      },
+      {
+        "index": 13,
+        "path": "ui/ui_panel_gold_9patch.png",
+        "size": [
+          48,
+          48
+        ]
+      },
+      {
+        "index": 14,
+        "path": "ui/ui_panel_inset_9patch.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 15,
+        "path": "ui/ui_panel_tintable_9patch.png",
+        "size": [
+          32,
+          32
+        ]
+      }
+    ]
+  },
+  {
+    "id": "add_ui_03",
+    "source": "raw_assets/papercut_batches/add_ui_03_source.png",
+    "cols": 4,
+    "rows": 4,
+    "items": [
+      {
+        "index": 0,
+        "path": "ui/ui_panel_top_bar_9patch.png",
+        "size": [
+          48,
+          32
+        ]
+      },
+      {
+        "index": 1,
+        "path": "ui/ui_parchment_frame_9patch.png",
+        "size": [
+          64,
+          64
+        ]
+      },
+      {
+        "index": 2,
+        "path": "ui/ui_slot_cell_9patch.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 3,
+        "path": "ui/ui_tab_active_9patch.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 4,
+        "path": "ui/ui_tab_inactive_9patch.png",
+        "size": [
+          32,
+          32
+        ]
+      }
+    ]
+  },
+  {
+    "id": "incremental_027_ui",
+    "source": "raw_assets/papercut_batches/incremental_027_ui_source.png",
+    "cols": 4,
+    "rows": 4,
+    "items": [
+      {
+        "index": 0,
+        "path": "ui/btn_collapse_left.png",
+        "size": [
+          26,
+          26
+        ]
+      },
+      {
+        "index": 1,
+        "path": "ui/btn_expand_right.png",
+        "size": [
+          26,
+          26
+        ]
+      },
+      {
+        "index": 2,
+        "path": "ui/btn_hud_pause.png",
+        "size": [
+          26,
+          26
+        ]
+      },
+      {
+        "index": 3,
+        "path": "ui/btn_hud_play.png",
+        "size": [
+          26,
+          26
+        ]
+      },
+      {
+        "index": 4,
+        "path": "ui/btn_hud_restart.png",
+        "size": [
+          26,
+          26
+        ]
+      },
+      {
+        "index": 5,
+        "path": "ui/btn_hud_spd1.png",
+        "size": [
+          26,
+          26
+        ]
+      },
+      {
+        "index": 6,
+        "path": "ui/btn_hud_spd2.png",
+        "size": [
+          26,
+          26
+        ]
+      },
+      {
+        "index": 7,
+        "path": "ui/gamble_chute_plate.png",
+        "size": [
+          120,
+          22
+        ]
+      },
+      {
+        "index": 8,
+        "path": "ui/gamble_cost_scroll.png",
+        "size": [
+          44,
+          22
+        ]
+      },
+      {
+        "index": 9,
+        "path": "ui/gamble_header_full.png",
+        "size": [
+          184,
+          44
+        ]
+      },
+      {
+        "index": 10,
+        "path": "ui/ico_book.png",
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "index": 11,
+        "path": "ui/ico_debt_skull.png",
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "index": 12,
+        "path": "ui/ico_dice.png",
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "index": 13,
+        "path": "ui/ico_hourglass.png",
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "index": 14,
+        "path": "ui/ico_remove.png",
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "index": 15,
+        "path": "ui/ico_reroll.png",
+        "size": [
+          16,
+          16
+        ]
+      }
+    ]
+  },
+  {
+    "id": "incremental_028_ui",
+    "source": "raw_assets/papercut_batches/incremental_028_ui_source.png",
+    "cols": 4,
+    "rows": 4,
+    "items": [
+      {
+        "index": 0,
+        "path": "ui/ico_star_off.png",
+        "size": [
+          12,
+          12
+        ]
+      },
+      {
+        "index": 1,
+        "path": "ui/ico_star_on.png",
+        "size": [
+          12,
+          12
+        ]
+      },
+      {
+        "index": 2,
+        "path": "ui/ico_stat_armor.png",
+        "size": [
+          12,
+          12
+        ]
+      },
+      {
+        "index": 3,
+        "path": "ui/ico_stat_atk.png",
+        "size": [
+          12,
+          12
+        ]
+      },
+      {
+        "index": 4,
+        "path": "ui/ico_stat_hp.png",
+        "size": [
+          12,
+          12
+        ]
+      },
+      {
+        "index": 5,
+        "path": "ui/ico_stat_mana.png",
+        "size": [
+          12,
+          12
+        ]
+      },
+      {
+        "index": 6,
+        "path": "ui/ico_stat_rng.png",
+        "size": [
+          12,
+          12
+        ]
+      },
+      {
+        "index": 7,
+        "path": "ui/ico_stat_spd.png",
+        "size": [
+          12,
+          12
+        ]
+      },
+      {
+        "index": 8,
+        "path": "ui/ico_swords.png",
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "index": 9,
+        "path": "ui/ico_tax_scroll.png",
+        "size": [
+          16,
+          16
+        ]
+      },
+      {
+        "index": 10,
+        "path": "ui/tab_dock_bench_off.png",
+        "size": [
+          48,
+          38
+        ]
+      },
+      {
+        "index": 11,
+        "path": "ui/tab_dock_bench_on.png",
+        "size": [
+          48,
+          38
+        ]
+      },
+      {
+        "index": 12,
+        "path": "ui/tab_dock_forts_off.png",
+        "size": [
+          48,
+          38
+        ]
+      },
+      {
+        "index": 13,
+        "path": "ui/tab_dock_forts_on.png",
+        "size": [
+          48,
+          38
+        ]
+      },
+      {
+        "index": 14,
+        "path": "ui/tab_dock_gems_off.png",
+        "size": [
+          48,
+          38
+        ]
+      },
+      {
+        "index": 15,
+        "path": "ui/tab_dock_gems_on.png",
+        "size": [
+          48,
+          38
+        ]
+      }
+    ]
+  },
+  {
+    "id": "incremental_029_ui",
+    "source": "raw_assets/papercut_batches/incremental_029_ui_source.png",
+    "cols": 4,
+    "rows": 4,
+    "items": [
+      {
+        "index": 0,
+        "path": "ui/tab_dock_towers_off.png",
+        "size": [
+          48,
+          38
+        ]
+      },
+      {
+        "index": 1,
+        "path": "ui/tab_dock_towers_on.png",
+        "size": [
+          48,
+          38
+        ]
+      },
+      {
+        "index": 2,
+        "path": "ui/tab_dock_walls_off.png",
+        "size": [
+          48,
+          38
+        ]
+      },
+      {
+        "index": 3,
+        "path": "ui/tab_dock_walls_on.png",
+        "size": [
+          48,
+          38
+        ]
+      },
+      {
+        "index": 4,
+        "path": "ui/tab_left_deck_off.png",
+        "size": [
+          48,
+          38
+        ]
+      },
+      {
+        "index": 5,
+        "path": "ui/tab_left_deck_on.png",
+        "size": [
+          48,
+          38
+        ]
+      },
+      {
+        "index": 6,
+        "path": "ui/tab_left_gamble_off.png",
+        "size": [
+          48,
+          38
+        ]
+      },
+      {
+        "index": 7,
+        "path": "ui/tab_left_gamble_on.png",
+        "size": [
+          48,
+          38
+        ]
+      },
+      {
+        "index": 8,
+        "path": "ui/tab_left_shop_off.png",
+        "size": [
+          48,
+          38
+        ]
+      },
+      {
+        "index": 9,
+        "path": "ui/tab_left_shop_on.png",
+        "size": [
+          48,
+          38
+        ]
+      },
+      {
+        "index": 10,
+        "path": "ui/tab_left_tax_off.png",
+        "size": [
+          48,
+          38
+        ]
+      },
+      {
+        "index": 11,
+        "path": "ui/tab_left_tax_on.png",
+        "size": [
+          48,
+          38
+        ]
+      },
+      {
+        "index": 12,
+        "path": "ui/ui_backdrop_tile.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 13,
+        "path": "ui/ui_btn_battle_cta_hover.png",
+        "size": [
+          48,
+          36
+        ]
+      },
+      {
+        "index": 14,
+        "path": "ui/ui_btn_battle_cta_normal.png",
+        "size": [
+          48,
+          36
+        ]
+      },
+      {
+        "index": 15,
+        "path": "ui/ui_btn_battle_cta_pressed.png",
+        "size": [
+          48,
+          36
+        ]
+      }
+    ]
+  },
+  {
+    "id": "incremental_030_ui",
+    "source": "raw_assets/papercut_batches/incremental_030_ui_source.png",
+    "cols": 4,
+    "rows": 4,
+    "items": [
+      {
+        "index": 0,
+        "path": "ui/ui_hud_sep.png",
+        "size": [
+          4,
+          16
+        ]
+      },
+      {
+        "index": 1,
+        "path": "ui/ui_parchment_corner_tl.png",
+        "size": [
+          24,
+          24
+        ]
+      },
+      {
+        "index": 2,
+        "path": "ui/ui_relic_indent_9patch.png",
+        "size": [
+          24,
+          24
+        ]
+      },
+      {
+        "index": 3,
+        "path": "ui/ui_relic_shelf_9patch.png",
+        "size": [
+          48,
+          48
+        ]
+      },
+      {
+        "index": 4,
+        "path": "ui/ui_tooltip_ink_9patch.png",
+        "size": [
+          32,
+          32
+        ]
+      },
+      {
+        "index": 5,
+        "path": "ui/ui_top_ribbon_9patch.png",
+        "size": [
+          64,
+          32
+        ]
+      }
+    ]
+  }
+]

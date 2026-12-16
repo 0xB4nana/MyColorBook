@@ -1,0 +1,22 @@
+# Godot 4 cache & temporary files
+godot/.godot/
+godot/.mono/
+*.tmp
+*.bak
+*.log
+
+# Node / Web / Tooling caches & build artifacts
+.npm-cache/
+node_modules/
+web/node_modules/
+web/dist/
+.tmp/
+.forge/
+forge_runs/
+.codex-qa/
+
+# Python / OS clutter
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

@@ -1,0 +1,22 @@
+{
+  "name": "tower",
+  "source": "raw_assets\\style2_tower.png",
+  "slices": 36,
+  "sliceWidth": 21,
+  "sliceHeight": 20,
+  "round": true,
+  "bevel": 0,
+  "order": "reading",
+  "topNose": "down",
+  "sideNose": "right",
+  "files": {
+    "native4view": "tower_native_4view.png",
+    "slices": "tower_slices.png",
+    "normals": "tower_normals.png",
+    "emissive": "tower_emissive.png",
+    "preview": "tower_preview.png",
+    "viewer": "tower_viewer.html",
+    "sprite2d48": "tower_2d_48.png",
+    "sprite2d32": "tower_2d_32.png"
+  }
+}

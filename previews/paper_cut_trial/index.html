@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aethel · Nháp phong cách cắt giấy</title>
+<style>
+:root{font-family:system-ui,sans-serif;color:#382a24;background:#efe2c8}*{box-sizing:border-box}body{margin:0}
+main{max-width:1380px;margin:auto;padding:32px 20px 70px}h1{font-size:clamp(30px,4vw,48px);margin:3px 0 10px;line-height:1.1}h2{font-size:25px;margin:0 0 6px}h3{font-size:18px;margin:0 0 6px}
+p{line-height:1.5}.muted{color:#786553}.eyebrow{text-transform:uppercase;letter-spacing:.18em;font-size:12px;font-weight:800;color:#9c582e}
+header{padding:24px 27px;background:#fff7e7;border:1px solid #d2b999;border-radius:19px;box-shadow:0 9px 0 #cdb793}header p{max-width:820px;margin:0;color:#6c5948}
+.pillrow{display:flex;gap:9px;flex-wrap:wrap;margin:18px 0 2px}.pill{background:#eacb9b;border-radius:100px;padding:6px 12px;font-size:12px;font-weight:700}
+.section-head{margin:38px 0 14px}.section-head p{margin:0}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.card{background:#fff9eb;border:1px solid #d2b999;border-radius:18px;padding:16px;box-shadow:0 6px 0 #d7bea0;min-width:0}
+.card-top{display:flex;justify-content:space-between;gap:14px;align-items:start}.tag{font-size:11px;text-transform:uppercase;letter-spacing:.08em;background:#e8ceb0;padding:5px 9px;border-radius:20px;white-space:nowrap;font-weight:800}
+.figure{height:330px;border-radius:12px;background:radial-gradient(circle at 50% 80%,#d2c6a6 0,#e5dcc4 45%,#f5ebd4 100%);display:flex;align-items:end;justify-content:center;position:relative;overflow:hidden}
+.figure:after{content:"";position:absolute;bottom:15px;left:12%;width:76%;height:18px;border-radius:50%;background:#71574533;filter:blur(7px)}
+.figure img{height:95%;width:95%;object-fit:contain;position:relative;z-index:1;filter:drop-shadow(2px 5px 1px #72594455)}
+.figure.goblin img{height:91%}.smallrow{display:flex;align-items:center;gap:12px;margin-top:11px;background:#eee3cd;border-radius:9px;padding:8px 12px;font-size:13px}.smallrow img{image-rendering:pixelated;width:36px;height:36px}.smallrow .new{width:64px;height:64px;image-rendering:auto;object-fit:contain}
+.source{width:100%;height:165px;object-fit:contain;background:#ef00df;border-radius:10px}.check{width:100%;border-radius:10px;border:1px solid #d1c1a4}
+a{color:#934020;font-weight:700}a:hover{color:#c15b20}.links{display:flex;gap:15px;flex-wrap:wrap;margin:12px 0 0}.notes{background:#f8e8ca;border-left:4px solid #b87632;padding:12px 15px;margin-top:14px;border-radius:0 10px 10px 0;font-size:14px}
+.viewer-tabs{display:flex;gap:8px;margin:16px 0 10px}button{font:inherit;padding:9px 14px;border-radius:8px;border:1px solid #a9865f;background:#fff4dd;color:#513727;cursor:pointer}button[aria-selected=true]{background:#9e532c;color:white}.viewer{display:none}.viewer.active{display:block}iframe{width:100%;height:660px;border:1px solid #d1b992;border-radius:12px;background:#171b22}
+.summary{margin-top:35px;background:#3d3029;color:#f9eddd;padding:20px 23px;border-radius:15px}.summary p{color:#ead9c5;margin-bottom:0}.summary strong{color:#ffcd72}
+@media(max-width:800px){.grid{grid-template-columns:1fr}.figure{height:280px}iframe{height:550px}header{padding:20px}}
+</style>
+</head>
+<body><main>
+<header><div class="eyebrow">Spin of the City Lord · thử phong cách</div><h1>Aethel bằng giấy cắt lớp</h1><p>Nháp 2 công trình, 1 quái và 1 hero từ các asset hiện có. Công trình đi qua sprite-stacking để thử xoay 360°; Goblin và Vanguard là master still đã đóng gói theo Agent Sprite Forge. Chưa thay asset trong game.</p><div class="pillrow"><span class="pill">4 bản nháp</span><span class="pill">2 công trình xoay</span><span class="pill">2 master still</span></div></header>
+
+<div class="section-head"><h2>Hero và quái</h2><p class="muted">Xem dáng, màu và độ đọc ở kích thước nhỏ. Hai hình này chưa có hoạt ảnh.</p></div>
+<div class="grid">
+  <article class="card"><div class="card-top"><div><h3>Vanguard · Hero Aethel</h3><p class="muted">Giáp giấy kem vàng, áo choàng đỏ, kiếm và khiên xanh.</p></div><span class="tag">Master still</span></div><div class="figure"><img src="vanguard_generated.png" alt="Hero Vanguard phong cách cắt giấy"></div><div class="smallrow"><img src="vanguard_original.png" alt="Sprite gốc"><span>Gốc 32 px →</span><img class="new" src="vanguard_master/master_rgba.png" alt="Nháp ở 64 px"><span>Nháp 64 px</span></div><div class="links"><a href="vanguard_master/master_rgba.png">PNG nền trong suốt</a><a href="vanguard_master/master.json">Metadata master</a></div></article>
+  <article class="card"><div class="card-top"><div><h3>Goblin · Quái công thành</h3><p class="muted">Mũ vá, tai nhọn, dao cong và khiên gỗ.</p></div><span class="tag">Master still</span></div><div class="figure goblin"><img src="goblin_generated.png" alt="Goblin phong cách cắt giấy"></div><div class="smallrow"><img src="goblin_original.png" alt="Sprite gốc"><span>Gốc 32 px →</span><img class="new" src="goblin_master/master_rgba.png" alt="Nháp ở 64 px"><span>Nháp 64 px</span></div><div class="links"><a href="goblin_master/master_rgba.png">PNG nền trong suốt</a><a href="goblin_master/master.json">Metadata master</a></div></article>
+</div>
+
+<div class="section-head"><h2>Hai công trình xoay</h2><p class="muted">Mỗi công trình có ảnh 4 hướng và 72 lớp. Ảnh kiểm tra cho thấy kết quả thực sau khi cắt, không phải ảnh concept.</p></div>
+<div class="grid">
+  <article class="card"><div class="card-top"><h3>Trụ Hỏa Long</h3><span class="tag">72 lớp</span></div><img class="source" src="fire_tower_4view.png" alt="Bốn hướng Trụ Hỏa Long"><p class="muted">Nguồn: top · side · front · back</p><img class="check" src="fire_tower_check.png" alt="Tám góc xoay Trụ Hỏa Long"><div class="smallrow"><img src="fire_original.png" alt="Trụ Hỏa Long gốc"><span>Sprite 2D gốc 48 × 48 px</span></div><div class="notes">Khối trụ và bảng màu hợp bộ giấy. Cờ, cửa và họa tiết rồng chưa giữ rõ ở các góc nghiêng.</div></article>
+  <article class="card"><div class="card-top"><h3>Tháp Băng</h3><span class="tag">72 lớp</span></div><img class="source" src="frost_obelisk_4view.png" alt="Bốn hướng Tháp Băng"><p class="muted">Nguồn: top · side · front · back</p><img class="check" src="frost_obelisk_check.png" alt="Tám góc xoay Tháp Băng"><div class="smallrow"><img src="frost_original.png" alt="Tháp Băng gốc"><span>Sprite 2D gốc 48 × 48 px</span></div><div class="notes">Khối pha lê đơn giản giữ dáng qua các hướng tốt hơn. Bản cắt lớp hiện vẫn có răng cưa pixel ở viền.</div></article>
+</div>
+
+<div class="section-head"><h2>Thử xoay trực tiếp</h2><p class="muted">Kéo trong viewer. Chế độ Turntable hiển thị chính các lớp đã cắt.</p></div>
+<div class="viewer-tabs"><button type="button" data-view="fire" aria-selected="true">Trụ Hỏa Long</button><button type="button" data-view="frost" aria-selected="false">Tháp Băng</button></div>
+<div id="fire" class="viewer active"><iframe src="fire_tower_viewer.html" title="Viewer Trụ Hỏa Long" loading="lazy"></iframe><p><a href="fire_tower_viewer.html">Mở viewer toàn màn hình ↗</a></p></div>
+<div id="frost" class="viewer"><iframe src="frost_obelisk_viewer.html" title="Viewer Tháp Băng" loading="lazy"></iframe><p><a href="frost_obelisk_viewer.html">Mở viewer toàn màn hình ↗</a></p></div>
+
+<div class="summary"><strong>Nhận xét sau bản nháp</strong><p>Phong cách giấy hợp nhân vật và các công trình có mảng hình lớn. Công trình xoay bằng script hiện vẫn mang nét pixel vì viewer của sprite-stacking vẽ theo lưới điểm ảnh. Muốn thành game cắt giấy nhất quán, bước tiếp theo là thử renderer cạnh mượt, bóng đổ theo lớp và kiểm tra nhân vật ở kích thước hiển thị thật trước khi làm hoạt ảnh.</p></div>
+</main><script>for(const b of document.querySelectorAll('[data-view]'))b.addEventListener('click',()=>{for(const x of document.querySelectorAll('[data-view]'))x.setAttribute('aria-selected',String(x===b));for(const v of document.querySelectorAll('.viewer'))v.classList.toggle('active',v.id===b.dataset.view)})</script></body></html>

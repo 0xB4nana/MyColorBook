@@ -1,0 +1,170 @@
+{
+  "schema": "generate2dsprite.master.v1",
+  "tool": {
+    "name": "master_still",
+    "version": "0.7.0"
+  },
+  "created": "2026-12-10T03:46:29.034Z",
+  "name": "siege_goblin_papercut",
+  "subject": "siege goblin",
+  "identity_recap": "siege goblin (Short green goblin with pointed ears, amber eyes, patched terracotta hood and leather armor, wooden buckler, crooked cleaver, layered cut paper)",
+  "facing": "left",
+  "view": "side view (profile to three-quarter)",
+  "finish": "hd",
+  "class": "mob",
+  "framing": {
+    "canvas": [
+      1024,
+      1024
+    ],
+    "subject_height_px": 471,
+    "top_margin_px": 406,
+    "lead_px": 100,
+    "preset": "mob",
+    "subject_bbox": [
+      354,
+      406,
+      871,
+      877
+    ],
+    "anchor": [
+      625.5,
+      877.0
+    ],
+    "opaque_area_px": 113260,
+    "width_limited": false
+  },
+  "key": "#FF00FF",
+  "files": {
+    "master": {
+      "path": "master.png",
+      "sha256": "69c1cd53a7775b0e9b06ac277752e57cf33216818a459f45e228e60f05af86e7",
+      "bytes": 260246,
+      "size": [
+        1024,
+        1024
+      ]
+    },
+    "cutout": {
+      "path": "master_rgba.png",
+      "sha256": "d0807ad2f764c4e8316dbc8d7e2e7436725c2fb38bacc4084b0db5b113c4a4b8",
+      "bytes": 306971,
+      "size": [
+        1024,
+        1024
+      ]
+    },
+    "source": {
+      "path": "source.png",
+      "sha256": "16d4a2634233e8a6eb7dbe6b8b640466cf3e1f157ba44d9faed160043d5ea991",
+      "bytes": 1362328,
+      "size": [
+        1312,
+        1199
+      ]
+    },
+    "spec": {
+      "path": "spec.json",
+      "sha256": "640d2a8cec9845840f8ad68a960974c59efcecc93184f67d4ab7bcccd22d3be7",
+      "bytes": 748
+    },
+    "prompt": null
+  },
+  "references": [],
+  "transform": {
+    "mapping": "master = scale * source + offset (continuous pixel coordinates: pixel i spans [i, i + 1))",
+    "source_size": [
+      1312,
+      1199
+    ],
+    "source_subject_bbox": [
+      73,
+      111,
+      1195,
+      1134
+    ],
+    "crop_box": [
+      67,
+      105,
+      1201,
+      1140
+    ],
+    "crop_margin_px": 6,
+    "scale": 0.4604105571847507,
+    "offset": [
+      320.09970674486806,
+      354.89442815249265
+    ],
+    "canvas": [
+      1024,
+      1024
+    ],
+    "resampler": "box",
+    "premultiplied": true,
+    "alpha_floor_px": 6261,
+    "subject_parts": 1,
+    "ignored_parts": 0,
+    "ignored_px": 0,
+    "source_touches": [],
+    "key_rgb": [
+      255,
+      0,
+      255
+    ]
+  },
+  "route": "host-image_gen",
+  "provenance": {
+    "command": "external",
+    "run": null,
+    "take": null,
+    "source_name": "goblin_generated.png",
+    "source_sha256": "16d4a2634233e8a6eb7dbe6b8b640466cf3e1f157ba44d9faed160043d5ea991",
+    "media": null,
+    "media_cli_source": null,
+    "edit": null
+  },
+  "matte": {
+    "requested": "soft",
+    "key_estimate": {
+      "key": [
+        255.0,
+        0.0,
+        255.0
+      ],
+      "source": "native_alpha",
+      "valid": false,
+      "ring_share": 0.0,
+      "coverage": 0.0,
+      "distance_from_declared": 0.0
+    },
+    "quality": "native_alpha",
+    "qa": {
+      "key": [
+        255.0,
+        0.0,
+        255.0
+      ],
+      "opaque_key_px": 0,
+      "outer_ring_spill_fraction": 0.0014246367176370025,
+      "semitransparent_fraction": 0.9986965280246475,
+      "enclosed_key_pockets": 0,
+      "key_hued_px": 0,
+      "visible_px": 573852,
+      "outer_ring_px": 21058,
+      "thresholds": {
+        "key_tolerance": 48.0,
+        "spill_threshold": 20.0,
+        "min_pocket_area": 16,
+        "opaque_alpha": 128,
+        "spill_hue_balance": 0.5
+      },
+      "method": "forge_matte.matte_qa v1: straight-colour key distance and dominance on the keyed image; two-channel keys count spill only where the key channels are balanced"
+    },
+    "key_choice": {
+      "status": "ok",
+      "overlap_share": 0.0,
+      "rule": "reject a key when more than 0.5% of subject pixels have key dominance >= 40; first acceptable candidate wins"
+    }
+  },
+  "warnings": []
+}

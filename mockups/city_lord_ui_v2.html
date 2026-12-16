@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <style id="standalone-theme-fallback">
+    :root {
+      --background: #0f1117;
+      --foreground: #f1f5f9;
+      --card: #181c26;
+      --card-border: #2e3446;
+      --border: #3a4258;
+      --muted-foreground: #94a3b8;
+      --primary: #f59e0b;
+      --primary-foreground: #111827;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --error: #ef4444;
+      --chart-1: #a855f7;
+      --chart-2: #38bdf8;
+      --chart-3: #22c55e;
+      --chart-4: #64748b;
+    }
+    body {
+      background-color: var(--background) !important;
+      color: var(--foreground);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+  </style>
+
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spin of the City Lord — UX/UI v2 Mockup (Interactive Pixel Art)</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .pixel-canvas {
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+    .pixel-frame {
+      box-shadow: inset 0 2px 0 rgba(255,255,255,0.12), inset 0 -2px 0 rgba(0,0,0,0.45);
+    }
+    .lever-arm {
+      transform-origin: bottom center;
+      transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .lever-arm.pulled {
+      transform: scaleY(0.35) translateY(38px);
+    }
+    .lever-knob {
+      transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .lever-knob.pulled {
+      transform: translateY(72px) scale(1.08);
+    }
+    @keyframes popFloat {
+      0% { opacity: 1; transform: translateY(0) scale(0.9); }
+      60% { opacity: 1; transform: translateY(-10px) scale(1.08); }
+      100% { opacity: 0; transform: translateY(-18px) scale(1); }
+    }
+    .pop-float {
+      animation: popFloat 950ms ease-out forwards;
+    }
+    @keyframes slotSpin {
+      0% { transform: translateY(-6px); opacity: 0.4; }
+      50% { transform: translateY(4px); opacity: 0.8; }
+      100% { transform: translateY(0); opacity: 1; }
+    }
+    .slot-spin {
+      animation: slotSpin 220ms ease-out;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-full p-2 sm:p-3">
+  <div class="max-w-[1220px] mx-auto space-y-2.5">
+
+    <!-- Meta Explainer Banner -->
+    <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="px-2 py-0.5 rounded font-bold bg-[var(--primary)] text-[var(--primary-foreground)]">UX/UI MOCKUP v2</span>
+        <span class="text-[var(--muted-foreground)]">Thử <strong class="text-[var(--foreground)]">kéo Cần Gạt đỏ</strong> để quay 5×5, bấm <strong class="text-[var(--foreground)]">4 Tab đáy</strong>, hoặc <strong class="text-[var(--foreground)]">Đóng/Mở Máy Quay</strong> xem chiến trường đổi tốc độ Slow-mo!</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button id="btn-toggle-drawer" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-semibold cursor-pointer">
+          Ẩn Máy Quay 5×5 (1×)
+        </button>
+      </div>
+    </div>
+
+    <!-- MAIN 16:9 GAME VIEWPORT -->
+    <div class="rounded-xl border-2 border-[#7c6137] bg-[#161922] text-[#f4efe4] overflow-hidden shadow-xl select-none">
+
+      <!-- 1. SLIM TOP HUD BAR -->
+      <div class="pixel-frame bg-[#1e2230] border-b-2 border-[#6b532f] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+        <!-- Left: Survival & Politics -->
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#2a3145] border border-[#c89d45]">
+            <span>🛡️</span>
+            <span class="font-bold tracking-wider text-[#f8d878]">AETHEL</span>
+          </div>
+          <div class="px-2 py-1 rounded bg-[#262b3d] border border-[#47506b]">
+            KỲ <strong class="text-white">2/6</strong>
+          </div>
+          <div class="px-2 py-1 rounded bg-[#361f26] border border-[#b93e4c]">
+            ❤️ HP <strong class="text-[#ff7b89]">18/20</strong>
+          </div>
+          <div class="px-2 py-1 rounded bg-[#362c18] border border-[#d69e2e]">
+            🪙 <strong id="hud-gold" class="text-[#ffd54f]">48G</strong>
+          </div>
+          <div class="px-2 py-1 rounded bg-[#262b3d] border border-[#56607d]">
+            ⚠️ NỢ <strong class="text-[#94a3b8]">0/3</strong>
+          </div>
+        </div>
+
+        <!-- Right: Resources & Quotas -->
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="flex items-center gap-2.5 px-2.5 py-1 rounded bg-[#232838] border border-[#454f6b]">
+            <span>🪵 <strong id="hud-wood" class="text-[#d9a066]">8</strong></span>
+            <span>🪨 <strong id="hud-stone" class="text-[#cbd5e1]">6</strong></span>
+            <span>💎 <strong id="hud-mana" class="text-[#5eead4]">4</strong></span>
+          </div>
+          <div class="px-2.5 py-1 rounded bg-[#183329] border border-[#34d399]">
+            🎰 SPIN <strong id="hud-spin" class="text-[#6ee7b7]">3/5</strong>
+          </div>
+          <div class="px-2.5 py-1 rounded bg-[#3b2914] border border-[#f59e0b]">
+            📜 TAX <strong class="text-[#fcd34d]">45G</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. MIDDLE STAGE: EPIC BATTLEFIELD (LEFT) + 5x5 MECHANICAL SLOT MACHINE (RIGHT) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 items-stretch bg-[#141720]">
+
+        <!-- LEFT: BATTLEFIELD + TABBED BOTTOM DOCK -->
+        <div id="battle-col" class="lg:col-span-7 flex flex-col border-r-0 lg:border-r-2 border-[#5b4728]">
+
+          <!-- Spacious Animated Pixel Battlefield -->
+          <div class="relative bg-[#1b3322] overflow-hidden" style="min-height: 365px;">
+            <canvas id="battle-canvas" width="680" height="390" class="pixel-canvas w-full h-full block"></canvas>
+
+            <!-- Speed / Pause Badges (Top-Left of Battlefield) -->
+            <div class="absolute top-2.5 left-2.5 flex items-center gap-1.5 font-mono text-xs">
+              <span id="speed-badge" class="px-2 py-1 rounded bg-[#0f172a]/85 border border-[#38bdf8] text-[#7dd3fc] font-bold">
+                ⏱ SLOW-MO 0.25×
+              </span>
+              <button id="btn-pause" type="button" class="px-2 py-1 rounded bg-[#0f172a]/85 border border-[#64748b] hover:border-[#f8d878] text-[#e2e8f0] font-bold cursor-pointer">
+                ⏸ PAUSE
+              </button>
+            </div>
+
+            <!-- Hero Skill Quick Button (Top-Right of Battlefield) -->
+            <div class="absolute top-2.5 right-2.5 flex items-center gap-1.5 font-mono text-xs">
+              <button id="btn-hero-skill" type="button" class="px-2.5 py-1 rounded bg-[#1e3a5f]/90 border border-[#60a5fa] hover:bg-[#2563eb] text-[#dbeafe] font-bold cursor-pointer shadow">
+                ⚔️ SKILL KỴ SĨ: SẴN SÀNG!
+              </button>
+            </div>
+
+            <!-- Battlefield Tooltip Strip (Bottom-Left) -->
+            <div class="absolute bottom-2 left-2.5 px-2 py-0.5 rounded bg-[#0f172a]/75 border border-[#334155] text-[11px] font-mono text-[#cbd5e1]">
+              Đường mòn S-Curve · Cầu Đá · Thành Trì Aethel · Bấm Skill Kỵ Sĩ để tung Khiên Hoàng Gia!
+            </div>
+          </div>
+
+          <!-- 4. COMPACT TABBED BOTTOM DOCK -->
+          <div class="bg-[#1b1f2c] border-t-2 border-[#6b532f]">
+            <!-- Tab Strip + Wave Action Button -->
+            <div class="flex flex-wrap items-center justify-between gap-1 px-2 pt-1.5 bg-[#151823] border-b border-[#363d52]">
+              <div id="dock-tabs" class="flex flex-wrap items-center gap-1 text-xs font-mono"></div>
+              <button id="btn-wave" type="button" class="mb-1 px-3 py-1 rounded bg-[#16a34a] hover:bg-[#22c55e] border border-[#86efac] text-white font-bold text-xs font-mono cursor-pointer shadow">
+                ▶ GỌI WAVE 3
+              </button>
+            </div>
+
+            <!-- Active Tab Content Area -->
+            <div id="dock-content" class="p-2.5 min-h-[104px]"></div>
+          </div>
+        </div>
+
+        <!-- 3. RIGHT: MECHANICAL 5x5 SLOT MACHINE + LEVER + DEDICATED ITEMS BAR BELOW -->
+        <div id="slot-drawer" class="lg:col-span-5 bg-[#1d1713] p-3 flex flex-col justify-between gap-2.5">
+          <!-- Machine Header -->
+          <div class="flex items-center justify-between text-xs font-mono">
+            <span class="font-bold text-[#f8d878] tracking-wide">🎰 MÁY QUAY THÀNH CHỦ (5×5)</span>
+            <span id="spin-result-badge" class="text-[#86efac] font-semibold">Combo gần nhất: +9G · +4🪵</span>
+          </div>
+
+          <!-- Machine Body: 5x5 Pure Grid + Mechanical Lever mounted on Right -->
+          <div class="flex items-stretch gap-2.5">
+            <!-- Ornate 5x5 Cabinet (STRICTLY 25 SYMBOL CELLS!) -->
+            <div class="flex-1 rounded-lg border-2 border-[#c89d45] bg-[#2a1f16] p-2 pixel-frame relative">
+              <!-- Synergy SVG Tether Overlay -->
+              <svg id="slot-tethers" viewBox="0 0 500 500" class="pointer-events-none absolute inset-2 w-[calc(100%-16px)] h-[calc(100%-16px)] z-20"></svg>
+              <!-- 25 Pure Symbol Cells -->
+              <div id="slot-grid" class="grid grid-cols-5 gap-1.5 relative z-10"></div>
+            </div>
+
+            <!-- TACTILE MECHANICAL SLOT LEVER (CẦN GẠT QUAY) -->
+            <div class="w-[62px] shrink-0 flex flex-col items-center justify-between py-1">
+              <div class="text-[11px] font-mono font-bold text-[#fcd34d] text-center leading-tight">
+                KÉO<br/>GẠT
+              </div>
+
+              <!-- Interactive Lever Assembly -->
+              <button id="btn-lever" type="button" title="Kéo cần gạt để quay 5×5 (-6 Gold)"
+                class="relative w-14 h-[196px] flex flex-col items-center justify-end cursor-pointer group focus:outline-none">
+                <!-- Brass Side Rail / Slot Track -->
+                <div class="absolute bottom-3 w-4 h-36 rounded-full bg-[#120d0a] border-2 border-[#8c6b32] shadow-inner"></div>
+                <!-- Metallic Shaft -->
+                <div id="lever-arm" class="lever-arm absolute bottom-8 w-2.5 h-28 rounded-t bg-gradient-to-r from-[#9ca3af] via-[#f3f4f6] to-[#6b7280] border border-[#374151]"></div>
+                <!-- Shiny Crimson Ball Handle -->
+                <div id="lever-knob" class="lever-knob absolute top-2 w-11 h-11 rounded-full bg-gradient-to-br from-[#ff6b6b] via-[#dc2626] to-[#7f1d1d] border-2 border-[#fca5a5] shadow-lg flex items-center justify-center group-hover:scale-105">
+                  <div class="w-3 h-3 rounded-full bg-white/40 -translate-x-1.5 -translate-y-1.5"></div>
+                </div>
+                <!-- Lever Pivot Base -->
+                <div class="relative z-10 w-11 h-9 rounded-md bg-gradient-to-b from-[#d4a448] to-[#7c581d] border-2 border-[#f8d878] flex items-center justify-center shadow">
+                  <span class="text-[10px] font-mono font-extrabold text-[#1e1407]">-6G</span>
+                </div>
+              </button>
+
+              <div class="text-[10px] font-mono text-[#a8a29e] text-center">▼ SPIN</div>
+            </div>
+          </div>
+
+          <!-- DEDICATED SPIN ITEMS BAR STRICTLY BELOW THE 5x5 MACHINE -->
+          <div class="rounded-lg border border-[#7c6137] bg-[#14100d] p-2 space-y-1.5">
+            <div class="flex items-center justify-between text-[11px] font-mono">
+              <span class="font-bold text-[#e2c275]">⚙️ ITEMS TÁC ĐỘNG VÒNG QUAY (5/6)</span>
+              <span id="item-hover-desc" class="text-[#a8a29e] truncate max-w-[230px]">Rê chuột vào Item để xem hiệu ứng</span>
+            </div>
+            <div id="spin-items-bar" class="grid grid-cols-6 gap-1.5"></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ===================== GAME UI STATE =====================
+    const state = {
+      gold: 48,
+      wood: 8,
+      stone: 6,
+      mana: 4,
+      spins: 3,
+      spinQuota: 5,
+      drawerOpen: true,
+      paused: false,
+      activeTab: "bench",
+      heroSkillFlash: 0,
+      bench: [
+        { id: "b1", icon: "🐉", name: "Hỏa Long Tháp", star: 1, type: "tower", mergeReady: true },
+        { id: "b2", icon: "🐉", name: "Hỏa Long Tháp", star: 1, type: "tower", mergeReady: true },
+        { id: "b3", icon: "🏹", name: "Cung Thần Lyra", star: 1, type: "hero", mergeReady: false },
+        { id: "b4", icon: "❄️", name: "Ngọc Băng", star: 0, type: "gem", mergeReady: false },
+        { id: "b5", icon: "🔥", name: "Ngọc Lửa", star: 0, type: "gem", mergeReady: false }
+      ]
+    };
+
+    const SPIN_ITEMS = [
+      { icon: "⚙️", name: "Bánh Răng Vàng", desc: "Giảm giá Spin -2G (tối thiểu 2G)." },
+      { icon: "👑", name: "Con Dấu Thành Chủ", desc: "4 góc lưới 5×5 luôn nhân ×2 sản lượng!" },
+      { icon: "🧲", name: "Nam Châm Khoáng", desc: "Tăng +40% tỉ lệ Thợ Rèn rơi cạnh Mỏ Đá." },
+      { icon: "⏳", name: "Đồng Hồ Cát", desc: "Tặng 1 lượt Spin miễn phí mỗi Kỳ." },
+      { icon: "🎲", name: "Xúc Xắc Bạc", desc: "Cho phép Khóa (Lock) 2 ô giữ sang lượt sau." }
+    ];
+
+    const SYMBOL_POOL = [
+      { id: "forest", icon: "🌲", label: "+2🪵", gold: 0, wood: 2, stone: 0, mana: 0 },
+      { id: "forest", icon: "🌲", label: "+2🪵", gold: 0, wood: 2, stone: 0, mana: 0 },
+      { id: "forest", icon: "🌲", label: "+2🪵", gold: 0, wood: 2, stone: 0, mana: 0 },
+      { id: "quarry", icon: "🪨", label: "+2🪨", gold: 0, wood: 0, stone: 2, mana: 0 },
+      { id: "quarry", icon: "🪨", label: "+2🪨", gold: 0, wood: 0, stone: 2, mana: 0 },
+      { id: "mana", icon: "💎", label: "+2💎", gold: 0, wood: 0, stone: 0, mana: 2 },
+      { id: "mana", icon: "💎", label: "+2💎", gold: 0, wood: 0, stone: 0, mana: 2 },
+      { id: "coin", icon: "🪙", label: "+2G", gold: 2, wood: 0, stone: 0, mana: 0 },
+      { id: "coin", icon: "🪙", label: "+2G", gold: 2, wood: 0, stone: 0, mana: 0 },
+      { id: "coin", icon: "🪙", label: "+2G", gold: 2, wood: 0, stone: 0, mana: 0 },
+      { id: "lumberjack", icon: "🪓", label: "Kề🌲", gold: 1, wood: 0, stone: 0, mana: 0 },
+      { id: "blacksmith", icon: "⚒️", label: "×2🪙", gold: 1, wood: 0, stone: 0, mana: 0 },
+      { id: "chest", icon: "🧰", label: "+8G!", gold: 1, wood: 0, stone: 0, mana: 0 },
+      { id: "blueprint", icon: "📜", label: "🐉★1", gold: 0, wood: 0, stone: 0, mana: 0, dropCard: true },
+      { id: "merchant", icon: "⚖️", label: "+2G/loại", gold: 2, wood: 0, stone: 0, mana: 0 }
+    ];
+
+    let gridCells = [];
+    let activeTethers = [];
+
+    function generateSpinGrid() {
+      const cells = Array(25).fill(null);
+      const indices = [...Array(25).keys()].sort(() => Math.random() - 0.5);
+      SYMBOL_POOL.forEach((sym, i) => {
+        cells[indices[i]] = { ...sym };
+      });
+      gridCells = cells;
+
+      // Compute simple adjacent synergies for visual flair
+      let g = 0, w = 0, s = 0, m = 0;
+      const tethers = [];
+      for (let i = 0; i < 25; i++) {
+        const c = cells[i];
+        if (!c) continue;
+        g += c.gold; w += c.wood; s += c.stone; m += c.mana;
+        const r = Math.floor(i / 5), col = i % 5;
+        if (c.id === "lumberjack" || c.id === "blacksmith") {
+          for (let dr = -1; dr <= 1; dr++) {
+            for (let dc = -1; dc <= 1; dc++) {
+              if (!dr && !dc) continue;
+              const nr = r + dr, nc = col + dc;
+              if (nr < 0 || nr >= 5 || nc < 0 || nc >= 5) continue;
+              const nb = cells[nr * 5 + nc];
+              if (!nb) continue;
+              if (c.id === "lumberjack" && nb.id === "forest") {
+                g += 2; w += 2;
+                tethers.push({ from: [col, r], to: [nc, nr], bonus: "+2G" });
+              }
+              if (c.id === "blacksmith" && (nb.id === "coin" || nb.id === "quarry" || nb.id === "chest")) {
+                g += 4;
+                tethers.push({ from: [col, r], to: [nc, nr], bonus: "+4G" });
+              }
+            }
+          }
+        }
+      }
+      activeTethers = tethers.slice(0, 5);
+      return { g, w, s, m };
+    }
+
+    // ===================== RENDER 5x5 SLOT & ITEMS =====================
+    function renderSlot(animate = false) {
+      const gridEl = document.getElementById("slot-grid");
+      gridEl.innerHTML = gridCells.map((cell, idx) => {
+        const isCorner = idx === 0 || idx === 4 || idx === 20 || idx === 24;
+        const cornerRing = isCorner ? "border-[#f59e0b]" : "border-[#59442a]";
+        if (!cell) {
+          return `<div class="aspect-square rounded border ${cornerRing} bg-[#1c150f] flex items-center justify-center text-[10px] font-mono text-[#4b3a27]">${isCorner ? "×2" : "·"}</div>`;
+        }
+        const highlight = cell.dropCard ? "bg-[#22324d] border-[#60a5fa]" : "bg-[#382a1d] " + cornerRing;
+        return `
+          <div class="aspect-square rounded border ${highlight} flex flex-col items-center justify-center relative ${animate ? "slot-spin" : ""}" style="animation-delay:${(idx % 5) * 28}ms">
+            ${isCorner ? `<span class="absolute top-0.5 left-0.5 text-[9px] font-mono font-bold text-[#fbbf24]">×2</span>` : ""}
+            <span class="text-lg leading-none">${cell.icon}</span>
+            <span class="text-[9px] font-mono font-bold text-[#fde68a] mt-0.5 leading-none">${cell.label}</span>
+          </div>
+        `;
+      }).join("");
+
+      const svgEl = document.getElementById("slot-tethers");
+      svgEl.innerHTML = activeTethers.map((t) => {
+        const x1 = t.from[0] * 100 + 50, y1 = t.from[1] * 100 + 50;
+        const x2 = t.to[0] * 100 + 50, y2 = t.to[1] * 100 + 50;
+        const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+        return `
+          <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fbbf24" stroke-width="5" stroke-dasharray="10 6" opacity="0.9" />
+          <rect x="${mx - 22}" y="${my - 11}" width="44" height="22" rx="5" fill="#18120c" stroke="#fbbf24" stroke-width="2" />
+          <text x="${mx}" y="${my + 4}" text-anchor="middle" fill="#fde047" font-size="13" font-family="monospace" font-weight="bold">${t.bonus}</text>
+        `;
+      }).join("");
+    }
+
+    function renderItemsBar() {
+      const bar = document.getElementById("spin-items-bar");
+      const descEl = document.getElementById("item-hover-desc");
+      let html = SPIN_ITEMS.map((it, i) => `
+        <button type="button" data-idx="${i}" class="item-slot aspect-square rounded border border-[#927038] bg-[#261d14] hover:border-[#fde047] flex flex-col items-center justify-center cursor-pointer transition-transform hover:-translate-y-0.5" title="${it.name}: ${it.desc}">
+          <span class="text-lg leading-none">${it.icon}</span>
+        </button>
+      `).join("");
+      html += `<div class="aspect-square rounded border border-dashed border-[#4d3b27] bg-[#1a140f] flex items-center justify-center text-[10px] font-mono text-[#6b543a]">+</div>`;
+      bar.innerHTML = html;
+
+      bar.querySelectorAll(".item-slot").forEach((btn) => {
+        btn.addEventListener("mouseenter", () => {
+          const it = SPIN_ITEMS[Number(btn.dataset.idx)];
+          descEl.textContent = `${it.name}: ${it.desc}`;
+          descEl.className = "text-[#fde68a] truncate max-w-[230px]";
+        });
+      });
+    }
+
+    // ===================== RENDER TABBED BOTTOM DOCK =====================
+    const DOCK_TABS = [
+      { id: "bench", label: "BENCH (5/8)", badge: "MERGE!" },
+      { id: "build", label: "XÂY TRỤ CƠ BẢN", badge: "" },
+      { id: "gems", label: "NGỌC THUỘC TÍNH", badge: "2" },
+      { id: "heroes", label: "HERO (1/3)", badge: "" }
+    ];
+
+    function renderDock() {
+      const tabsEl = document.getElementById("dock-tabs");
+      tabsEl.innerHTML = DOCK_TABS.map((t) => {
+        const active = state.activeTab === t.id;
+        return `
+          <button type="button" data-tab="${t.id}" class="dock-tab px-2.5 py-1.5 rounded-t border-t border-x cursor-pointer transition-colors flex items-center gap-1.5 ${
+            active
+              ? "bg-[#1b1f2c] border-[#c89d45] text-[#fde68a] font-bold"
+              : "bg-[#12151e] border-[#2e3447] text-[#94a3b8] hover:text-white"
+          }">
+            <span>${t.label}</span>
+            ${t.badge ? `<span class="px-1 py-0.2 rounded text-[10px] ${t.badge === "MERGE!" ? "bg-[#16a34a] text-white" : "bg-[#2563eb] text-white"}">${t.badge}</span>` : ""}
+          </button>
+        `;
+      }).join("");
+
+      tabsEl.querySelectorAll(".dock-tab").forEach((b) => {
+        b.addEventListener("click", () => {
+          state.activeTab = b.dataset.tab;
+          renderDock();
+        });
+      });
+
+      const contentEl = document.getElementById("dock-content");
+      if (state.activeTab === "bench") {
+        contentEl.innerHTML = `
+          <div class="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
+            ${[...Array(8).keys()].map((i) => {
+              const card = state.bench[i];
+              if (!card) {
+                return `<div class="h-[82px] rounded border border-dashed border-[#3b4259] bg-[#141722] flex items-center justify-center text-[10px] font-mono text-[#475569]">Trống</div>`;
+              }
+              const mergeGlow = card.mergeReady ? "border-[#4ade80] bg-[#162d24]" : "border-[#4c5673] bg-[#23283a]";
+              return `
+                <button type="button" data-merge="${card.mergeReady ? "1" : "0"}" class="bench-card h-[82px] rounded border ${mergeGlow} p-1 flex flex-col items-center justify-between relative cursor-pointer hover:brightness-110">
+                  ${card.mergeReady && i === 0 ? `<span class="absolute -right-2.5 top-1/2 -translate-y-1/2 z-20 px-1 rounded bg-[#16a34a] text-white text-[10px] font-bold shadow">→</span>` : ""}
+                  <span class="text-2xl leading-none mt-1">${card.icon}</span>
+                  <div class="w-full text-center">
+                    <div class="text-[10px] font-semibold truncate">${card.name}</div>
+                    <div class="text-[10px] font-mono text-[#fde047]">${card.star ? "★".repeat(card.star) : "KHẢM"}</div>
+                  </div>
+                </button>
+              `;
+            }).join("")}
+          </div>
+        `;
+        contentEl.querySelectorAll('.bench-card[data-merge="1"]').forEach((c) => {
+          c.addEventListener("click", () => {
+            if (state.bench[0]?.star === 1 && state.bench[1]?.star === 1) {
+              state.bench[0] = { id: "b1", icon: "🐉", name: "Hỏa Long Tháp", star: 2, type: "tower", mergeReady: false };
+              state.bench.splice(1, 1);
+              state.gold += 8; // Aethel passive!
+              DOCK_TABS[0].label = `BENCH (${state.bench.length}/8)`;
+              DOCK_TABS[0].badge = "";
+              updateHUD();
+              renderDock();
+            }
+          });
+        });
+      } else if (state.activeTab === "build") {
+        const basics = [
+          { icon: "🏹", name: "Tháp Cung Thủ", cost: "4🪵", role: "Bắn nhanh · Bắn Bay", ok: state.wood >= 4 },
+          { icon: "☄️", name: "Pháo Đá", cost: "3🪵 4🪨", role: "Nổ lan AoE · Phá giáp", ok: state.wood >= 3 && state.stone >= 4 },
+          { icon: "🔮", name: "Tháp Phép", cost: "2🪨 4💎", role: "Xuyên giáp nặng", ok: state.stone >= 2 && state.mana >= 4 },
+          { icon: "🛡️", name: "Doanh Trại Lính", cost: "3🪵 3🪨", role: "Triệu hồi 2 lính chặn", ok: state.wood >= 3 && state.stone >= 3 }
+        ];
+        contentEl.innerHTML = `
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            ${basics.map((t) => `
+              <div class="rounded border ${t.ok ? "border-[#c89d45] bg-[#24293b]" : "border-[#383f54] bg-[#171a24] opacity-60"} p-2 flex items-center gap-2">
+                <span class="text-2xl">${t.icon}</span>
+                <div class="min-w-0">
+                  <div class="text-xs font-bold truncate">${t.name}</div>
+                  <div class="text-[10px] font-mono text-[#fde68a]">Giá: ${t.cost}</div>
+                  <div class="text-[10px] text-[#94a3b8] truncate">${t.role}</div>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        `;
+      } else if (state.activeTab === "gems") {
+        const gems = [
+          { icon: "❄️", name: "Ngọc Băng (×1)", desc: "Làm chậm quái 35% trong 2.5s. Kéo thả vào Trụ/Hero." },
+          { icon: "🔥", name: "Ngọc Lửa (×1)", desc: "Thiêu đốt +30% DMG & nổ lan nhẹ khi quái chết." }
+        ];
+        contentEl.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            ${gems.map((g) => `
+              <div class="rounded border border-[#60a5fa] bg-[#1e293b] p-2.5 flex items-center gap-2.5">
+                <span class="text-2xl">${g.icon}</span>
+                <div class="min-w-0">
+                  <div class="text-xs font-bold text-[#e0f2fe]">${g.name}</div>
+                  <div class="text-[11px] text-[#94a3b8]">${g.desc}</div>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        `;
+      } else {
+        contentEl.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div class="rounded border border-[#38bdf8] bg-[#1e2d40] p-2.5 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="text-2xl">⚔️</span>
+                <div>
+                  <div class="text-xs font-bold">Kỵ Sĩ Thành Chủ ★2 <span class="text-[#7dd3fc]">(Đang trên cầu)</span></div>
+                  <div class="text-[11px] text-[#94a3b8]">HP 315/315 · Chặn 3 quái · Skill: Khiên Hoàng Gia</div>
+                </div>
+              </div>
+            </div>
+            <div class="rounded border border-[#475569] bg-[#1f2433] p-2.5 flex items-center gap-2">
+              <span class="text-2xl">🏹</span>
+              <div>
+                <div class="text-xs font-bold">Cung Thần Lyra ★1 <span class="text-[#fde047]">(Ở Bench)</span></div>
+                <div class="text-[11px] text-[#94a3b8]">Kéo ra đường mòn để triển khai (Slot Hero: 1/3).</div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    function updateHUD() {
+      document.getElementById("hud-gold").textContent = `${state.gold}G`;
+      document.getElementById("hud-wood").textContent = state.wood;
+      document.getElementById("hud-stone").textContent = state.stone;
+      document.getElementById("hud-mana").textContent = state.mana;
+      document.getElementById("hud-spin").textContent = `${state.spins}/${state.spinQuota}`;
+    }
+
+    // ===================== INTERACTIONS =====================
+    document.getElementById("btn-lever").addEventListener("click", () => {
+      if (state.gold < 6) return;
+      const arm = document.getElementById("lever-arm");
+      const knob = document.getElementById("lever-knob");
+      arm.classList.add("pulled");
+      knob.classList.add("pulled");
+      setTimeout(() => {
+        arm.classList.remove("pulled");
+        knob.classList.remove("pulled");
+      }, 280);
+
+      state.gold -= 6;
+      state.spins = Math.min(state.spinQuota, state.spins + 1);
+      const res = generateSpinGrid();
+      state.gold += res.g;
+      state.wood += res.w;
+      state.stone += res.s;
+      state.mana += res.m;
+      document.getElementById("spin-result-badge").textContent = `Vừa quay: +${res.g}G · +${res.w}🪵 · +${res.s}🪨 · +${res.m}💎`;
+      updateHUD();
+      renderSlot(true);
+      renderDock();
+    });
+
+    document.getElementById("btn-toggle-drawer").addEventListener("click", () => {
+      state.drawerOpen = !state.drawerOpen;
+      const drawer = document.getElementById("slot-drawer");
+      const battleCol = document.getElementById("battle-col");
+      const btn = document.getElementById("btn-toggle-drawer");
+      if (state.drawerOpen) {
+        drawer.classList.remove("hidden");
+        battleCol.classList.remove("lg:col-span-12");
+        battleCol.classList.add("lg:col-span-7");
+        btn.textContent = "Ẩn Máy Quay 5×5 (1×)";
+      } else {
+        drawer.classList.add("hidden");
+        battleCol.classList.remove("lg:col-span-7");
+        battleCol.classList.add("lg:col-span-12");
+        btn.textContent = "Mở Máy Quay 5×5 (0.25×)";
+      }
+      updateSpeedBadge();
+    });
+
+    document.getElementById("btn-pause").addEventListener("click", () => {
+      state.paused = !state.paused;
+      document.getElementById("btn-pause").textContent = state.paused ? "▶ TIẾP TỤC" : "⏸ PAUSE";
+      updateSpeedBadge();
+    });
+
+    document.getElementById("btn-hero-skill").addEventListener("click", () => {
+      state.heroSkillFlash = 1.0;
+    });
+
+    function updateSpeedBadge() {
+      const badge = document.getElementById("speed-badge");
+      if (state.paused) {
+        badge.textContent = "⏸ PAUSED (0×)";
+        badge.className = "px-2 py-1 rounded bg-[#3b1f22]/90 border border-[#f87171] text-[#fca5a5] font-bold";
+      } else if (state.drawerOpen) {
+        badge.textContent = "⏱ SLOW-MO 0.25×";
+        badge.className = "px-2 py-1 rounded bg-[#0f172a]/85 border border-[#38bdf8] text-[#7dd3fc] font-bold";
+      } else {
+        badge.textContent = "▶ NORMAL 1.0×";
+        badge.className = "px-2 py-1 rounded bg-[#143326]/90 border border-[#4ade80] text-[#86efac] font-bold";
+      }
+    }
+
+    // ===================== PIXEL ART BATTLEFIELD CANVAS =====================
+    const canvas = document.getElementById("battle-canvas");
+    const ctx = canvas.getContext("2d");
+
+    // S-curve winding waypoints from Top-Left Portal to Right Citadel Gate
+    const PATH = [
+      { x: 52, y: 92 },
+      { x: 170, y: 92 },
+      { x: 215, y: 150 },
+      { x: 185, y: 270 },
+      { x: 340, y: 285 },
+      { x: 395, y: 195 },
+      { x: 520, y: 195 },
+      { x: 590, y: 195 }
+    ];
+
+    function samplePath(t) {
+      const segs = PATH.length - 1;
+      const scaled = Math.max(0, Math.min(0.999, t)) * segs;
+      const idx = Math.floor(scaled);
+      const frac = scaled - idx;
+      const a = PATH[idx], b = PATH[idx + 1];
+      return { x: a.x + (b.x - a.x) * frac, y: a.y + (b.y - a.y) * frac };
+    }
+
+    const enemies = [
+      { t: 0.14, speed: 0.055, type: "goblin", hp: 0.9 },
+      { t: 0.24, speed: 0.052, type: "goblin", hp: 0.7 },
+      { t: 0.42, speed: 0.038, type: "orc", hp: 0.85 },
+      { t: 0.57, speed: 0.042, type: "orc", hp: 0.55 },
+      { t: 0.69, speed: 0.05, type: "goblin", hp: 0.4 }
+    ];
+
+    const projectiles = [];
+    const floats = [];
+    let tick = 0;
+
+    function drawPixelTree(x, y) {
+      ctx.fillStyle = "#4e342e";
+      ctx.fillRect(x - 3, y + 6, 6, 8);
+      ctx.fillStyle = "#1b4d2e";
+      ctx.fillRect(x - 14, y - 2, 28, 10);
+      ctx.fillStyle = "#266b3c";
+      ctx.fillRect(x - 11, y - 10, 22, 10);
+      ctx.fillStyle = "#358f4d";
+      ctx.fillRect(x - 7, y - 17, 14, 9);
+    }
+
+    function drawTower(x, y, type, stars) {
+      // Build plot base
+      ctx.fillStyle = "#4e4131";
+      ctx.fillRect(x - 22, y - 8, 44, 24);
+      ctx.fillStyle = "#7c674c";
+      ctx.fillRect(x - 20, y - 6, 40, 20);
+
+      if (type === "ice_archer") {
+        ctx.fillStyle = "#7b6c5c";
+        ctx.fillRect(x - 14, y - 26, 28, 30);
+        ctx.fillStyle = "#a3917e";
+        ctx.fillRect(x - 16, y - 30, 32, 7);
+        // Glowing Ice Gem crystal on top
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillRect(x - 5, y - 42, 10, 12);
+        ctx.fillStyle = "#e0f2fe";
+        ctx.fillRect(x - 2, y - 40, 4, 6);
+      } else if (type === "dragon") {
+        ctx.fillStyle = "#4c3834";
+        ctx.fillRect(x - 15, y - 30, 30, 34);
+        ctx.fillStyle = "#7f1d1d";
+        ctx.fillRect(x - 17, y - 34, 34, 8);
+        // Fire crown
+        const fOff = Math.sin(tick * 0.25) * 2;
+        ctx.fillStyle = "#f97316";
+        ctx.fillRect(x - 9, y - 44 + fOff, 18, 12);
+        ctx.fillStyle = "#fde047";
+        ctx.fillRect(x - 5, y - 40 + fOff, 10, 7);
+      } else if (type === "lightning") {
+        ctx.fillStyle = "#334155";
+        ctx.fillRect(x - 11, y - 32, 22, 36);
+        ctx.fillStyle = "#a855f7";
+        ctx.fillRect(x - 7, y - 42, 14, 10);
+        ctx.fillStyle = "#e9d5ff";
+        ctx.fillRect(x - 3, y - 39, 6, 4);
+      } else {
+        // Catapult
+        ctx.fillStyle = "#6d4c41";
+        ctx.fillRect(x - 16, y - 16, 32, 16);
+        ctx.fillStyle = "#a1887f";
+        ctx.fillRect(x - 10, y - 28, 6, 16);
+        ctx.fillStyle = "#cbd5e1";
+        ctx.fillRect(x - 12, y - 32, 10, 8);
+      }
+
+      // Stars badge
+      ctx.fillStyle = "#fbbf24";
+      ctx.font = "bold 12px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("★".repeat(stars), x, y + 26);
+    }
+
+    function drawCitadel() {
+      const cx = 592;
+      // Castle walls
+      ctx.fillStyle = "#475569";
+      ctx.fillRect(cx, 82, 88, 228);
+      ctx.fillStyle = "#64748b";
+      ctx.fillRect(cx + 8, 90, 72, 212);
+      // Gate arch
+      ctx.fillStyle = "#3b2314";
+      ctx.fillRect(cx - 4, 162, 28, 66);
+      ctx.fillStyle = "#f59e0b";
+      ctx.fillRect(cx + 8, 168, 4, 54);
+      // Two flanking crenellated turrets
+      [76, 260].forEach((ty) => {
+        ctx.fillStyle = "#334155";
+        ctx.fillRect(cx - 10, ty, 38, 46);
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillRect(cx - 12, ty - 6, 42, 10);
+        // Waving crimson banner
+        const wave = Math.sin(tick * 0.14 + ty) * 3;
+        ctx.fillStyle = "#dc2626";
+        ctx.fillRect(cx + 6, ty - 24, 16 + wave, 11);
+        ctx.fillStyle = "#fbbf24";
+        ctx.fillRect(cx + 10, ty - 21, 5, 5);
+      });
+    }
+
+    function drawPortal() {
+      const px = 42, py = 92;
+      ctx.fillStyle = "#312e81";
+      ctx.fillRect(px - 22, py - 34, 44, 68);
+      ctx.fillStyle = "#7c3aed";
+      const glow = Math.sin(tick * 0.2) * 3;
+      ctx.fillRect(px - 14, py - 24, 28 + glow * 0.4, 48);
+      ctx.fillStyle = "#c4b5fd";
+      ctx.fillRect(px - 6, py - 14, 12, 28);
+    }
+
+    function drawBattle(dt) {
+      tick += dt * 60;
+
+      // Rich layered meadow grass + elevation cliffs
+      ctx.fillStyle = "#2d6a36";
+      ctx.fillRect(0, 0, 680, 390);
+      ctx.fillStyle = "#367d40";
+      ctx.fillRect(16, 16, 648, 358);
+
+      // Rocky northern highland ridge
+      ctx.fillStyle = "#4b5563";
+      ctx.fillRect(0, 0, 680, 34);
+      ctx.fillStyle = "#6b7280";
+      ctx.fillRect(0, 0, 680, 22);
+
+      // Sparkling blue river curving vertically through middle-right
+      ctx.fillStyle = "#0369a1";
+      ctx.fillRect(428, 22, 54, 368);
+      ctx.fillStyle = "#0ea5e9";
+      ctx.fillRect(435, 22, 40, 368);
+      // Water ripples
+      ctx.fillStyle = "#bae6fd";
+      for (let ry = 36; ry < 380; ry += 34) {
+        const rx = 442 + Math.sin(tick * 0.08 + ry) * 6;
+        ctx.fillRect(rx, ry, 14, 3);
+      }
+
+      // Winding S-curve cobblestone road
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "#8c6d46";
+      ctx.lineWidth = 44;
+      ctx.beginPath();
+      PATH.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+      ctx.stroke();
+
+      ctx.strokeStyle = "#caa978";
+      ctx.lineWidth = 34;
+      ctx.beginPath();
+      PATH.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+      ctx.stroke();
+
+      // Stone arch bridge crossing the river at (455, 195)
+      ctx.fillStyle = "#64748b";
+      ctx.fillRect(418, 168, 74, 54);
+      ctx.fillStyle = "#cbd5e1";
+      ctx.fillRect(418, 168, 74, 7);
+      ctx.fillRect(418, 215, 74, 7);
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillRect(422, 176, 66, 38);
+
+      // Forest border trees
+      [[95, 34], [140, 30], [285, 38], [340, 34], [520, 44], [555, 36], [42, 220], [72, 330], [125, 355], [275, 355], [535, 340]].forEach(([tx, ty]) => drawPixelTree(tx, ty));
+
+      // Portal & Castle Citadel
+      drawPortal();
+      drawCitadel();
+
+      // Strategic Towers along S-curve
+      drawTower(128, 168, "ice_archer", 2);
+      drawTower(285, 195, "dragon", 2);
+      drawTower(270, 342, "catapult", 1);
+      drawTower(528, 118, "lightning", 2);
+
+      // Knight Hero blocking right on the Stone Bridge (465, 195)
+      const hx = 468, hy = 192;
+      if (state.heroSkillFlash > 0) {
+        ctx.strokeStyle = `rgba(96, 165, 250, ${state.heroSkillFlash})`;
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(hx, hy, 26 + (1 - state.heroSkillFlash) * 28, 0, Math.PI * 2);
+        ctx.stroke();
+        state.heroSkillFlash = Math.max(0, state.heroSkillFlash - dt * 1.4);
+      }
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(hx - 12, hy - 14, 10, 22); // shield
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fillRect(hx - 4, hy - 18, 14, 24); // armor
+      ctx.fillStyle = "#dc2626";
+      ctx.fillRect(hx - 2, hy - 23, 10, 5); // plume
+      ctx.fillStyle = "#22c55e";
+      ctx.fillRect(hx - 12, hy - 30, 26, 4); // HP bar
+
+      // Advance & draw Enemies
+      enemies.forEach((e) => {
+        e.t += e.speed * dt;
+        if (e.t > 0.74) {
+          e.t = 0.04;
+          floats.push({ x: hx - 12, y: hy - 26, text: "+3G", life: 1.0 });
+        }
+        const pos = samplePath(e.t);
+        const bob = Math.sin(tick * 0.25 + e.t * 20) * 2;
+        if (e.type === "orc") {
+          ctx.fillStyle = "#15803d";
+          ctx.fillRect(pos.x - 10, pos.y - 14 + bob, 20, 20);
+          ctx.fillStyle = "#64748b";
+          ctx.fillRect(pos.x - 12, pos.y - 10 + bob, 6, 14);
+        } else {
+          ctx.fillStyle = "#4ade80";
+          ctx.fillRect(pos.x - 7, pos.y - 10 + bob, 14, 14);
+        }
+        // HP bar
+        ctx.fillStyle = "#1e293b";
+        ctx.fillRect(pos.x - 10, pos.y - 20 + bob, 20, 4);
+        ctx.fillStyle = "#ef4444";
+        ctx.fillRect(pos.x - 10, pos.y - 20 + bob, 20 * e.hp, 4);
+      });
+
+      // Spawn periodic visual projectiles
+      if (Math.random() < dt * 2.2) {
+        const target = samplePath(enemies[Math.floor(Math.random() * enemies.length)].t);
+        const kinds = [
+          { sx: 128, sy: 132, color: "#38bdf8", r: 4 },
+          { sx: 285, sy: 158, color: "#f97316", r: 6 },
+          { sx: 528, sy: 82, color: "#c084fc", r: 5 }
+        ];
+        const k = kinds[Math.floor(Math.random() * kinds.length)];
+        projectiles.push({ x: k.sx, y: k.sy, tx: target.x, ty: target.y, p: 0, color: k.color, r: k.r });
+      }
+
+      for (let i = projectiles.length - 1; i >= 0; i--) {
+        const pr = projectiles[i];
+        pr.p += dt * 2.4;
+        const cx = pr.x + (pr.tx - pr.x) * pr.p;
+        const cy = pr.y + (pr.ty - pr.y) * pr.p;
+        ctx.fillStyle = pr.color;
+        ctx.fillRect(cx - pr.r, cy - pr.r, pr.r * 2, pr.r * 2);
+        if (pr.p >= 1) projectiles.splice(i, 1);
+      }
+
+      // Floating gold popups
+      for (let i = floats.length - 1; i >= 0; i--) {
+        const f = floats[i];
+        f.life -= dt * 0.9;
+        f.y -= dt * 24;
+        ctx.fillStyle = `rgba(253, 224, 71, ${Math.max(0, f.life)})`;
+        ctx.font = "bold 12px monospace";
+        ctx.fillText(f.text, f.x, f.y);
+        if (f.life <= 0) floats.splice(i, 1);
+      }
+
+      // Subtle cool slow-mo border glow when 5x5 drawer is open
+      if (state.drawerOpen && !state.paused) {
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
+        ctx.lineWidth = 6;
+        ctx.strokeRect(3, 3, 674, 384);
+      }
+    }
+
+    let lastTs = performance.now();
+    function loop(ts) {
+      const rawDt = Math.min(0.05, (ts - lastTs) / 1000);
+      lastTs = ts;
+      const timeScale = state.paused ? 0 : (state.drawerOpen ? 0.25 : 1.0);
+      drawBattle(rawDt * timeScale);
+      requestAnimationFrame(loop);
+    }
+
+    // Boot
+    generateSpinGrid();
+    updateHUD();
+    renderSlot(false);
+    renderItemsBar();
+    renderDock();
+    updateSpeedBadge();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

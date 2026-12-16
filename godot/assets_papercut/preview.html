@@ -1,0 +1,1559 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aethel · Toàn bộ asset giấy cắt lớp</title><style>
+:root{font-family:system-ui,sans-serif;background:#eee1c8;color:#382a24}*{box-sizing:border-box}body{margin:0}main{max-width:1500px;margin:auto;padding:24px 20px 70px}
+header{background:#fff8e8;border:1px solid #d2b997;border-radius:17px;padding:22px 25px;box-shadow:0 6px 0 #d4bb99}h1{margin:0 0 6px;font-size:clamp(26px,3vw,40px)}p{margin:5px 0;line-height:1.5;color:#735c48}.count{font-weight:800;color:#894924}
+.toolbar{position:sticky;top:0;z-index:2;background:#eee1c8ef;padding:15px 0 10px;backdrop-filter:blur(8px)}input{font:inherit;width:100%;max-width:360px;padding:10px 12px;border-radius:9px;border:1px solid #aa906d;background:#fff9ed;color:#382a24}
+.filters{display:flex;gap:6px;overflow:auto;margin-top:9px;padding-bottom:5px}button{font:inherit;white-space:nowrap;background:#fff8e9;border:1px solid #b99a72;padding:7px 11px;border-radius:8px;cursor:pointer}button.active{background:#8d4c2c;color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}.card{min-width:0;background:#fff9ec;border:1px solid #d1b896;border-radius:12px;padding:12px;box-shadow:0 4px 0 #d9c09e}.card.wide{grid-column:span 2}.name{font:700 13px ui-monospace,monospace;word-break:break-word;min-height:34px}.name small{float:right;color:#8c735d;font-size:11px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pair span{display:block;text-align:center;font-size:11px;color:#82694e;font-weight:700;margin:3px 0 7px}
+.stage{height:170px;background:linear-gradient(135deg,#d7caa9,#eee7d5);display:grid;place-items:center;overflow:hidden;border-radius:8px;padding:8px}.stage img{max-width:100%;max-height:100%;object-fit:contain;image-rendering:auto}.card:not(.wide) .stage img{width:120px;height:120px}.stage img.old{image-rendering:pixelated}.wide .stage{height:230px}.foot{display:flex;gap:14px;margin-top:9px;font-size:12px}a{color:#8a4429;font-weight:700}.hidden{display:none!important}
+@media(max-width:650px){.card.wide{grid-column:auto}.grid{grid-template-columns:1fr}.stage,.wide .stage{height:155px}}
+</style></head><body><main><header><h1>Aethel · asset giấy cắt lớp</h1><p><span class="count">258/258 PNG</span> cùng tên, thư mục và kích thước với <code>godot/assets</code>. Bản gốc nằm bên trái, bản mới bên phải. Chỉ là bộ asset thay thế để duyệt, chưa đổi renderer hoặc scene Godot.</p><p>Ảnh nguồn AI được giữ theo lô; sprite sheet có 4 frame như bản gốc. Các tấm bản đồ cần kiểm tra lại lối đi trong game trước khi sử dụng.</p></header>
+<div class="toolbar"><p><a href="../../raw_assets/papercut_stacks/index.html">Xem 10 công trình xoay 360° ↗</a></p><input id="search" type="search" placeholder="Tìm tên asset…" aria-label="Tìm asset"><div class="filters"><button type="button" class="active" data-filter="all">Tất cả</button><button type="button" data-filter="enemies">enemies · 10</button><button type="button" data-filter="env">env · 41</button><button type="button" data-filter="forts">forts · 6</button><button type="button" data-filter="gems">gems · 5</button><button type="button" data-filter="heroes">heroes · 11</button><button type="button" data-filter="spec">spec · 5</button><button type="button" data-filter="symbols">symbols · 29</button><button type="button" data-filter="towers">towers · 20</button><button type="button" data-filter="ui">ui · 110</button><button type="button" data-filter="units_25d">units_25d · 21</button></div><p id="shown"></p></div><div class="grid" id="grid"><article class="card " data-category="enemies" data-search="enemies/enemy_bat_rider.png">
+          <div class="name">enemies/enemy_bat_rider.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/enemies/enemy_bat_rider.png" loading="lazy" alt="Asset gốc enemies/enemy_bat_rider.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="enemies/enemy_bat_rider.png" loading="lazy" alt="Asset giấy cắt enemies/enemy_bat_rider.png"></div></div></div>
+          <div class="foot"><a href="enemies/enemy_bat_rider.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/enemies_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="enemies" data-search="enemies/enemy_bat_rider_sheet.png">
+          <div class="name">enemies/enemy_bat_rider_sheet.png <small>128×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/enemies/enemy_bat_rider_sheet.png" loading="lazy" alt="Asset gốc enemies/enemy_bat_rider_sheet.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="enemies/enemy_bat_rider_sheet.png" loading="lazy" alt="Asset giấy cắt enemies/enemy_bat_rider_sheet.png"></div></div></div>
+          <div class="foot"><a href="enemies/enemy_bat_rider_sheet.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/sheet_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="enemies" data-search="enemies/enemy_battering_ram.png">
+          <div class="name">enemies/enemy_battering_ram.png <small>48×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/enemies/enemy_battering_ram.png" loading="lazy" alt="Asset gốc enemies/enemy_battering_ram.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="enemies/enemy_battering_ram.png" loading="lazy" alt="Asset giấy cắt enemies/enemy_battering_ram.png"></div></div></div>
+          <div class="foot"><a href="enemies/enemy_battering_ram.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/enemies_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="enemies" data-search="enemies/enemy_boss_dragon.png">
+          <div class="name">enemies/enemy_boss_dragon.png <small>64×64</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/enemies/enemy_boss_dragon.png" loading="lazy" alt="Asset gốc enemies/enemy_boss_dragon.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="enemies/enemy_boss_dragon.png" loading="lazy" alt="Asset giấy cắt enemies/enemy_boss_dragon.png"></div></div></div>
+          <div class="foot"><a href="enemies/enemy_boss_dragon.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/enemies_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="enemies" data-search="enemies/enemy_boss_orc.png">
+          <div class="name">enemies/enemy_boss_orc.png <small>64×64</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/enemies/enemy_boss_orc.png" loading="lazy" alt="Asset gốc enemies/enemy_boss_orc.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="enemies/enemy_boss_orc.png" loading="lazy" alt="Asset giấy cắt enemies/enemy_boss_orc.png"></div></div></div>
+          <div class="foot"><a href="enemies/enemy_boss_orc.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/enemies_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="enemies" data-search="enemies/enemy_dark_mage.png">
+          <div class="name">enemies/enemy_dark_mage.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/enemies/enemy_dark_mage.png" loading="lazy" alt="Asset gốc enemies/enemy_dark_mage.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="enemies/enemy_dark_mage.png" loading="lazy" alt="Asset giấy cắt enemies/enemy_dark_mage.png"></div></div></div>
+          <div class="foot"><a href="enemies/enemy_dark_mage.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/enemies_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="enemies" data-search="enemies/enemy_goblin.png">
+          <div class="name">enemies/enemy_goblin.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/enemies/enemy_goblin.png" loading="lazy" alt="Asset gốc enemies/enemy_goblin.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="enemies/enemy_goblin.png" loading="lazy" alt="Asset giấy cắt enemies/enemy_goblin.png"></div></div></div>
+          <div class="foot"><a href="enemies/enemy_goblin.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/enemies_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="enemies" data-search="enemies/enemy_goblin_sheet.png">
+          <div class="name">enemies/enemy_goblin_sheet.png <small>128×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/enemies/enemy_goblin_sheet.png" loading="lazy" alt="Asset gốc enemies/enemy_goblin_sheet.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="enemies/enemy_goblin_sheet.png" loading="lazy" alt="Asset giấy cắt enemies/enemy_goblin_sheet.png"></div></div></div>
+          <div class="foot"><a href="enemies/enemy_goblin_sheet.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/sheet_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="enemies" data-search="enemies/enemy_iron_knight.png">
+          <div class="name">enemies/enemy_iron_knight.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/enemies/enemy_iron_knight.png" loading="lazy" alt="Asset gốc enemies/enemy_iron_knight.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="enemies/enemy_iron_knight.png" loading="lazy" alt="Asset giấy cắt enemies/enemy_iron_knight.png"></div></div></div>
+          <div class="foot"><a href="enemies/enemy_iron_knight.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/enemies_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="enemies" data-search="enemies/enemy_rebel.png">
+          <div class="name">enemies/enemy_rebel.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/enemies/enemy_rebel.png" loading="lazy" alt="Asset gốc enemies/enemy_rebel.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="enemies/enemy_rebel.png" loading="lazy" alt="Asset giấy cắt enemies/enemy_rebel.png"></div></div></div>
+          <div class="foot"><a href="enemies/enemy_rebel.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/enemies_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card wide" data-category="env" data-search="env/aethel_battlefield_plate.png">
+          <div class="name">env/aethel_battlefield_plate.png <small>420×220</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/aethel_battlefield_plate.png" loading="lazy" alt="Asset gốc env/aethel_battlefield_plate.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/aethel_battlefield_plate.png" loading="lazy" alt="Asset giấy cắt env/aethel_battlefield_plate.png"></div></div></div>
+          <div class="foot"><a href="env/aethel_battlefield_plate.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/plate_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card wide" data-category="env" data-search="env/aethel_central_25d_plate.png">
+          <div class="name">env/aethel_central_25d_plate.png <small>420×220</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/aethel_central_25d_plate.png" loading="lazy" alt="Asset gốc env/aethel_central_25d_plate.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/aethel_central_25d_plate.png" loading="lazy" alt="Asset giấy cắt env/aethel_central_25d_plate.png"></div></div></div>
+          <div class="foot"><a href="env/aethel_central_25d_plate.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/plate_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card wide" data-category="env" data-search="env/aethel_central_world_plate.png">
+          <div class="name">env/aethel_central_world_plate.png <small>768×512</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/aethel_central_world_plate.png" loading="lazy" alt="Asset gốc env/aethel_central_world_plate.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/aethel_central_world_plate.png" loading="lazy" alt="Asset giấy cắt env/aethel_central_world_plate.png"></div></div></div>
+          <div class="foot"><a href="env/aethel_central_world_plate.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/plate_big_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/aethel_citadel_25d.png">
+          <div class="name">env/aethel_citadel_25d.png <small>128×224</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/aethel_citadel_25d.png" loading="lazy" alt="Asset gốc env/aethel_citadel_25d.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/aethel_citadel_25d.png" loading="lazy" alt="Asset giấy cắt env/aethel_citadel_25d.png"></div></div></div>
+          <div class="foot"><a href="env/aethel_citadel_25d.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/large_prop_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/aethel_citadel_gate.png">
+          <div class="name">env/aethel_citadel_gate.png <small>64×64</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/aethel_citadel_gate.png" loading="lazy" alt="Asset gốc env/aethel_citadel_gate.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/aethel_citadel_gate.png" loading="lazy" alt="Asset giấy cắt env/aethel_citadel_gate.png"></div></div></div>
+          <div class="foot"><a href="env/aethel_citadel_gate.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/env_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card wide" data-category="env" data-search="env/aethel_diorama_25d_plate.png">
+          <div class="name">env/aethel_diorama_25d_plate.png <small>420×220</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/aethel_diorama_25d_plate.png" loading="lazy" alt="Asset gốc env/aethel_diorama_25d_plate.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/aethel_diorama_25d_plate.png" loading="lazy" alt="Asset giấy cắt env/aethel_diorama_25d_plate.png"></div></div></div>
+          <div class="foot"><a href="env/aethel_diorama_25d_plate.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/plate_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card wide" data-category="env" data-search="env/aethel_horde_25d_plate.png">
+          <div class="name">env/aethel_horde_25d_plate.png <small>420×220</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/aethel_horde_25d_plate.png" loading="lazy" alt="Asset gốc env/aethel_horde_25d_plate.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/aethel_horde_25d_plate.png" loading="lazy" alt="Asset giấy cắt env/aethel_horde_25d_plate.png"></div></div></div>
+          <div class="foot"><a href="env/aethel_horde_25d_plate.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/plate_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card wide" data-category="env" data-search="env/aethel_horde_map1_plate.png">
+          <div class="name">env/aethel_horde_map1_plate.png <small>420×220</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/aethel_horde_map1_plate.png" loading="lazy" alt="Asset gốc env/aethel_horde_map1_plate.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/aethel_horde_map1_plate.png" loading="lazy" alt="Asset giấy cắt env/aethel_horde_map1_plate.png"></div></div></div>
+          <div class="foot"><a href="env/aethel_horde_map1_plate.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/plate_03_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/aethel_portal.png">
+          <div class="name">env/aethel_portal.png <small>48×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/aethel_portal.png" loading="lazy" alt="Asset gốc env/aethel_portal.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/aethel_portal.png" loading="lazy" alt="Asset giấy cắt env/aethel_portal.png"></div></div></div>
+          <div class="foot"><a href="env/aethel_portal.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/env_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/bastion_corner_pixel.png">
+          <div class="name">env/bastion_corner_pixel.png <small>36×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/bastion_corner_pixel.png" loading="lazy" alt="Asset gốc env/bastion_corner_pixel.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/bastion_corner_pixel.png" loading="lazy" alt="Asset giấy cắt env/bastion_corner_pixel.png"></div></div></div>
+          <div class="foot"><a href="env/bastion_corner_pixel.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/env_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/build_scaffold_25d.png">
+          <div class="name">env/build_scaffold_25d.png <small>36×44</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/build_scaffold_25d.png" loading="lazy" alt="Asset gốc env/build_scaffold_25d.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/build_scaffold_25d.png" loading="lazy" alt="Asset giấy cắt env/build_scaffold_25d.png"></div></div></div>
+          <div class="foot"><a href="env/build_scaffold_25d.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/env_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/citadel_keep_25d_iso.png">
+          <div class="name">env/citadel_keep_25d_iso.png <small>84×92</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/citadel_keep_25d_iso.png" loading="lazy" alt="Asset gốc env/citadel_keep_25d_iso.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/citadel_keep_25d_iso.png" loading="lazy" alt="Asset giấy cắt env/citadel_keep_25d_iso.png"></div></div></div>
+          <div class="foot"><a href="env/citadel_keep_25d_iso.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/env_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/env_cloud_1.png">
+          <div class="name">env/env_cloud_1.png <small>64×28</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/env_cloud_1.png" loading="lazy" alt="Asset gốc env/env_cloud_1.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/env_cloud_1.png" loading="lazy" alt="Asset giấy cắt env/env_cloud_1.png"></div></div></div>
+          <div class="foot"><a href="env/env_cloud_1.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_env_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/env_cloud_2.png">
+          <div class="name">env/env_cloud_2.png <small>84×34</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/env_cloud_2.png" loading="lazy" alt="Asset gốc env/env_cloud_2.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/env_cloud_2.png" loading="lazy" alt="Asset giấy cắt env/env_cloud_2.png"></div></div></div>
+          <div class="foot"><a href="env/env_cloud_2.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_env_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/env_cloud_3.png">
+          <div class="name">env/env_cloud_3.png <small>52×24</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/env_cloud_3.png" loading="lazy" alt="Asset gốc env/env_cloud_3.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/env_cloud_3.png" loading="lazy" alt="Asset giấy cắt env/env_cloud_3.png"></div></div></div>
+          <div class="foot"><a href="env/env_cloud_3.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_env_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/pad_l1_earth.png">
+          <div class="name">env/pad_l1_earth.png <small>32×22</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/pad_l1_earth.png" loading="lazy" alt="Asset gốc env/pad_l1_earth.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/pad_l1_earth.png" loading="lazy" alt="Asset giấy cắt env/pad_l1_earth.png"></div></div></div>
+          <div class="foot"><a href="env/pad_l1_earth.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/env_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/pad_l3_stone.png">
+          <div class="name">env/pad_l3_stone.png <small>32×22</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/pad_l3_stone.png" loading="lazy" alt="Asset gốc env/pad_l3_stone.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/pad_l3_stone.png" loading="lazy" alt="Asset giấy cắt env/pad_l3_stone.png"></div></div></div>
+          <div class="foot"><a href="env/pad_l3_stone.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/env_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/tile_bridge.png">
+          <div class="name">env/tile_bridge.png <small>52×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/tile_bridge.png" loading="lazy" alt="Asset gốc env/tile_bridge.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/tile_bridge.png" loading="lazy" alt="Asset giấy cắt env/tile_bridge.png"></div></div></div>
+          <div class="foot"><a href="env/tile_bridge.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/env_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/tile_chasm.png">
+          <div class="name">env/tile_chasm.png <small>52×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/tile_chasm.png" loading="lazy" alt="Asset gốc env/tile_chasm.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/tile_chasm.png" loading="lazy" alt="Asset giấy cắt env/tile_chasm.png"></div></div></div>
+          <div class="foot"><a href="env/tile_chasm.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/env_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/tile_citadel.png">
+          <div class="name">env/tile_citadel.png <small>52×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/tile_citadel.png" loading="lazy" alt="Asset gốc env/tile_citadel.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/tile_citadel.png" loading="lazy" alt="Asset giấy cắt env/tile_citadel.png"></div></div></div>
+          <div class="foot"><a href="env/tile_citadel.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/env_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/tile_cracked.png">
+          <div class="name">env/tile_cracked.png <small>52×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/tile_cracked.png" loading="lazy" alt="Asset gốc env/tile_cracked.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/tile_cracked.png" loading="lazy" alt="Asset giấy cắt env/tile_cracked.png"></div></div></div>
+          <div class="foot"><a href="env/tile_cracked.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/env_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/tile_forest.png">
+          <div class="name">env/tile_forest.png <small>52×56</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/tile_forest.png" loading="lazy" alt="Asset gốc env/tile_forest.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/tile_forest.png" loading="lazy" alt="Asset giấy cắt env/tile_forest.png"></div></div></div>
+          <div class="foot"><a href="env/tile_forest.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/env_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/tile_grass.png">
+          <div class="name">env/tile_grass.png <small>52×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/tile_grass.png" loading="lazy" alt="Asset gốc env/tile_grass.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/tile_grass.png" loading="lazy" alt="Asset giấy cắt env/tile_grass.png"></div></div></div>
+          <div class="foot"><a href="env/tile_grass.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/env_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/tile_grass_var2.png">
+          <div class="name">env/tile_grass_var2.png <small>52×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/tile_grass_var2.png" loading="lazy" alt="Asset gốc env/tile_grass_var2.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/tile_grass_var2.png" loading="lazy" alt="Asset giấy cắt env/tile_grass_var2.png"></div></div></div>
+          <div class="foot"><a href="env/tile_grass_var2.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/env_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/tile_l1_plot.png">
+          <div class="name">env/tile_l1_plot.png <small>52×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/tile_l1_plot.png" loading="lazy" alt="Asset gốc env/tile_l1_plot.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/tile_l1_plot.png" loading="lazy" alt="Asset giấy cắt env/tile_l1_plot.png"></div></div></div>
+          <div class="foot"><a href="env/tile_l1_plot.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/env_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/tile_l3_plot.png">
+          <div class="name">env/tile_l3_plot.png <small>52×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/tile_l3_plot.png" loading="lazy" alt="Asset gốc env/tile_l3_plot.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/tile_l3_plot.png" loading="lazy" alt="Asset giấy cắt env/tile_l3_plot.png"></div></div></div>
+          <div class="foot"><a href="env/tile_l3_plot.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/env_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/tile_mountain.png">
+          <div class="name">env/tile_mountain.png <small>52×64</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/tile_mountain.png" loading="lazy" alt="Asset gốc env/tile_mountain.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/tile_mountain.png" loading="lazy" alt="Asset giấy cắt env/tile_mountain.png"></div></div></div>
+          <div class="foot"><a href="env/tile_mountain.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/env_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/tile_water.png">
+          <div class="name">env/tile_water.png <small>52×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/tile_water.png" loading="lazy" alt="Asset gốc env/tile_water.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/tile_water.png" loading="lazy" alt="Asset giấy cắt env/tile_water.png"></div></div></div>
+          <div class="foot"><a href="env/tile_water.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/env_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/tile_waterfall_edge.png">
+          <div class="name">env/tile_waterfall_edge.png <small>52×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/tile_waterfall_edge.png" loading="lazy" alt="Asset gốc env/tile_waterfall_edge.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/tile_waterfall_edge.png" loading="lazy" alt="Asset giấy cắt env/tile_waterfall_edge.png"></div></div></div>
+          <div class="foot"><a href="env/tile_waterfall_edge.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/env_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/wall_breach.png">
+          <div class="name">env/wall_breach.png <small>48×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/wall_breach.png" loading="lazy" alt="Asset gốc env/wall_breach.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/wall_breach.png" loading="lazy" alt="Asset giấy cắt env/wall_breach.png"></div></div></div>
+          <div class="foot"><a href="env/wall_breach.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/env_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/wall_iso_breach_backslash.png">
+          <div class="name">env/wall_iso_breach_backslash.png <small>116×96</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/wall_iso_breach_backslash.png" loading="lazy" alt="Asset gốc env/wall_iso_breach_backslash.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/wall_iso_breach_backslash.png" loading="lazy" alt="Asset giấy cắt env/wall_iso_breach_backslash.png"></div></div></div>
+          <div class="foot"><a href="env/wall_iso_breach_backslash.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/env_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/wall_iso_breach_slash.png">
+          <div class="name">env/wall_iso_breach_slash.png <small>116×96</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/wall_iso_breach_slash.png" loading="lazy" alt="Asset gốc env/wall_iso_breach_slash.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/wall_iso_breach_slash.png" loading="lazy" alt="Asset giấy cắt env/wall_iso_breach_slash.png"></div></div></div>
+          <div class="foot"><a href="env/wall_iso_breach_slash.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/env_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/wall_iso_t1_backslash.png">
+          <div class="name">env/wall_iso_t1_backslash.png <small>116×96</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/wall_iso_t1_backslash.png" loading="lazy" alt="Asset gốc env/wall_iso_t1_backslash.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/wall_iso_t1_backslash.png" loading="lazy" alt="Asset giấy cắt env/wall_iso_t1_backslash.png"></div></div></div>
+          <div class="foot"><a href="env/wall_iso_t1_backslash.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/env_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/wall_iso_t1_slash.png">
+          <div class="name">env/wall_iso_t1_slash.png <small>116×96</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/wall_iso_t1_slash.png" loading="lazy" alt="Asset gốc env/wall_iso_t1_slash.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/wall_iso_t1_slash.png" loading="lazy" alt="Asset giấy cắt env/wall_iso_t1_slash.png"></div></div></div>
+          <div class="foot"><a href="env/wall_iso_t1_slash.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/env_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/wall_iso_t2_backslash.png">
+          <div class="name">env/wall_iso_t2_backslash.png <small>116×96</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/wall_iso_t2_backslash.png" loading="lazy" alt="Asset gốc env/wall_iso_t2_backslash.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/wall_iso_t2_backslash.png" loading="lazy" alt="Asset giấy cắt env/wall_iso_t2_backslash.png"></div></div></div>
+          <div class="foot"><a href="env/wall_iso_t2_backslash.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/env_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/wall_iso_t2_slash.png">
+          <div class="name">env/wall_iso_t2_slash.png <small>116×96</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/wall_iso_t2_slash.png" loading="lazy" alt="Asset gốc env/wall_iso_t2_slash.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/wall_iso_t2_slash.png" loading="lazy" alt="Asset giấy cắt env/wall_iso_t2_slash.png"></div></div></div>
+          <div class="foot"><a href="env/wall_iso_t2_slash.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/env_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/wall_iso_t3_backslash.png">
+          <div class="name">env/wall_iso_t3_backslash.png <small>116×96</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/wall_iso_t3_backslash.png" loading="lazy" alt="Asset gốc env/wall_iso_t3_backslash.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/wall_iso_t3_backslash.png" loading="lazy" alt="Asset giấy cắt env/wall_iso_t3_backslash.png"></div></div></div>
+          <div class="foot"><a href="env/wall_iso_t3_backslash.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/env_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/wall_iso_t3_slash.png">
+          <div class="name">env/wall_iso_t3_slash.png <small>116×96</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/wall_iso_t3_slash.png" loading="lazy" alt="Asset gốc env/wall_iso_t3_slash.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/wall_iso_t3_slash.png" loading="lazy" alt="Asset giấy cắt env/wall_iso_t3_slash.png"></div></div></div>
+          <div class="foot"><a href="env/wall_iso_t3_slash.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/env_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/wall_steel.png">
+          <div class="name">env/wall_steel.png <small>48×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/wall_steel.png" loading="lazy" alt="Asset gốc env/wall_steel.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/wall_steel.png" loading="lazy" alt="Asset giấy cắt env/wall_steel.png"></div></div></div>
+          <div class="foot"><a href="env/wall_steel.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/env_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/wall_stone.png">
+          <div class="name">env/wall_stone.png <small>48×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/wall_stone.png" loading="lazy" alt="Asset gốc env/wall_stone.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/wall_stone.png" loading="lazy" alt="Asset giấy cắt env/wall_stone.png"></div></div></div>
+          <div class="foot"><a href="env/wall_stone.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/env_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="env" data-search="env/wall_wood.png">
+          <div class="name">env/wall_wood.png <small>48×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/env/wall_wood.png" loading="lazy" alt="Asset gốc env/wall_wood.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="env/wall_wood.png" loading="lazy" alt="Asset giấy cắt env/wall_wood.png"></div></div></div>
+          <div class="foot"><a href="env/wall_wood.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/env_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="forts" data-search="forts/fort_barricade.png">
+          <div class="name">forts/fort_barricade.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/forts/fort_barricade.png" loading="lazy" alt="Asset gốc forts/fort_barricade.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="forts/fort_barricade.png" loading="lazy" alt="Asset giấy cắt forts/fort_barricade.png"></div></div></div>
+          <div class="foot"><a href="forts/fort_barricade.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/forts_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="forts" data-search="forts/fort_beacon.png">
+          <div class="name">forts/fort_beacon.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/forts/fort_beacon.png" loading="lazy" alt="Asset gốc forts/fort_beacon.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="forts/fort_beacon.png" loading="lazy" alt="Asset giấy cắt forts/fort_beacon.png"></div></div></div>
+          <div class="foot"><a href="forts/fort_beacon.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/forts_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="forts" data-search="forts/fort_oil_trench.png">
+          <div class="name">forts/fort_oil_trench.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/forts/fort_oil_trench.png" loading="lazy" alt="Asset gốc forts/fort_oil_trench.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="forts/fort_oil_trench.png" loading="lazy" alt="Asset giấy cắt forts/fort_oil_trench.png"></div></div></div>
+          <div class="foot"><a href="forts/fort_oil_trench.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/forts_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="forts" data-search="forts/fort_repair_post.png">
+          <div class="name">forts/fort_repair_post.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/forts/fort_repair_post.png" loading="lazy" alt="Asset gốc forts/fort_repair_post.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="forts/fort_repair_post.png" loading="lazy" alt="Asset giấy cắt forts/fort_repair_post.png"></div></div></div>
+          <div class="foot"><a href="forts/fort_repair_post.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/forts_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="forts" data-search="forts/fort_sky_net.png">
+          <div class="name">forts/fort_sky_net.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/forts/fort_sky_net.png" loading="lazy" alt="Asset gốc forts/fort_sky_net.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="forts/fort_sky_net.png" loading="lazy" alt="Asset giấy cắt forts/fort_sky_net.png"></div></div></div>
+          <div class="foot"><a href="forts/fort_sky_net.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/forts_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="forts" data-search="forts/fort_trap.png">
+          <div class="name">forts/fort_trap.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/forts/fort_trap.png" loading="lazy" alt="Asset gốc forts/fort_trap.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="forts/fort_trap.png" loading="lazy" alt="Asset giấy cắt forts/fort_trap.png"></div></div></div>
+          <div class="foot"><a href="forts/fort_trap.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/forts_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="gems" data-search="gems/gem_fire.png">
+          <div class="name">gems/gem_fire.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/gems/gem_fire.png" loading="lazy" alt="Asset gốc gems/gem_fire.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="gems/gem_fire.png" loading="lazy" alt="Asset giấy cắt gems/gem_fire.png"></div></div></div>
+          <div class="foot"><a href="gems/gem_fire.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/gems_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="gems" data-search="gems/gem_ice.png">
+          <div class="name">gems/gem_ice.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/gems/gem_ice.png" loading="lazy" alt="Asset gốc gems/gem_ice.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="gems/gem_ice.png" loading="lazy" alt="Asset giấy cắt gems/gem_ice.png"></div></div></div>
+          <div class="foot"><a href="gems/gem_ice.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/gems_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="gems" data-search="gems/gem_light.png">
+          <div class="name">gems/gem_light.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/gems/gem_light.png" loading="lazy" alt="Asset gốc gems/gem_light.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="gems/gem_light.png" loading="lazy" alt="Asset giấy cắt gems/gem_light.png"></div></div></div>
+          <div class="foot"><a href="gems/gem_light.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/gems_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="gems" data-search="gems/gem_lightning.png">
+          <div class="name">gems/gem_lightning.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/gems/gem_lightning.png" loading="lazy" alt="Asset gốc gems/gem_lightning.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="gems/gem_lightning.png" loading="lazy" alt="Asset giấy cắt gems/gem_lightning.png"></div></div></div>
+          <div class="foot"><a href="gems/gem_lightning.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/gems_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="gems" data-search="gems/gem_poison.png">
+          <div class="name">gems/gem_poison.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/gems/gem_poison.png" loading="lazy" alt="Asset gốc gems/gem_poison.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="gems/gem_poison.png" loading="lazy" alt="Asset giấy cắt gems/gem_poison.png"></div></div></div>
+          <div class="foot"><a href="gems/gem_poison.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/gems_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="heroes" data-search="heroes/aethel_healer.png">
+          <div class="name">heroes/aethel_healer.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/heroes/aethel_healer.png" loading="lazy" alt="Asset gốc heroes/aethel_healer.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="heroes/aethel_healer.png" loading="lazy" alt="Asset giấy cắt heroes/aethel_healer.png"></div></div></div>
+          <div class="foot"><a href="heroes/aethel_healer.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/heroes_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="heroes" data-search="heroes/aethel_hero_bram.png">
+          <div class="name">heroes/aethel_hero_bram.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/heroes/aethel_hero_bram.png" loading="lazy" alt="Asset gốc heroes/aethel_hero_bram.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="heroes/aethel_hero_bram.png" loading="lazy" alt="Asset giấy cắt heroes/aethel_hero_bram.png"></div></div></div>
+          <div class="foot"><a href="heroes/aethel_hero_bram.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/heroes_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="heroes" data-search="heroes/aethel_hero_lyra.png">
+          <div class="name">heroes/aethel_hero_lyra.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/heroes/aethel_hero_lyra.png" loading="lazy" alt="Asset gốc heroes/aethel_hero_lyra.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="heroes/aethel_hero_lyra.png" loading="lazy" alt="Asset giấy cắt heroes/aethel_hero_lyra.png"></div></div></div>
+          <div class="foot"><a href="heroes/aethel_hero_lyra.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/heroes_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="heroes" data-search="heroes/aethel_hero_lyra_sheet.png">
+          <div class="name">heroes/aethel_hero_lyra_sheet.png <small>128×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/heroes/aethel_hero_lyra_sheet.png" loading="lazy" alt="Asset gốc heroes/aethel_hero_lyra_sheet.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="heroes/aethel_hero_lyra_sheet.png" loading="lazy" alt="Asset giấy cắt heroes/aethel_hero_lyra_sheet.png"></div></div></div>
+          <div class="foot"><a href="heroes/aethel_hero_lyra_sheet.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/sheet_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="heroes" data-search="heroes/aethel_hero_rogue.png">
+          <div class="name">heroes/aethel_hero_rogue.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/heroes/aethel_hero_rogue.png" loading="lazy" alt="Asset gốc heroes/aethel_hero_rogue.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="heroes/aethel_hero_rogue.png" loading="lazy" alt="Asset giấy cắt heroes/aethel_hero_rogue.png"></div></div></div>
+          <div class="foot"><a href="heroes/aethel_hero_rogue.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/heroes_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="heroes" data-search="heroes/aethel_hero_seraphina.png">
+          <div class="name">heroes/aethel_hero_seraphina.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/heroes/aethel_hero_seraphina.png" loading="lazy" alt="Asset gốc heroes/aethel_hero_seraphina.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="heroes/aethel_hero_seraphina.png" loading="lazy" alt="Asset giấy cắt heroes/aethel_hero_seraphina.png"></div></div></div>
+          <div class="foot"><a href="heroes/aethel_hero_seraphina.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/heroes_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="heroes" data-search="heroes/aethel_hero_sol.png">
+          <div class="name">heroes/aethel_hero_sol.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/heroes/aethel_hero_sol.png" loading="lazy" alt="Asset gốc heroes/aethel_hero_sol.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="heroes/aethel_hero_sol.png" loading="lazy" alt="Asset giấy cắt heroes/aethel_hero_sol.png"></div></div></div>
+          <div class="foot"><a href="heroes/aethel_hero_sol.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/heroes_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="heroes" data-search="heroes/aethel_hero_vanguard.png">
+          <div class="name">heroes/aethel_hero_vanguard.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/heroes/aethel_hero_vanguard.png" loading="lazy" alt="Asset gốc heroes/aethel_hero_vanguard.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="heroes/aethel_hero_vanguard.png" loading="lazy" alt="Asset giấy cắt heroes/aethel_hero_vanguard.png"></div></div></div>
+          <div class="foot"><a href="heroes/aethel_hero_vanguard.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/heroes_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="heroes" data-search="heroes/aethel_hero_vanguard_sheet.png">
+          <div class="name">heroes/aethel_hero_vanguard_sheet.png <small>128×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/heroes/aethel_hero_vanguard_sheet.png" loading="lazy" alt="Asset gốc heroes/aethel_hero_vanguard_sheet.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="heroes/aethel_hero_vanguard_sheet.png" loading="lazy" alt="Asset giấy cắt heroes/aethel_hero_vanguard_sheet.png"></div></div></div>
+          <div class="foot"><a href="heroes/aethel_hero_vanguard_sheet.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/sheet_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="heroes" data-search="heroes/aethel_soldier.png">
+          <div class="name">heroes/aethel_soldier.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/heroes/aethel_soldier.png" loading="lazy" alt="Asset gốc heroes/aethel_soldier.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="heroes/aethel_soldier.png" loading="lazy" alt="Asset giấy cắt heroes/aethel_soldier.png"></div></div></div>
+          <div class="foot"><a href="heroes/aethel_soldier.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/heroes_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="heroes" data-search="heroes/builder_worker.png">
+          <div class="name">heroes/builder_worker.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/heroes/builder_worker.png" loading="lazy" alt="Asset gốc heroes/builder_worker.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="heroes/builder_worker.png" loading="lazy" alt="Asset giấy cắt heroes/builder_worker.png"></div></div></div>
+          <div class="foot"><a href="heroes/builder_worker.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/heroes_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="spec" data-search="spec/spec_aegis.png">
+          <div class="name">spec/spec_aegis.png <small>16×16</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/spec/spec_aegis.png" loading="lazy" alt="Asset gốc spec/spec_aegis.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="spec/spec_aegis.png" loading="lazy" alt="Asset giấy cắt spec/spec_aegis.png"></div></div></div>
+          <div class="foot"><a href="spec/spec_aegis.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/spec_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="spec" data-search="spec/spec_fire.png">
+          <div class="name">spec/spec_fire.png <small>16×16</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/spec/spec_fire.png" loading="lazy" alt="Asset gốc spec/spec_fire.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="spec/spec_fire.png" loading="lazy" alt="Asset giấy cắt spec/spec_fire.png"></div></div></div>
+          <div class="foot"><a href="spec/spec_fire.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/spec_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="spec" data-search="spec/spec_frost.png">
+          <div class="name">spec/spec_frost.png <small>16×16</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/spec/spec_frost.png" loading="lazy" alt="Asset gốc spec/spec_frost.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="spec/spec_frost.png" loading="lazy" alt="Asset giấy cắt spec/spec_frost.png"></div></div></div>
+          <div class="foot"><a href="spec/spec_frost.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/spec_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="spec" data-search="spec/spec_royal.png">
+          <div class="name">spec/spec_royal.png <small>16×16</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/spec/spec_royal.png" loading="lazy" alt="Asset gốc spec/spec_royal.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="spec/spec_royal.png" loading="lazy" alt="Asset giấy cắt spec/spec_royal.png"></div></div></div>
+          <div class="foot"><a href="spec/spec_royal.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/spec_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="spec" data-search="spec/spec_storm.png">
+          <div class="name">spec/spec_storm.png <small>16×16</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/spec/spec_storm.png" loading="lazy" alt="Asset gốc spec/spec_storm.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="spec/spec_storm.png" loading="lazy" alt="Asset giấy cắt spec/spec_storm.png"></div></div></div>
+          <div class="foot"><a href="spec/spec_storm.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/spec_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="symbols" data-search="symbols/sym_ancient_forest.png">
+          <div class="name">symbols/sym_ancient_forest.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/symbols/sym_ancient_forest.png" loading="lazy" alt="Asset gốc symbols/sym_ancient_forest.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="symbols/sym_ancient_forest.png" loading="lazy" alt="Asset giấy cắt symbols/sym_ancient_forest.png"></div></div></div>
+          <div class="foot"><a href="symbols/sym_ancient_forest.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/symbols_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="symbols" data-search="symbols/sym_arcanist.png">
+          <div class="name">symbols/sym_arcanist.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/symbols/sym_arcanist.png" loading="lazy" alt="Asset gốc symbols/sym_arcanist.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="symbols/sym_arcanist.png" loading="lazy" alt="Asset giấy cắt symbols/sym_arcanist.png"></div></div></div>
+          <div class="foot"><a href="symbols/sym_arcanist.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/symbols_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="symbols" data-search="symbols/sym_blacksmith.png">
+          <div class="name">symbols/sym_blacksmith.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/symbols/sym_blacksmith.png" loading="lazy" alt="Asset gốc symbols/sym_blacksmith.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="symbols/sym_blacksmith.png" loading="lazy" alt="Asset giấy cắt symbols/sym_blacksmith.png"></div></div></div>
+          <div class="foot"><a href="symbols/sym_blacksmith.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/symbols_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="symbols" data-search="symbols/sym_bp_dragon.png">
+          <div class="name">symbols/sym_bp_dragon.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/symbols/sym_bp_dragon.png" loading="lazy" alt="Asset gốc symbols/sym_bp_dragon.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="symbols/sym_bp_dragon.png" loading="lazy" alt="Asset giấy cắt symbols/sym_bp_dragon.png"></div></div></div>
+          <div class="foot"><a href="symbols/sym_bp_dragon.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/symbols_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="symbols" data-search="symbols/sym_bp_frost.png">
+          <div class="name">symbols/sym_bp_frost.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/symbols/sym_bp_frost.png" loading="lazy" alt="Asset gốc symbols/sym_bp_frost.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="symbols/sym_bp_frost.png" loading="lazy" alt="Asset giấy cắt symbols/sym_bp_frost.png"></div></div></div>
+          <div class="foot"><a href="symbols/sym_bp_frost.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/symbols_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="symbols" data-search="symbols/sym_bp_tax.png">
+          <div class="name">symbols/sym_bp_tax.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/symbols/sym_bp_tax.png" loading="lazy" alt="Asset gốc symbols/sym_bp_tax.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="symbols/sym_bp_tax.png" loading="lazy" alt="Asset giấy cắt symbols/sym_bp_tax.png"></div></div></div>
+          <div class="foot"><a href="symbols/sym_bp_tax.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/symbols_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="symbols" data-search="symbols/sym_bronze_arrow.png">
+          <div class="name">symbols/sym_bronze_arrow.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/symbols/sym_bronze_arrow.png" loading="lazy" alt="Asset gốc symbols/sym_bronze_arrow.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="symbols/sym_bronze_arrow.png" loading="lazy" alt="Asset giấy cắt symbols/sym_bronze_arrow.png"></div></div></div>
+          <div class="foot"><a href="symbols/sym_bronze_arrow.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/symbols_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="symbols" data-search="symbols/sym_chest.png">
+          <div class="name">symbols/sym_chest.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/symbols/sym_chest.png" loading="lazy" alt="Asset gốc symbols/sym_chest.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="symbols/sym_chest.png" loading="lazy" alt="Asset giấy cắt symbols/sym_chest.png"></div></div></div>
+          <div class="foot"><a href="symbols/sym_chest.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/symbols_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="symbols" data-search="symbols/sym_coin.png">
+          <div class="name">symbols/sym_coin.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/symbols/sym_coin.png" loading="lazy" alt="Asset gốc symbols/sym_coin.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="symbols/sym_coin.png" loading="lazy" alt="Asset giấy cắt symbols/sym_coin.png"></div></div></div>
+          <div class="foot"><a href="symbols/sym_coin.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/symbols_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="symbols" data-search="symbols/sym_dove.png">
+          <div class="name">symbols/sym_dove.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/symbols/sym_dove.png" loading="lazy" alt="Asset gốc symbols/sym_dove.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="symbols/sym_dove.png" loading="lazy" alt="Asset giấy cắt symbols/sym_dove.png"></div></div></div>
+          <div class="foot"><a href="symbols/sym_dove.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/symbols_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="symbols" data-search="symbols/sym_forest.png">
+          <div class="name">symbols/sym_forest.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/symbols/sym_forest.png" loading="lazy" alt="Asset gốc symbols/sym_forest.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="symbols/sym_forest.png" loading="lazy" alt="Asset giấy cắt symbols/sym_forest.png"></div></div></div>
+          <div class="foot"><a href="symbols/sym_forest.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/symbols_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="symbols" data-search="symbols/sym_forester.png">
+          <div class="name">symbols/sym_forester.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/symbols/sym_forester.png" loading="lazy" alt="Asset gốc symbols/sym_forester.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="symbols/sym_forester.png" loading="lazy" alt="Asset giấy cắt symbols/sym_forester.png"></div></div></div>
+          <div class="foot"><a href="symbols/sym_forester.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/symbols_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="symbols" data-search="symbols/sym_hero_scroll.png">
+          <div class="name">symbols/sym_hero_scroll.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/symbols/sym_hero_scroll.png" loading="lazy" alt="Asset gốc symbols/sym_hero_scroll.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="symbols/sym_hero_scroll.png" loading="lazy" alt="Asset giấy cắt symbols/sym_hero_scroll.png"></div></div></div>
+          <div class="foot"><a href="symbols/sym_hero_scroll.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/symbols_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="symbols" data-search="symbols/sym_key.png">
+          <div class="name">symbols/sym_key.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/symbols/sym_key.png" loading="lazy" alt="Asset gốc symbols/sym_key.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="symbols/sym_key.png" loading="lazy" alt="Asset giấy cắt symbols/sym_key.png"></div></div></div>
+          <div class="foot"><a href="symbols/sym_key.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/symbols_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="symbols" data-search="symbols/sym_lumberjack.png">
+          <div class="name">symbols/sym_lumberjack.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/symbols/sym_lumberjack.png" loading="lazy" alt="Asset gốc symbols/sym_lumberjack.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="symbols/sym_lumberjack.png" loading="lazy" alt="Asset giấy cắt symbols/sym_lumberjack.png"></div></div></div>
+          <div class="foot"><a href="symbols/sym_lumberjack.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/symbols_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="symbols" data-search="symbols/sym_mana.png">
+          <div class="name">symbols/sym_mana.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/symbols/sym_mana.png" loading="lazy" alt="Asset gốc symbols/sym_mana.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="symbols/sym_mana.png" loading="lazy" alt="Asset giấy cắt symbols/sym_mana.png"></div></div></div>
+          <div class="foot"><a href="symbols/sym_mana.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/symbols_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="symbols" data-search="symbols/sym_merchant.png">
+          <div class="name">symbols/sym_merchant.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/symbols/sym_merchant.png" loading="lazy" alt="Asset gốc symbols/sym_merchant.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="symbols/sym_merchant.png" loading="lazy" alt="Asset giấy cắt symbols/sym_merchant.png"></div></div></div>
+          <div class="foot"><a href="symbols/sym_merchant.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/symbols_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="symbols" data-search="symbols/sym_mine.png">
+          <div class="name">symbols/sym_mine.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/symbols/sym_mine.png" loading="lazy" alt="Asset gốc symbols/sym_mine.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="symbols/sym_mine.png" loading="lazy" alt="Asset giấy cắt symbols/sym_mine.png"></div></div></div>
+          <div class="foot"><a href="symbols/sym_mine.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/symbols_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="symbols" data-search="symbols/sym_miner.png">
+          <div class="name">symbols/sym_miner.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/symbols/sym_miner.png" loading="lazy" alt="Asset gốc symbols/sym_miner.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="symbols/sym_miner.png" loading="lazy" alt="Asset giấy cắt symbols/sym_miner.png"></div></div></div>
+          <div class="foot"><a href="symbols/sym_miner.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/symbols_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="symbols" data-search="symbols/sym_peasant.png">
+          <div class="name">symbols/sym_peasant.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/symbols/sym_peasant.png" loading="lazy" alt="Asset gốc symbols/sym_peasant.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="symbols/sym_peasant.png" loading="lazy" alt="Asset giấy cắt symbols/sym_peasant.png"></div></div></div>
+          <div class="foot"><a href="symbols/sym_peasant.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/symbols_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="symbols" data-search="symbols/sym_quarry.png">
+          <div class="name">symbols/sym_quarry.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/symbols/sym_quarry.png" loading="lazy" alt="Asset gốc symbols/sym_quarry.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="symbols/sym_quarry.png" loading="lazy" alt="Asset giấy cắt symbols/sym_quarry.png"></div></div></div>
+          <div class="foot"><a href="symbols/sym_quarry.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/symbols_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="symbols" data-search="symbols/sym_refinery.png">
+          <div class="name">symbols/sym_refinery.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/symbols/sym_refinery.png" loading="lazy" alt="Asset gốc symbols/sym_refinery.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="symbols/sym_refinery.png" loading="lazy" alt="Asset giấy cắt symbols/sym_refinery.png"></div></div></div>
+          <div class="foot"><a href="symbols/sym_refinery.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/symbols_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="symbols" data-search="symbols/sym_sapling.png">
+          <div class="name">symbols/sym_sapling.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/symbols/sym_sapling.png" loading="lazy" alt="Asset gốc symbols/sym_sapling.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="symbols/sym_sapling.png" loading="lazy" alt="Asset giấy cắt symbols/sym_sapling.png"></div></div></div>
+          <div class="foot"><a href="symbols/sym_sapling.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/symbols_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="symbols" data-search="symbols/sym_sunstone.png">
+          <div class="name">symbols/sym_sunstone.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/symbols/sym_sunstone.png" loading="lazy" alt="Asset gốc symbols/sym_sunstone.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="symbols/sym_sunstone.png" loading="lazy" alt="Asset giấy cắt symbols/sym_sunstone.png"></div></div></div>
+          <div class="foot"><a href="symbols/sym_sunstone.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/symbols_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="symbols" data-search="symbols/sym_tax_collector.png">
+          <div class="name">symbols/sym_tax_collector.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/symbols/sym_tax_collector.png" loading="lazy" alt="Asset gốc symbols/sym_tax_collector.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="symbols/sym_tax_collector.png" loading="lazy" alt="Asset giấy cắt symbols/sym_tax_collector.png"></div></div></div>
+          <div class="foot"><a href="symbols/sym_tax_collector.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/symbols_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="symbols" data-search="symbols/sym_treasury.png">
+          <div class="name">symbols/sym_treasury.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/symbols/sym_treasury.png" loading="lazy" alt="Asset gốc symbols/sym_treasury.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="symbols/sym_treasury.png" loading="lazy" alt="Asset giấy cắt symbols/sym_treasury.png"></div></div></div>
+          <div class="foot"><a href="symbols/sym_treasury.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/symbols_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="symbols" data-search="symbols/sym_wall_mason.png">
+          <div class="name">symbols/sym_wall_mason.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/symbols/sym_wall_mason.png" loading="lazy" alt="Asset gốc symbols/sym_wall_mason.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="symbols/sym_wall_mason.png" loading="lazy" alt="Asset giấy cắt symbols/sym_wall_mason.png"></div></div></div>
+          <div class="foot"><a href="symbols/sym_wall_mason.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/symbols_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="symbols" data-search="symbols/sym_war_drum.png">
+          <div class="name">symbols/sym_war_drum.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/symbols/sym_war_drum.png" loading="lazy" alt="Asset gốc symbols/sym_war_drum.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="symbols/sym_war_drum.png" loading="lazy" alt="Asset giấy cắt symbols/sym_war_drum.png"></div></div></div>
+          <div class="foot"><a href="symbols/sym_war_drum.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/symbols_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="symbols" data-search="symbols/sym_workshop.png">
+          <div class="name">symbols/sym_workshop.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/symbols/sym_workshop.png" loading="lazy" alt="Asset gốc symbols/sym_workshop.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="symbols/sym_workshop.png" loading="lazy" alt="Asset giấy cắt symbols/sym_workshop.png"></div></div></div>
+          <div class="foot"><a href="symbols/sym_workshop.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/symbols_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="towers" data-search="towers/aethel_archer_star1.png">
+          <div class="name">towers/aethel_archer_star1.png <small>48×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/towers/aethel_archer_star1.png" loading="lazy" alt="Asset gốc towers/aethel_archer_star1.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="towers/aethel_archer_star1.png" loading="lazy" alt="Asset giấy cắt towers/aethel_archer_star1.png"></div></div></div>
+          <div class="foot"><a href="towers/aethel_archer_star1.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/towers_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="towers" data-search="towers/aethel_barracks_star1.png">
+          <div class="name">towers/aethel_barracks_star1.png <small>48×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/towers/aethel_barracks_star1.png" loading="lazy" alt="Asset gốc towers/aethel_barracks_star1.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="towers/aethel_barracks_star1.png" loading="lazy" alt="Asset giấy cắt towers/aethel_barracks_star1.png"></div></div></div>
+          <div class="foot"><a href="towers/aethel_barracks_star1.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/towers_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="towers" data-search="towers/aethel_catapult_star1.png">
+          <div class="name">towers/aethel_catapult_star1.png <small>48×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/towers/aethel_catapult_star1.png" loading="lazy" alt="Asset gốc towers/aethel_catapult_star1.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="towers/aethel_catapult_star1.png" loading="lazy" alt="Asset giấy cắt towers/aethel_catapult_star1.png"></div></div></div>
+          <div class="foot"><a href="towers/aethel_catapult_star1.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/towers_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="towers" data-search="towers/aethel_dragon_spire_star1.png">
+          <div class="name">towers/aethel_dragon_spire_star1.png <small>48×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/towers/aethel_dragon_spire_star1.png" loading="lazy" alt="Asset gốc towers/aethel_dragon_spire_star1.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="towers/aethel_dragon_spire_star1.png" loading="lazy" alt="Asset giấy cắt towers/aethel_dragon_spire_star1.png"></div></div></div>
+          <div class="foot"><a href="towers/aethel_dragon_spire_star1.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/towers_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="towers" data-search="towers/aethel_frost_obelisk_star1.png">
+          <div class="name">towers/aethel_frost_obelisk_star1.png <small>48×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/towers/aethel_frost_obelisk_star1.png" loading="lazy" alt="Asset gốc towers/aethel_frost_obelisk_star1.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="towers/aethel_frost_obelisk_star1.png" loading="lazy" alt="Asset giấy cắt towers/aethel_frost_obelisk_star1.png"></div></div></div>
+          <div class="foot"><a href="towers/aethel_frost_obelisk_star1.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/towers_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="towers" data-search="towers/aethel_infirmary_star1.png">
+          <div class="name">towers/aethel_infirmary_star1.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/towers/aethel_infirmary_star1.png" loading="lazy" alt="Asset gốc towers/aethel_infirmary_star1.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="towers/aethel_infirmary_star1.png" loading="lazy" alt="Asset giấy cắt towers/aethel_infirmary_star1.png"></div></div></div>
+          <div class="foot"><a href="towers/aethel_infirmary_star1.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/towers_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="towers" data-search="towers/aethel_mage_star1.png">
+          <div class="name">towers/aethel_mage_star1.png <small>48×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/towers/aethel_mage_star1.png" loading="lazy" alt="Asset gốc towers/aethel_mage_star1.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="towers/aethel_mage_star1.png" loading="lazy" alt="Asset giấy cắt towers/aethel_mage_star1.png"></div></div></div>
+          <div class="foot"><a href="towers/aethel_mage_star1.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/towers_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="towers" data-search="towers/aethel_paladin_keep_star1.png">
+          <div class="name">towers/aethel_paladin_keep_star1.png <small>48×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/towers/aethel_paladin_keep_star1.png" loading="lazy" alt="Asset gốc towers/aethel_paladin_keep_star1.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="towers/aethel_paladin_keep_star1.png" loading="lazy" alt="Asset giấy cắt towers/aethel_paladin_keep_star1.png"></div></div></div>
+          <div class="foot"><a href="towers/aethel_paladin_keep_star1.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/towers_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="towers" data-search="towers/aethel_storm_pylon_star1.png">
+          <div class="name">towers/aethel_storm_pylon_star1.png <small>48×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/towers/aethel_storm_pylon_star1.png" loading="lazy" alt="Asset gốc towers/aethel_storm_pylon_star1.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="towers/aethel_storm_pylon_star1.png" loading="lazy" alt="Asset giấy cắt towers/aethel_storm_pylon_star1.png"></div></div></div>
+          <div class="foot"><a href="towers/aethel_storm_pylon_star1.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/towers_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="towers" data-search="towers/aethel_tax_bastion_star1.png">
+          <div class="name">towers/aethel_tax_bastion_star1.png <small>48×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/towers/aethel_tax_bastion_star1.png" loading="lazy" alt="Asset gốc towers/aethel_tax_bastion_star1.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="towers/aethel_tax_bastion_star1.png" loading="lazy" alt="Asset giấy cắt towers/aethel_tax_bastion_star1.png"></div></div></div>
+          <div class="foot"><a href="towers/aethel_tax_bastion_star1.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/towers_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="towers" data-search="towers/tower_25d_archer.png">
+          <div class="name">towers/tower_25d_archer.png <small>36×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/towers/tower_25d_archer.png" loading="lazy" alt="Asset gốc towers/tower_25d_archer.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="towers/tower_25d_archer.png" loading="lazy" alt="Asset giấy cắt towers/tower_25d_archer.png"></div></div></div>
+          <div class="foot"><a href="towers/tower_25d_archer.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/towers_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="towers" data-search="towers/tower_25d_barracks.png">
+          <div class="name">towers/tower_25d_barracks.png <small>36×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/towers/tower_25d_barracks.png" loading="lazy" alt="Asset gốc towers/tower_25d_barracks.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="towers/tower_25d_barracks.png" loading="lazy" alt="Asset giấy cắt towers/tower_25d_barracks.png"></div></div></div>
+          <div class="foot"><a href="towers/tower_25d_barracks.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/towers_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="towers" data-search="towers/tower_25d_catapult.png">
+          <div class="name">towers/tower_25d_catapult.png <small>36×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/towers/tower_25d_catapult.png" loading="lazy" alt="Asset gốc towers/tower_25d_catapult.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="towers/tower_25d_catapult.png" loading="lazy" alt="Asset giấy cắt towers/tower_25d_catapult.png"></div></div></div>
+          <div class="foot"><a href="towers/tower_25d_catapult.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/towers_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="towers" data-search="towers/tower_25d_dragon_spire.png">
+          <div class="name">towers/tower_25d_dragon_spire.png <small>36×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/towers/tower_25d_dragon_spire.png" loading="lazy" alt="Asset gốc towers/tower_25d_dragon_spire.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="towers/tower_25d_dragon_spire.png" loading="lazy" alt="Asset giấy cắt towers/tower_25d_dragon_spire.png"></div></div></div>
+          <div class="foot"><a href="towers/tower_25d_dragon_spire.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/towers_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="towers" data-search="towers/tower_25d_frost_obelisk.png">
+          <div class="name">towers/tower_25d_frost_obelisk.png <small>36×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/towers/tower_25d_frost_obelisk.png" loading="lazy" alt="Asset gốc towers/tower_25d_frost_obelisk.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="towers/tower_25d_frost_obelisk.png" loading="lazy" alt="Asset giấy cắt towers/tower_25d_frost_obelisk.png"></div></div></div>
+          <div class="foot"><a href="towers/tower_25d_frost_obelisk.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/towers_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="towers" data-search="towers/tower_25d_infirmary.png">
+          <div class="name">towers/tower_25d_infirmary.png <small>36×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/towers/tower_25d_infirmary.png" loading="lazy" alt="Asset gốc towers/tower_25d_infirmary.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="towers/tower_25d_infirmary.png" loading="lazy" alt="Asset giấy cắt towers/tower_25d_infirmary.png"></div></div></div>
+          <div class="foot"><a href="towers/tower_25d_infirmary.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/towers_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="towers" data-search="towers/tower_25d_mage.png">
+          <div class="name">towers/tower_25d_mage.png <small>36×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/towers/tower_25d_mage.png" loading="lazy" alt="Asset gốc towers/tower_25d_mage.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="towers/tower_25d_mage.png" loading="lazy" alt="Asset giấy cắt towers/tower_25d_mage.png"></div></div></div>
+          <div class="foot"><a href="towers/tower_25d_mage.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/towers_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="towers" data-search="towers/tower_25d_paladin_keep.png">
+          <div class="name">towers/tower_25d_paladin_keep.png <small>36×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/towers/tower_25d_paladin_keep.png" loading="lazy" alt="Asset gốc towers/tower_25d_paladin_keep.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="towers/tower_25d_paladin_keep.png" loading="lazy" alt="Asset giấy cắt towers/tower_25d_paladin_keep.png"></div></div></div>
+          <div class="foot"><a href="towers/tower_25d_paladin_keep.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/towers_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="towers" data-search="towers/tower_25d_storm_pylon.png">
+          <div class="name">towers/tower_25d_storm_pylon.png <small>36×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/towers/tower_25d_storm_pylon.png" loading="lazy" alt="Asset gốc towers/tower_25d_storm_pylon.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="towers/tower_25d_storm_pylon.png" loading="lazy" alt="Asset giấy cắt towers/tower_25d_storm_pylon.png"></div></div></div>
+          <div class="foot"><a href="towers/tower_25d_storm_pylon.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/towers_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="towers" data-search="towers/tower_25d_tax_bastion.png">
+          <div class="name">towers/tower_25d_tax_bastion.png <small>36×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/towers/tower_25d_tax_bastion.png" loading="lazy" alt="Asset gốc towers/tower_25d_tax_bastion.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="towers/tower_25d_tax_bastion.png" loading="lazy" alt="Asset giấy cắt towers/tower_25d_tax_bastion.png"></div></div></div>
+          <div class="foot"><a href="towers/tower_25d_tax_bastion.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/towers_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/btn_center_icon.png">
+          <div class="name">ui/btn_center_icon.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/btn_center_icon.png" loading="lazy" alt="Asset gốc ui/btn_center_icon.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/btn_center_icon.png" loading="lazy" alt="Asset giấy cắt ui/btn_center_icon.png"></div></div></div>
+          <div class="foot"><a href="ui/btn_center_icon.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/btn_center_icon_hover.png">
+          <div class="name">ui/btn_center_icon_hover.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/btn_center_icon_hover.png" loading="lazy" alt="Asset gốc ui/btn_center_icon_hover.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/btn_center_icon_hover.png" loading="lazy" alt="Asset giấy cắt ui/btn_center_icon_hover.png"></div></div></div>
+          <div class="foot"><a href="ui/btn_center_icon_hover.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/btn_collapse_left.png">
+          <div class="name">ui/btn_collapse_left.png <small>26×26</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/btn_collapse_left.png" loading="lazy" alt="Asset gốc ui/btn_collapse_left.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/btn_collapse_left.png" loading="lazy" alt="Asset giấy cắt ui/btn_collapse_left.png"></div></div></div>
+          <div class="foot"><a href="ui/btn_collapse_left.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_027_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/btn_expand_right.png">
+          <div class="name">ui/btn_expand_right.png <small>26×26</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/btn_expand_right.png" loading="lazy" alt="Asset gốc ui/btn_expand_right.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/btn_expand_right.png" loading="lazy" alt="Asset giấy cắt ui/btn_expand_right.png"></div></div></div>
+          <div class="foot"><a href="ui/btn_expand_right.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_027_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/btn_hud_pause.png">
+          <div class="name">ui/btn_hud_pause.png <small>26×26</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/btn_hud_pause.png" loading="lazy" alt="Asset gốc ui/btn_hud_pause.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/btn_hud_pause.png" loading="lazy" alt="Asset giấy cắt ui/btn_hud_pause.png"></div></div></div>
+          <div class="foot"><a href="ui/btn_hud_pause.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_027_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/btn_hud_play.png">
+          <div class="name">ui/btn_hud_play.png <small>26×26</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/btn_hud_play.png" loading="lazy" alt="Asset gốc ui/btn_hud_play.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/btn_hud_play.png" loading="lazy" alt="Asset giấy cắt ui/btn_hud_play.png"></div></div></div>
+          <div class="foot"><a href="ui/btn_hud_play.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_027_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/btn_hud_restart.png">
+          <div class="name">ui/btn_hud_restart.png <small>26×26</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/btn_hud_restart.png" loading="lazy" alt="Asset gốc ui/btn_hud_restart.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/btn_hud_restart.png" loading="lazy" alt="Asset giấy cắt ui/btn_hud_restart.png"></div></div></div>
+          <div class="foot"><a href="ui/btn_hud_restart.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_027_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/btn_hud_spd1.png">
+          <div class="name">ui/btn_hud_spd1.png <small>26×26</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/btn_hud_spd1.png" loading="lazy" alt="Asset gốc ui/btn_hud_spd1.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/btn_hud_spd1.png" loading="lazy" alt="Asset giấy cắt ui/btn_hud_spd1.png"></div></div></div>
+          <div class="foot"><a href="ui/btn_hud_spd1.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_027_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/btn_hud_spd2.png">
+          <div class="name">ui/btn_hud_spd2.png <small>26×26</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/btn_hud_spd2.png" loading="lazy" alt="Asset gốc ui/btn_hud_spd2.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/btn_hud_spd2.png" loading="lazy" alt="Asset giấy cắt ui/btn_hud_spd2.png"></div></div></div>
+          <div class="foot"><a href="ui/btn_hud_spd2.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_027_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/dock_bench.png">
+          <div class="name">ui/dock_bench.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/dock_bench.png" loading="lazy" alt="Asset gốc ui/dock_bench.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/dock_bench.png" loading="lazy" alt="Asset giấy cắt ui/dock_bench.png"></div></div></div>
+          <div class="foot"><a href="ui/dock_bench.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/ui_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/dock_forts.png">
+          <div class="name">ui/dock_forts.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/dock_forts.png" loading="lazy" alt="Asset gốc ui/dock_forts.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/dock_forts.png" loading="lazy" alt="Asset giấy cắt ui/dock_forts.png"></div></div></div>
+          <div class="foot"><a href="ui/dock_forts.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/ui_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/dock_gems.png">
+          <div class="name">ui/dock_gems.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/dock_gems.png" loading="lazy" alt="Asset gốc ui/dock_gems.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/dock_gems.png" loading="lazy" alt="Asset giấy cắt ui/dock_gems.png"></div></div></div>
+          <div class="foot"><a href="ui/dock_gems.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/ui_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/dock_heroes.png">
+          <div class="name">ui/dock_heroes.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/dock_heroes.png" loading="lazy" alt="Asset gốc ui/dock_heroes.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/dock_heroes.png" loading="lazy" alt="Asset giấy cắt ui/dock_heroes.png"></div></div></div>
+          <div class="foot"><a href="ui/dock_heroes.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/ui_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/dock_towers.png">
+          <div class="name">ui/dock_towers.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/dock_towers.png" loading="lazy" alt="Asset gốc ui/dock_towers.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/dock_towers.png" loading="lazy" alt="Asset giấy cắt ui/dock_towers.png"></div></div></div>
+          <div class="foot"><a href="ui/dock_towers.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/ui_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/dock_walls.png">
+          <div class="name">ui/dock_walls.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/dock_walls.png" loading="lazy" alt="Asset gốc ui/dock_walls.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/dock_walls.png" loading="lazy" alt="Asset giấy cắt ui/dock_walls.png"></div></div></div>
+          <div class="foot"><a href="ui/dock_walls.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/ui_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/gamble_cabinet_9patch.png">
+          <div class="name">ui/gamble_cabinet_9patch.png <small>64×64</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/gamble_cabinet_9patch.png" loading="lazy" alt="Asset gốc ui/gamble_cabinet_9patch.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/gamble_cabinet_9patch.png" loading="lazy" alt="Asset giấy cắt ui/gamble_cabinet_9patch.png"></div></div></div>
+          <div class="foot"><a href="ui/gamble_cabinet_9patch.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/gamble_chute_plate.png">
+          <div class="name">ui/gamble_chute_plate.png <small>120×22</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/gamble_chute_plate.png" loading="lazy" alt="Asset gốc ui/gamble_chute_plate.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/gamble_chute_plate.png" loading="lazy" alt="Asset giấy cắt ui/gamble_chute_plate.png"></div></div></div>
+          <div class="foot"><a href="ui/gamble_chute_plate.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_027_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/gamble_cost_plaque.png">
+          <div class="name">ui/gamble_cost_plaque.png <small>44×18</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/gamble_cost_plaque.png" loading="lazy" alt="Asset gốc ui/gamble_cost_plaque.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/gamble_cost_plaque.png" loading="lazy" alt="Asset giấy cắt ui/gamble_cost_plaque.png"></div></div></div>
+          <div class="foot"><a href="ui/gamble_cost_plaque.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/gamble_cost_scroll.png">
+          <div class="name">ui/gamble_cost_scroll.png <small>44×22</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/gamble_cost_scroll.png" loading="lazy" alt="Asset gốc ui/gamble_cost_scroll.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/gamble_cost_scroll.png" loading="lazy" alt="Asset giấy cắt ui/gamble_cost_scroll.png"></div></div></div>
+          <div class="foot"><a href="ui/gamble_cost_scroll.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_027_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/gamble_crest_crown.png">
+          <div class="name">ui/gamble_crest_crown.png <small>96×24</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/gamble_crest_crown.png" loading="lazy" alt="Asset gốc ui/gamble_crest_crown.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/gamble_crest_crown.png" loading="lazy" alt="Asset giấy cắt ui/gamble_crest_crown.png"></div></div></div>
+          <div class="foot"><a href="ui/gamble_crest_crown.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/gamble_header_full.png">
+          <div class="name">ui/gamble_header_full.png <small>184×44</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/gamble_header_full.png" loading="lazy" alt="Asset gốc ui/gamble_header_full.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/gamble_header_full.png" loading="lazy" alt="Asset giấy cắt ui/gamble_header_full.png"></div></div></div>
+          <div class="foot"><a href="ui/gamble_header_full.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_027_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/gamble_lever_knob.png">
+          <div class="name">ui/gamble_lever_knob.png <small>24×24</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/gamble_lever_knob.png" loading="lazy" alt="Asset gốc ui/gamble_lever_knob.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/gamble_lever_knob.png" loading="lazy" alt="Asset giấy cắt ui/gamble_lever_knob.png"></div></div></div>
+          <div class="foot"><a href="ui/gamble_lever_knob.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/gamble_lever_knob_disabled.png">
+          <div class="name">ui/gamble_lever_knob_disabled.png <small>24×24</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/gamble_lever_knob_disabled.png" loading="lazy" alt="Asset gốc ui/gamble_lever_knob_disabled.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/gamble_lever_knob_disabled.png" loading="lazy" alt="Asset giấy cắt ui/gamble_lever_knob_disabled.png"></div></div></div>
+          <div class="foot"><a href="ui/gamble_lever_knob_disabled.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/gamble_lever_mount.png">
+          <div class="name">ui/gamble_lever_mount.png <small>20×40</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/gamble_lever_mount.png" loading="lazy" alt="Asset gốc ui/gamble_lever_mount.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/gamble_lever_mount.png" loading="lazy" alt="Asset giấy cắt ui/gamble_lever_mount.png"></div></div></div>
+          <div class="foot"><a href="ui/gamble_lever_mount.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/gamble_reel_strip.png">
+          <div class="name">ui/gamble_reel_strip.png <small>48×64</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/gamble_reel_strip.png" loading="lazy" alt="Asset gốc ui/gamble_reel_strip.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/gamble_reel_strip.png" loading="lazy" alt="Asset giấy cắt ui/gamble_reel_strip.png"></div></div></div>
+          <div class="foot"><a href="ui/gamble_reel_strip.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/hud_air_badge.png">
+          <div class="name">ui/hud_air_badge.png <small>36×20</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/hud_air_badge.png" loading="lazy" alt="Asset gốc ui/hud_air_badge.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/hud_air_badge.png" loading="lazy" alt="Asset giấy cắt ui/hud_air_badge.png"></div></div></div>
+          <div class="foot"><a href="ui/hud_air_badge.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/hud_wave_medallion_day.png">
+          <div class="name">ui/hud_wave_medallion_day.png <small>96×110</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/hud_wave_medallion_day.png" loading="lazy" alt="Asset gốc ui/hud_wave_medallion_day.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/hud_wave_medallion_day.png" loading="lazy" alt="Asset giấy cắt ui/hud_wave_medallion_day.png"></div></div></div>
+          <div class="foot"><a href="ui/hud_wave_medallion_day.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/hud_wave_medallion_night.png">
+          <div class="name">ui/hud_wave_medallion_night.png <small>96×110</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/hud_wave_medallion_night.png" loading="lazy" alt="Asset gốc ui/hud_wave_medallion_night.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/hud_wave_medallion_night.png" loading="lazy" alt="Asset giấy cắt ui/hud_wave_medallion_night.png"></div></div></div>
+          <div class="foot"><a href="ui/hud_wave_medallion_night.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ico_book.png">
+          <div class="name">ui/ico_book.png <small>16×16</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ico_book.png" loading="lazy" alt="Asset gốc ui/ico_book.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ico_book.png" loading="lazy" alt="Asset giấy cắt ui/ico_book.png"></div></div></div>
+          <div class="foot"><a href="ui/ico_book.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_027_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ico_debt_skull.png">
+          <div class="name">ui/ico_debt_skull.png <small>16×16</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ico_debt_skull.png" loading="lazy" alt="Asset gốc ui/ico_debt_skull.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ico_debt_skull.png" loading="lazy" alt="Asset giấy cắt ui/ico_debt_skull.png"></div></div></div>
+          <div class="foot"><a href="ui/ico_debt_skull.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_027_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ico_dice.png">
+          <div class="name">ui/ico_dice.png <small>16×16</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ico_dice.png" loading="lazy" alt="Asset gốc ui/ico_dice.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ico_dice.png" loading="lazy" alt="Asset giấy cắt ui/ico_dice.png"></div></div></div>
+          <div class="foot"><a href="ui/ico_dice.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_027_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ico_gold.png">
+          <div class="name">ui/ico_gold.png <small>16×16</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ico_gold.png" loading="lazy" alt="Asset gốc ui/ico_gold.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ico_gold.png" loading="lazy" alt="Asset giấy cắt ui/ico_gold.png"></div></div></div>
+          <div class="foot"><a href="ui/ico_gold.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/ui_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ico_heart.png">
+          <div class="name">ui/ico_heart.png <small>16×16</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ico_heart.png" loading="lazy" alt="Asset gốc ui/ico_heart.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ico_heart.png" loading="lazy" alt="Asset giấy cắt ui/ico_heart.png"></div></div></div>
+          <div class="foot"><a href="ui/ico_heart.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ico_hourglass.png">
+          <div class="name">ui/ico_hourglass.png <small>16×16</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ico_hourglass.png" loading="lazy" alt="Asset gốc ui/ico_hourglass.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ico_hourglass.png" loading="lazy" alt="Asset giấy cắt ui/ico_hourglass.png"></div></div></div>
+          <div class="foot"><a href="ui/ico_hourglass.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_027_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ico_mana.png">
+          <div class="name">ui/ico_mana.png <small>16×16</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ico_mana.png" loading="lazy" alt="Asset gốc ui/ico_mana.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ico_mana.png" loading="lazy" alt="Asset giấy cắt ui/ico_mana.png"></div></div></div>
+          <div class="foot"><a href="ui/ico_mana.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/ui_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ico_remove.png">
+          <div class="name">ui/ico_remove.png <small>16×16</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ico_remove.png" loading="lazy" alt="Asset gốc ui/ico_remove.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ico_remove.png" loading="lazy" alt="Asset giấy cắt ui/ico_remove.png"></div></div></div>
+          <div class="foot"><a href="ui/ico_remove.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_027_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ico_reroll.png">
+          <div class="name">ui/ico_reroll.png <small>16×16</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ico_reroll.png" loading="lazy" alt="Asset gốc ui/ico_reroll.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ico_reroll.png" loading="lazy" alt="Asset giấy cắt ui/ico_reroll.png"></div></div></div>
+          <div class="foot"><a href="ui/ico_reroll.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_027_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ico_star_off.png">
+          <div class="name">ui/ico_star_off.png <small>12×12</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ico_star_off.png" loading="lazy" alt="Asset gốc ui/ico_star_off.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ico_star_off.png" loading="lazy" alt="Asset giấy cắt ui/ico_star_off.png"></div></div></div>
+          <div class="foot"><a href="ui/ico_star_off.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_028_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ico_star_on.png">
+          <div class="name">ui/ico_star_on.png <small>12×12</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ico_star_on.png" loading="lazy" alt="Asset gốc ui/ico_star_on.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ico_star_on.png" loading="lazy" alt="Asset giấy cắt ui/ico_star_on.png"></div></div></div>
+          <div class="foot"><a href="ui/ico_star_on.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_028_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ico_stat_armor.png">
+          <div class="name">ui/ico_stat_armor.png <small>12×12</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ico_stat_armor.png" loading="lazy" alt="Asset gốc ui/ico_stat_armor.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ico_stat_armor.png" loading="lazy" alt="Asset giấy cắt ui/ico_stat_armor.png"></div></div></div>
+          <div class="foot"><a href="ui/ico_stat_armor.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_028_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ico_stat_atk.png">
+          <div class="name">ui/ico_stat_atk.png <small>12×12</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ico_stat_atk.png" loading="lazy" alt="Asset gốc ui/ico_stat_atk.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ico_stat_atk.png" loading="lazy" alt="Asset giấy cắt ui/ico_stat_atk.png"></div></div></div>
+          <div class="foot"><a href="ui/ico_stat_atk.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_028_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ico_stat_hp.png">
+          <div class="name">ui/ico_stat_hp.png <small>12×12</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ico_stat_hp.png" loading="lazy" alt="Asset gốc ui/ico_stat_hp.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ico_stat_hp.png" loading="lazy" alt="Asset giấy cắt ui/ico_stat_hp.png"></div></div></div>
+          <div class="foot"><a href="ui/ico_stat_hp.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_028_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ico_stat_mana.png">
+          <div class="name">ui/ico_stat_mana.png <small>12×12</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ico_stat_mana.png" loading="lazy" alt="Asset gốc ui/ico_stat_mana.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ico_stat_mana.png" loading="lazy" alt="Asset giấy cắt ui/ico_stat_mana.png"></div></div></div>
+          <div class="foot"><a href="ui/ico_stat_mana.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_028_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ico_stat_rng.png">
+          <div class="name">ui/ico_stat_rng.png <small>12×12</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ico_stat_rng.png" loading="lazy" alt="Asset gốc ui/ico_stat_rng.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ico_stat_rng.png" loading="lazy" alt="Asset giấy cắt ui/ico_stat_rng.png"></div></div></div>
+          <div class="foot"><a href="ui/ico_stat_rng.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_028_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ico_stat_spd.png">
+          <div class="name">ui/ico_stat_spd.png <small>12×12</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ico_stat_spd.png" loading="lazy" alt="Asset gốc ui/ico_stat_spd.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ico_stat_spd.png" loading="lazy" alt="Asset giấy cắt ui/ico_stat_spd.png"></div></div></div>
+          <div class="foot"><a href="ui/ico_stat_spd.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_028_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ico_stone.png">
+          <div class="name">ui/ico_stone.png <small>16×16</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ico_stone.png" loading="lazy" alt="Asset gốc ui/ico_stone.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ico_stone.png" loading="lazy" alt="Asset giấy cắt ui/ico_stone.png"></div></div></div>
+          <div class="foot"><a href="ui/ico_stone.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/ui_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ico_swords.png">
+          <div class="name">ui/ico_swords.png <small>16×16</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ico_swords.png" loading="lazy" alt="Asset gốc ui/ico_swords.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ico_swords.png" loading="lazy" alt="Asset giấy cắt ui/ico_swords.png"></div></div></div>
+          <div class="foot"><a href="ui/ico_swords.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_028_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ico_tax_scroll.png">
+          <div class="name">ui/ico_tax_scroll.png <small>16×16</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ico_tax_scroll.png" loading="lazy" alt="Asset gốc ui/ico_tax_scroll.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ico_tax_scroll.png" loading="lazy" alt="Asset giấy cắt ui/ico_tax_scroll.png"></div></div></div>
+          <div class="foot"><a href="ui/ico_tax_scroll.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_028_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ico_w_dusk.png">
+          <div class="name">ui/ico_w_dusk.png <small>16×16</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ico_w_dusk.png" loading="lazy" alt="Asset gốc ui/ico_w_dusk.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ico_w_dusk.png" loading="lazy" alt="Asset giấy cắt ui/ico_w_dusk.png"></div></div></div>
+          <div class="foot"><a href="ui/ico_w_dusk.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/ui_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ico_w_rain.png">
+          <div class="name">ui/ico_w_rain.png <small>16×16</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ico_w_rain.png" loading="lazy" alt="Asset gốc ui/ico_w_rain.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ico_w_rain.png" loading="lazy" alt="Asset giấy cắt ui/ico_w_rain.png"></div></div></div>
+          <div class="foot"><a href="ui/ico_w_rain.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/ui_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ico_w_snow.png">
+          <div class="name">ui/ico_w_snow.png <small>16×16</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ico_w_snow.png" loading="lazy" alt="Asset gốc ui/ico_w_snow.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ico_w_snow.png" loading="lazy" alt="Asset giấy cắt ui/ico_w_snow.png"></div></div></div>
+          <div class="foot"><a href="ui/ico_w_snow.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/ui_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ico_w_storm.png">
+          <div class="name">ui/ico_w_storm.png <small>16×16</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ico_w_storm.png" loading="lazy" alt="Asset gốc ui/ico_w_storm.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ico_w_storm.png" loading="lazy" alt="Asset giấy cắt ui/ico_w_storm.png"></div></div></div>
+          <div class="foot"><a href="ui/ico_w_storm.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/ui_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ico_w_sunny.png">
+          <div class="name">ui/ico_w_sunny.png <small>16×16</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ico_w_sunny.png" loading="lazy" alt="Asset gốc ui/ico_w_sunny.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ico_w_sunny.png" loading="lazy" alt="Asset giấy cắt ui/ico_w_sunny.png"></div></div></div>
+          <div class="foot"><a href="ui/ico_w_sunny.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/ui_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ico_wood.png">
+          <div class="name">ui/ico_wood.png <small>16×16</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ico_wood.png" loading="lazy" alt="Asset gốc ui/ico_wood.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ico_wood.png" loading="lazy" alt="Asset giấy cắt ui/ico_wood.png"></div></div></div>
+          <div class="foot"><a href="ui/ico_wood.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/ui_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/tab_deck.png">
+          <div class="name">ui/tab_deck.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/tab_deck.png" loading="lazy" alt="Asset gốc ui/tab_deck.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/tab_deck.png" loading="lazy" alt="Asset giấy cắt ui/tab_deck.png"></div></div></div>
+          <div class="foot"><a href="ui/tab_deck.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/ui_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/tab_dock_bench_off.png">
+          <div class="name">ui/tab_dock_bench_off.png <small>48×38</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/tab_dock_bench_off.png" loading="lazy" alt="Asset gốc ui/tab_dock_bench_off.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/tab_dock_bench_off.png" loading="lazy" alt="Asset giấy cắt ui/tab_dock_bench_off.png"></div></div></div>
+          <div class="foot"><a href="ui/tab_dock_bench_off.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_028_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/tab_dock_bench_on.png">
+          <div class="name">ui/tab_dock_bench_on.png <small>48×38</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/tab_dock_bench_on.png" loading="lazy" alt="Asset gốc ui/tab_dock_bench_on.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/tab_dock_bench_on.png" loading="lazy" alt="Asset giấy cắt ui/tab_dock_bench_on.png"></div></div></div>
+          <div class="foot"><a href="ui/tab_dock_bench_on.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_028_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/tab_dock_forts_off.png">
+          <div class="name">ui/tab_dock_forts_off.png <small>48×38</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/tab_dock_forts_off.png" loading="lazy" alt="Asset gốc ui/tab_dock_forts_off.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/tab_dock_forts_off.png" loading="lazy" alt="Asset giấy cắt ui/tab_dock_forts_off.png"></div></div></div>
+          <div class="foot"><a href="ui/tab_dock_forts_off.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_028_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/tab_dock_forts_on.png">
+          <div class="name">ui/tab_dock_forts_on.png <small>48×38</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/tab_dock_forts_on.png" loading="lazy" alt="Asset gốc ui/tab_dock_forts_on.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/tab_dock_forts_on.png" loading="lazy" alt="Asset giấy cắt ui/tab_dock_forts_on.png"></div></div></div>
+          <div class="foot"><a href="ui/tab_dock_forts_on.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_028_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/tab_dock_gems_off.png">
+          <div class="name">ui/tab_dock_gems_off.png <small>48×38</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/tab_dock_gems_off.png" loading="lazy" alt="Asset gốc ui/tab_dock_gems_off.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/tab_dock_gems_off.png" loading="lazy" alt="Asset giấy cắt ui/tab_dock_gems_off.png"></div></div></div>
+          <div class="foot"><a href="ui/tab_dock_gems_off.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_028_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/tab_dock_gems_on.png">
+          <div class="name">ui/tab_dock_gems_on.png <small>48×38</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/tab_dock_gems_on.png" loading="lazy" alt="Asset gốc ui/tab_dock_gems_on.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/tab_dock_gems_on.png" loading="lazy" alt="Asset giấy cắt ui/tab_dock_gems_on.png"></div></div></div>
+          <div class="foot"><a href="ui/tab_dock_gems_on.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_028_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/tab_dock_towers_off.png">
+          <div class="name">ui/tab_dock_towers_off.png <small>48×38</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/tab_dock_towers_off.png" loading="lazy" alt="Asset gốc ui/tab_dock_towers_off.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/tab_dock_towers_off.png" loading="lazy" alt="Asset giấy cắt ui/tab_dock_towers_off.png"></div></div></div>
+          <div class="foot"><a href="ui/tab_dock_towers_off.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_029_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/tab_dock_towers_on.png">
+          <div class="name">ui/tab_dock_towers_on.png <small>48×38</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/tab_dock_towers_on.png" loading="lazy" alt="Asset gốc ui/tab_dock_towers_on.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/tab_dock_towers_on.png" loading="lazy" alt="Asset giấy cắt ui/tab_dock_towers_on.png"></div></div></div>
+          <div class="foot"><a href="ui/tab_dock_towers_on.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_029_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/tab_dock_walls_off.png">
+          <div class="name">ui/tab_dock_walls_off.png <small>48×38</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/tab_dock_walls_off.png" loading="lazy" alt="Asset gốc ui/tab_dock_walls_off.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/tab_dock_walls_off.png" loading="lazy" alt="Asset giấy cắt ui/tab_dock_walls_off.png"></div></div></div>
+          <div class="foot"><a href="ui/tab_dock_walls_off.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_029_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/tab_dock_walls_on.png">
+          <div class="name">ui/tab_dock_walls_on.png <small>48×38</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/tab_dock_walls_on.png" loading="lazy" alt="Asset gốc ui/tab_dock_walls_on.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/tab_dock_walls_on.png" loading="lazy" alt="Asset giấy cắt ui/tab_dock_walls_on.png"></div></div></div>
+          <div class="foot"><a href="ui/tab_dock_walls_on.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_029_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/tab_gamble.png">
+          <div class="name">ui/tab_gamble.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/tab_gamble.png" loading="lazy" alt="Asset gốc ui/tab_gamble.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/tab_gamble.png" loading="lazy" alt="Asset giấy cắt ui/tab_gamble.png"></div></div></div>
+          <div class="foot"><a href="ui/tab_gamble.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/ui_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/tab_left_deck_off.png">
+          <div class="name">ui/tab_left_deck_off.png <small>48×38</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/tab_left_deck_off.png" loading="lazy" alt="Asset gốc ui/tab_left_deck_off.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/tab_left_deck_off.png" loading="lazy" alt="Asset giấy cắt ui/tab_left_deck_off.png"></div></div></div>
+          <div class="foot"><a href="ui/tab_left_deck_off.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_029_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/tab_left_deck_on.png">
+          <div class="name">ui/tab_left_deck_on.png <small>48×38</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/tab_left_deck_on.png" loading="lazy" alt="Asset gốc ui/tab_left_deck_on.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/tab_left_deck_on.png" loading="lazy" alt="Asset giấy cắt ui/tab_left_deck_on.png"></div></div></div>
+          <div class="foot"><a href="ui/tab_left_deck_on.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_029_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/tab_left_gamble_off.png">
+          <div class="name">ui/tab_left_gamble_off.png <small>48×38</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/tab_left_gamble_off.png" loading="lazy" alt="Asset gốc ui/tab_left_gamble_off.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/tab_left_gamble_off.png" loading="lazy" alt="Asset giấy cắt ui/tab_left_gamble_off.png"></div></div></div>
+          <div class="foot"><a href="ui/tab_left_gamble_off.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_029_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/tab_left_gamble_on.png">
+          <div class="name">ui/tab_left_gamble_on.png <small>48×38</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/tab_left_gamble_on.png" loading="lazy" alt="Asset gốc ui/tab_left_gamble_on.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/tab_left_gamble_on.png" loading="lazy" alt="Asset giấy cắt ui/tab_left_gamble_on.png"></div></div></div>
+          <div class="foot"><a href="ui/tab_left_gamble_on.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_029_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/tab_left_shop_off.png">
+          <div class="name">ui/tab_left_shop_off.png <small>48×38</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/tab_left_shop_off.png" loading="lazy" alt="Asset gốc ui/tab_left_shop_off.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/tab_left_shop_off.png" loading="lazy" alt="Asset giấy cắt ui/tab_left_shop_off.png"></div></div></div>
+          <div class="foot"><a href="ui/tab_left_shop_off.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_029_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/tab_left_shop_on.png">
+          <div class="name">ui/tab_left_shop_on.png <small>48×38</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/tab_left_shop_on.png" loading="lazy" alt="Asset gốc ui/tab_left_shop_on.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/tab_left_shop_on.png" loading="lazy" alt="Asset giấy cắt ui/tab_left_shop_on.png"></div></div></div>
+          <div class="foot"><a href="ui/tab_left_shop_on.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_029_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/tab_left_tax_off.png">
+          <div class="name">ui/tab_left_tax_off.png <small>48×38</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/tab_left_tax_off.png" loading="lazy" alt="Asset gốc ui/tab_left_tax_off.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/tab_left_tax_off.png" loading="lazy" alt="Asset giấy cắt ui/tab_left_tax_off.png"></div></div></div>
+          <div class="foot"><a href="ui/tab_left_tax_off.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_029_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/tab_left_tax_on.png">
+          <div class="name">ui/tab_left_tax_on.png <small>48×38</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/tab_left_tax_on.png" loading="lazy" alt="Asset gốc ui/tab_left_tax_on.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/tab_left_tax_on.png" loading="lazy" alt="Asset giấy cắt ui/tab_left_tax_on.png"></div></div></div>
+          <div class="foot"><a href="ui/tab_left_tax_on.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_029_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/tab_shop.png">
+          <div class="name">ui/tab_shop.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/tab_shop.png" loading="lazy" alt="Asset gốc ui/tab_shop.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/tab_shop.png" loading="lazy" alt="Asset giấy cắt ui/tab_shop.png"></div></div></div>
+          <div class="foot"><a href="ui/tab_shop.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/ui_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/tab_tax.png">
+          <div class="name">ui/tab_tax.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/tab_tax.png" loading="lazy" alt="Asset gốc ui/tab_tax.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/tab_tax.png" loading="lazy" alt="Asset giấy cắt ui/tab_tax.png"></div></div></div>
+          <div class="foot"><a href="ui/tab_tax.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/ui_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_backdrop_tile.png">
+          <div class="name">ui/ui_backdrop_tile.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_backdrop_tile.png" loading="lazy" alt="Asset gốc ui/ui_backdrop_tile.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_backdrop_tile.png" loading="lazy" alt="Asset giấy cắt ui/ui_backdrop_tile.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_backdrop_tile.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_029_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_btn_amber_hover.png">
+          <div class="name">ui/ui_btn_amber_hover.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_btn_amber_hover.png" loading="lazy" alt="Asset gốc ui/ui_btn_amber_hover.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_btn_amber_hover.png" loading="lazy" alt="Asset giấy cắt ui/ui_btn_amber_hover.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_btn_amber_hover.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_btn_amber_normal.png">
+          <div class="name">ui/ui_btn_amber_normal.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_btn_amber_normal.png" loading="lazy" alt="Asset gốc ui/ui_btn_amber_normal.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_btn_amber_normal.png" loading="lazy" alt="Asset giấy cắt ui/ui_btn_amber_normal.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_btn_amber_normal.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_btn_amber_pressed.png">
+          <div class="name">ui/ui_btn_amber_pressed.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_btn_amber_pressed.png" loading="lazy" alt="Asset gốc ui/ui_btn_amber_pressed.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_btn_amber_pressed.png" loading="lazy" alt="Asset giấy cắt ui/ui_btn_amber_pressed.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_btn_amber_pressed.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_btn_battle_cta_hover.png">
+          <div class="name">ui/ui_btn_battle_cta_hover.png <small>48×36</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_btn_battle_cta_hover.png" loading="lazy" alt="Asset gốc ui/ui_btn_battle_cta_hover.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_btn_battle_cta_hover.png" loading="lazy" alt="Asset giấy cắt ui/ui_btn_battle_cta_hover.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_btn_battle_cta_hover.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_029_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_btn_battle_cta_normal.png">
+          <div class="name">ui/ui_btn_battle_cta_normal.png <small>48×36</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_btn_battle_cta_normal.png" loading="lazy" alt="Asset gốc ui/ui_btn_battle_cta_normal.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_btn_battle_cta_normal.png" loading="lazy" alt="Asset giấy cắt ui/ui_btn_battle_cta_normal.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_btn_battle_cta_normal.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_029_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_btn_battle_cta_pressed.png">
+          <div class="name">ui/ui_btn_battle_cta_pressed.png <small>48×36</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_btn_battle_cta_pressed.png" loading="lazy" alt="Asset gốc ui/ui_btn_battle_cta_pressed.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_btn_battle_cta_pressed.png" loading="lazy" alt="Asset giấy cắt ui/ui_btn_battle_cta_pressed.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_btn_battle_cta_pressed.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_029_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_btn_crimson_hover.png">
+          <div class="name">ui/ui_btn_crimson_hover.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_btn_crimson_hover.png" loading="lazy" alt="Asset gốc ui/ui_btn_crimson_hover.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_btn_crimson_hover.png" loading="lazy" alt="Asset giấy cắt ui/ui_btn_crimson_hover.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_btn_crimson_hover.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_btn_crimson_normal.png">
+          <div class="name">ui/ui_btn_crimson_normal.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_btn_crimson_normal.png" loading="lazy" alt="Asset gốc ui/ui_btn_crimson_normal.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_btn_crimson_normal.png" loading="lazy" alt="Asset giấy cắt ui/ui_btn_crimson_normal.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_btn_crimson_normal.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_btn_crimson_pressed.png">
+          <div class="name">ui/ui_btn_crimson_pressed.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_btn_crimson_pressed.png" loading="lazy" alt="Asset gốc ui/ui_btn_crimson_pressed.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_btn_crimson_pressed.png" loading="lazy" alt="Asset giấy cắt ui/ui_btn_crimson_pressed.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_btn_crimson_pressed.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_btn_cta_hover.png">
+          <div class="name">ui/ui_btn_cta_hover.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_btn_cta_hover.png" loading="lazy" alt="Asset gốc ui/ui_btn_cta_hover.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_btn_cta_hover.png" loading="lazy" alt="Asset giấy cắt ui/ui_btn_cta_hover.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_btn_cta_hover.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_btn_cta_normal.png">
+          <div class="name">ui/ui_btn_cta_normal.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_btn_cta_normal.png" loading="lazy" alt="Asset gốc ui/ui_btn_cta_normal.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_btn_cta_normal.png" loading="lazy" alt="Asset giấy cắt ui/ui_btn_cta_normal.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_btn_cta_normal.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_btn_cta_pressed.png">
+          <div class="name">ui/ui_btn_cta_pressed.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_btn_cta_pressed.png" loading="lazy" alt="Asset gốc ui/ui_btn_cta_pressed.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_btn_cta_pressed.png" loading="lazy" alt="Asset giấy cắt ui/ui_btn_cta_pressed.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_btn_cta_pressed.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_btn_tintable_disabled.png">
+          <div class="name">ui/ui_btn_tintable_disabled.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_btn_tintable_disabled.png" loading="lazy" alt="Asset gốc ui/ui_btn_tintable_disabled.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_btn_tintable_disabled.png" loading="lazy" alt="Asset giấy cắt ui/ui_btn_tintable_disabled.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_btn_tintable_disabled.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_btn_tintable_hover.png">
+          <div class="name">ui/ui_btn_tintable_hover.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_btn_tintable_hover.png" loading="lazy" alt="Asset gốc ui/ui_btn_tintable_hover.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_btn_tintable_hover.png" loading="lazy" alt="Asset giấy cắt ui/ui_btn_tintable_hover.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_btn_tintable_hover.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_btn_tintable_normal.png">
+          <div class="name">ui/ui_btn_tintable_normal.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_btn_tintable_normal.png" loading="lazy" alt="Asset gốc ui/ui_btn_tintable_normal.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_btn_tintable_normal.png" loading="lazy" alt="Asset giấy cắt ui/ui_btn_tintable_normal.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_btn_tintable_normal.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_btn_tintable_pressed.png">
+          <div class="name">ui/ui_btn_tintable_pressed.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_btn_tintable_pressed.png" loading="lazy" alt="Asset gốc ui/ui_btn_tintable_pressed.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_btn_tintable_pressed.png" loading="lazy" alt="Asset giấy cắt ui/ui_btn_tintable_pressed.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_btn_tintable_pressed.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_hud_chip_9patch.png">
+          <div class="name">ui/ui_hud_chip_9patch.png <small>24×24</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_hud_chip_9patch.png" loading="lazy" alt="Asset gốc ui/ui_hud_chip_9patch.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_hud_chip_9patch.png" loading="lazy" alt="Asset giấy cắt ui/ui_hud_chip_9patch.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_hud_chip_9patch.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_hud_chip_blue_9patch.png">
+          <div class="name">ui/ui_hud_chip_blue_9patch.png <small>24×24</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_hud_chip_blue_9patch.png" loading="lazy" alt="Asset gốc ui/ui_hud_chip_blue_9patch.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_hud_chip_blue_9patch.png" loading="lazy" alt="Asset giấy cắt ui/ui_hud_chip_blue_9patch.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_hud_chip_blue_9patch.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_hud_sep.png">
+          <div class="name">ui/ui_hud_sep.png <small>4×16</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_hud_sep.png" loading="lazy" alt="Asset gốc ui/ui_hud_sep.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_hud_sep.png" loading="lazy" alt="Asset giấy cắt ui/ui_hud_sep.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_hud_sep.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_030_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_panel_dark_9patch.png">
+          <div class="name">ui/ui_panel_dark_9patch.png <small>48×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_panel_dark_9patch.png" loading="lazy" alt="Asset gốc ui/ui_panel_dark_9patch.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_panel_dark_9patch.png" loading="lazy" alt="Asset giấy cắt ui/ui_panel_dark_9patch.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_panel_dark_9patch.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_panel_gold_9patch.png">
+          <div class="name">ui/ui_panel_gold_9patch.png <small>48×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_panel_gold_9patch.png" loading="lazy" alt="Asset gốc ui/ui_panel_gold_9patch.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_panel_gold_9patch.png" loading="lazy" alt="Asset giấy cắt ui/ui_panel_gold_9patch.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_panel_gold_9patch.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_panel_inset_9patch.png">
+          <div class="name">ui/ui_panel_inset_9patch.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_panel_inset_9patch.png" loading="lazy" alt="Asset gốc ui/ui_panel_inset_9patch.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_panel_inset_9patch.png" loading="lazy" alt="Asset giấy cắt ui/ui_panel_inset_9patch.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_panel_inset_9patch.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_panel_tintable_9patch.png">
+          <div class="name">ui/ui_panel_tintable_9patch.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_panel_tintable_9patch.png" loading="lazy" alt="Asset gốc ui/ui_panel_tintable_9patch.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_panel_tintable_9patch.png" loading="lazy" alt="Asset giấy cắt ui/ui_panel_tintable_9patch.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_panel_tintable_9patch.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_panel_top_bar_9patch.png">
+          <div class="name">ui/ui_panel_top_bar_9patch.png <small>48×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_panel_top_bar_9patch.png" loading="lazy" alt="Asset gốc ui/ui_panel_top_bar_9patch.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_panel_top_bar_9patch.png" loading="lazy" alt="Asset giấy cắt ui/ui_panel_top_bar_9patch.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_panel_top_bar_9patch.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_03_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_parchment_corner_tl.png">
+          <div class="name">ui/ui_parchment_corner_tl.png <small>24×24</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_parchment_corner_tl.png" loading="lazy" alt="Asset gốc ui/ui_parchment_corner_tl.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_parchment_corner_tl.png" loading="lazy" alt="Asset giấy cắt ui/ui_parchment_corner_tl.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_parchment_corner_tl.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_030_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_parchment_frame_9patch.png">
+          <div class="name">ui/ui_parchment_frame_9patch.png <small>64×64</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_parchment_frame_9patch.png" loading="lazy" alt="Asset gốc ui/ui_parchment_frame_9patch.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_parchment_frame_9patch.png" loading="lazy" alt="Asset giấy cắt ui/ui_parchment_frame_9patch.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_parchment_frame_9patch.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_03_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_relic_indent_9patch.png">
+          <div class="name">ui/ui_relic_indent_9patch.png <small>24×24</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_relic_indent_9patch.png" loading="lazy" alt="Asset gốc ui/ui_relic_indent_9patch.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_relic_indent_9patch.png" loading="lazy" alt="Asset giấy cắt ui/ui_relic_indent_9patch.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_relic_indent_9patch.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_030_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_relic_shelf_9patch.png">
+          <div class="name">ui/ui_relic_shelf_9patch.png <small>48×48</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_relic_shelf_9patch.png" loading="lazy" alt="Asset gốc ui/ui_relic_shelf_9patch.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_relic_shelf_9patch.png" loading="lazy" alt="Asset giấy cắt ui/ui_relic_shelf_9patch.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_relic_shelf_9patch.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_030_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_slot_cell_9patch.png">
+          <div class="name">ui/ui_slot_cell_9patch.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_slot_cell_9patch.png" loading="lazy" alt="Asset gốc ui/ui_slot_cell_9patch.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_slot_cell_9patch.png" loading="lazy" alt="Asset giấy cắt ui/ui_slot_cell_9patch.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_slot_cell_9patch.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_03_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_tab_active_9patch.png">
+          <div class="name">ui/ui_tab_active_9patch.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_tab_active_9patch.png" loading="lazy" alt="Asset gốc ui/ui_tab_active_9patch.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_tab_active_9patch.png" loading="lazy" alt="Asset giấy cắt ui/ui_tab_active_9patch.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_tab_active_9patch.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_03_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_tab_inactive_9patch.png">
+          <div class="name">ui/ui_tab_inactive_9patch.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_tab_inactive_9patch.png" loading="lazy" alt="Asset gốc ui/ui_tab_inactive_9patch.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_tab_inactive_9patch.png" loading="lazy" alt="Asset giấy cắt ui/ui_tab_inactive_9patch.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_tab_inactive_9patch.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/add_ui_03_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_tooltip_ink_9patch.png">
+          <div class="name">ui/ui_tooltip_ink_9patch.png <small>32×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_tooltip_ink_9patch.png" loading="lazy" alt="Asset gốc ui/ui_tooltip_ink_9patch.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_tooltip_ink_9patch.png" loading="lazy" alt="Asset giấy cắt ui/ui_tooltip_ink_9patch.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_tooltip_ink_9patch.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_030_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="ui" data-search="ui/ui_top_ribbon_9patch.png">
+          <div class="name">ui/ui_top_ribbon_9patch.png <small>64×32</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/ui/ui_top_ribbon_9patch.png" loading="lazy" alt="Asset gốc ui/ui_top_ribbon_9patch.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="ui/ui_top_ribbon_9patch.png" loading="lazy" alt="Asset giấy cắt ui/ui_top_ribbon_9patch.png"></div></div></div>
+          <div class="foot"><a href="ui/ui_top_ribbon_9patch.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/incremental_030_ui_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="units_25d" data-search="units_25d/aethel_healer_25d.png">
+          <div class="name">units_25d/aethel_healer_25d.png <small>40×40</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/units_25d/aethel_healer_25d.png" loading="lazy" alt="Asset gốc units_25d/aethel_healer_25d.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="units_25d/aethel_healer_25d.png" loading="lazy" alt="Asset giấy cắt units_25d/aethel_healer_25d.png"></div></div></div>
+          <div class="foot"><a href="units_25d/aethel_healer_25d.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/units_25d_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="units_25d" data-search="units_25d/aethel_hero_bram_25d.png">
+          <div class="name">units_25d/aethel_hero_bram_25d.png <small>40×40</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/units_25d/aethel_hero_bram_25d.png" loading="lazy" alt="Asset gốc units_25d/aethel_hero_bram_25d.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="units_25d/aethel_hero_bram_25d.png" loading="lazy" alt="Asset giấy cắt units_25d/aethel_hero_bram_25d.png"></div></div></div>
+          <div class="foot"><a href="units_25d/aethel_hero_bram_25d.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/units_25d_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="units_25d" data-search="units_25d/aethel_hero_lyra_25d.png">
+          <div class="name">units_25d/aethel_hero_lyra_25d.png <small>40×40</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/units_25d/aethel_hero_lyra_25d.png" loading="lazy" alt="Asset gốc units_25d/aethel_hero_lyra_25d.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="units_25d/aethel_hero_lyra_25d.png" loading="lazy" alt="Asset giấy cắt units_25d/aethel_hero_lyra_25d.png"></div></div></div>
+          <div class="foot"><a href="units_25d/aethel_hero_lyra_25d.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/units_25d_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="units_25d" data-search="units_25d/aethel_hero_lyra_sheet_25d.png">
+          <div class="name">units_25d/aethel_hero_lyra_sheet_25d.png <small>160×40</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/units_25d/aethel_hero_lyra_sheet_25d.png" loading="lazy" alt="Asset gốc units_25d/aethel_hero_lyra_sheet_25d.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="units_25d/aethel_hero_lyra_sheet_25d.png" loading="lazy" alt="Asset giấy cắt units_25d/aethel_hero_lyra_sheet_25d.png"></div></div></div>
+          <div class="foot"><a href="units_25d/aethel_hero_lyra_sheet_25d.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/sheet_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="units_25d" data-search="units_25d/aethel_hero_rogue_25d.png">
+          <div class="name">units_25d/aethel_hero_rogue_25d.png <small>40×40</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/units_25d/aethel_hero_rogue_25d.png" loading="lazy" alt="Asset gốc units_25d/aethel_hero_rogue_25d.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="units_25d/aethel_hero_rogue_25d.png" loading="lazy" alt="Asset giấy cắt units_25d/aethel_hero_rogue_25d.png"></div></div></div>
+          <div class="foot"><a href="units_25d/aethel_hero_rogue_25d.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/units_25d_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="units_25d" data-search="units_25d/aethel_hero_seraphina_25d.png">
+          <div class="name">units_25d/aethel_hero_seraphina_25d.png <small>40×40</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/units_25d/aethel_hero_seraphina_25d.png" loading="lazy" alt="Asset gốc units_25d/aethel_hero_seraphina_25d.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="units_25d/aethel_hero_seraphina_25d.png" loading="lazy" alt="Asset giấy cắt units_25d/aethel_hero_seraphina_25d.png"></div></div></div>
+          <div class="foot"><a href="units_25d/aethel_hero_seraphina_25d.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/units_25d_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="units_25d" data-search="units_25d/aethel_hero_sol_25d.png">
+          <div class="name">units_25d/aethel_hero_sol_25d.png <small>40×40</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/units_25d/aethel_hero_sol_25d.png" loading="lazy" alt="Asset gốc units_25d/aethel_hero_sol_25d.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="units_25d/aethel_hero_sol_25d.png" loading="lazy" alt="Asset giấy cắt units_25d/aethel_hero_sol_25d.png"></div></div></div>
+          <div class="foot"><a href="units_25d/aethel_hero_sol_25d.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/units_25d_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="units_25d" data-search="units_25d/aethel_hero_vanguard_25d.png">
+          <div class="name">units_25d/aethel_hero_vanguard_25d.png <small>40×40</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/units_25d/aethel_hero_vanguard_25d.png" loading="lazy" alt="Asset gốc units_25d/aethel_hero_vanguard_25d.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="units_25d/aethel_hero_vanguard_25d.png" loading="lazy" alt="Asset giấy cắt units_25d/aethel_hero_vanguard_25d.png"></div></div></div>
+          <div class="foot"><a href="units_25d/aethel_hero_vanguard_25d.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/units_25d_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="units_25d" data-search="units_25d/aethel_hero_vanguard_sheet_25d.png">
+          <div class="name">units_25d/aethel_hero_vanguard_sheet_25d.png <small>160×40</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/units_25d/aethel_hero_vanguard_sheet_25d.png" loading="lazy" alt="Asset gốc units_25d/aethel_hero_vanguard_sheet_25d.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="units_25d/aethel_hero_vanguard_sheet_25d.png" loading="lazy" alt="Asset giấy cắt units_25d/aethel_hero_vanguard_sheet_25d.png"></div></div></div>
+          <div class="foot"><a href="units_25d/aethel_hero_vanguard_sheet_25d.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/sheet_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="units_25d" data-search="units_25d/aethel_soldier_25d.png">
+          <div class="name">units_25d/aethel_soldier_25d.png <small>40×40</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/units_25d/aethel_soldier_25d.png" loading="lazy" alt="Asset gốc units_25d/aethel_soldier_25d.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="units_25d/aethel_soldier_25d.png" loading="lazy" alt="Asset giấy cắt units_25d/aethel_soldier_25d.png"></div></div></div>
+          <div class="foot"><a href="units_25d/aethel_soldier_25d.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/units_25d_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="units_25d" data-search="units_25d/builder_worker_25d.png">
+          <div class="name">units_25d/builder_worker_25d.png <small>40×40</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/units_25d/builder_worker_25d.png" loading="lazy" alt="Asset gốc units_25d/builder_worker_25d.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="units_25d/builder_worker_25d.png" loading="lazy" alt="Asset giấy cắt units_25d/builder_worker_25d.png"></div></div></div>
+          <div class="foot"><a href="units_25d/builder_worker_25d.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/units_25d_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="units_25d" data-search="units_25d/enemy_bat_rider_25d.png">
+          <div class="name">units_25d/enemy_bat_rider_25d.png <small>40×40</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/units_25d/enemy_bat_rider_25d.png" loading="lazy" alt="Asset gốc units_25d/enemy_bat_rider_25d.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="units_25d/enemy_bat_rider_25d.png" loading="lazy" alt="Asset giấy cắt units_25d/enemy_bat_rider_25d.png"></div></div></div>
+          <div class="foot"><a href="units_25d/enemy_bat_rider_25d.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/units_25d_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="units_25d" data-search="units_25d/enemy_bat_rider_sheet_25d.png">
+          <div class="name">units_25d/enemy_bat_rider_sheet_25d.png <small>160×40</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/units_25d/enemy_bat_rider_sheet_25d.png" loading="lazy" alt="Asset gốc units_25d/enemy_bat_rider_sheet_25d.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="units_25d/enemy_bat_rider_sheet_25d.png" loading="lazy" alt="Asset giấy cắt units_25d/enemy_bat_rider_sheet_25d.png"></div></div></div>
+          <div class="foot"><a href="units_25d/enemy_bat_rider_sheet_25d.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/sheet_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="units_25d" data-search="units_25d/enemy_battering_ram_25d.png">
+          <div class="name">units_25d/enemy_battering_ram_25d.png <small>56×56</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/units_25d/enemy_battering_ram_25d.png" loading="lazy" alt="Asset gốc units_25d/enemy_battering_ram_25d.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="units_25d/enemy_battering_ram_25d.png" loading="lazy" alt="Asset giấy cắt units_25d/enemy_battering_ram_25d.png"></div></div></div>
+          <div class="foot"><a href="units_25d/enemy_battering_ram_25d.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/units_25d_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="units_25d" data-search="units_25d/enemy_boss_dragon_25d.png">
+          <div class="name">units_25d/enemy_boss_dragon_25d.png <small>72×72</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/units_25d/enemy_boss_dragon_25d.png" loading="lazy" alt="Asset gốc units_25d/enemy_boss_dragon_25d.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="units_25d/enemy_boss_dragon_25d.png" loading="lazy" alt="Asset giấy cắt units_25d/enemy_boss_dragon_25d.png"></div></div></div>
+          <div class="foot"><a href="units_25d/enemy_boss_dragon_25d.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/units_25d_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="units_25d" data-search="units_25d/enemy_boss_orc_25d.png">
+          <div class="name">units_25d/enemy_boss_orc_25d.png <small>72×72</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/units_25d/enemy_boss_orc_25d.png" loading="lazy" alt="Asset gốc units_25d/enemy_boss_orc_25d.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="units_25d/enemy_boss_orc_25d.png" loading="lazy" alt="Asset giấy cắt units_25d/enemy_boss_orc_25d.png"></div></div></div>
+          <div class="foot"><a href="units_25d/enemy_boss_orc_25d.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/units_25d_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="units_25d" data-search="units_25d/enemy_dark_mage_25d.png">
+          <div class="name">units_25d/enemy_dark_mage_25d.png <small>40×40</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/units_25d/enemy_dark_mage_25d.png" loading="lazy" alt="Asset gốc units_25d/enemy_dark_mage_25d.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="units_25d/enemy_dark_mage_25d.png" loading="lazy" alt="Asset giấy cắt units_25d/enemy_dark_mage_25d.png"></div></div></div>
+          <div class="foot"><a href="units_25d/enemy_dark_mage_25d.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/units_25d_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="units_25d" data-search="units_25d/enemy_goblin_25d.png">
+          <div class="name">units_25d/enemy_goblin_25d.png <small>40×40</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/units_25d/enemy_goblin_25d.png" loading="lazy" alt="Asset gốc units_25d/enemy_goblin_25d.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="units_25d/enemy_goblin_25d.png" loading="lazy" alt="Asset giấy cắt units_25d/enemy_goblin_25d.png"></div></div></div>
+          <div class="foot"><a href="units_25d/enemy_goblin_25d.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/units_25d_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="units_25d" data-search="units_25d/enemy_goblin_sheet_25d.png">
+          <div class="name">units_25d/enemy_goblin_sheet_25d.png <small>160×40</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/units_25d/enemy_goblin_sheet_25d.png" loading="lazy" alt="Asset gốc units_25d/enemy_goblin_sheet_25d.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="units_25d/enemy_goblin_sheet_25d.png" loading="lazy" alt="Asset giấy cắt units_25d/enemy_goblin_sheet_25d.png"></div></div></div>
+          <div class="foot"><a href="units_25d/enemy_goblin_sheet_25d.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/sheet_02_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="units_25d" data-search="units_25d/enemy_iron_knight_25d.png">
+          <div class="name">units_25d/enemy_iron_knight_25d.png <small>40×40</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/units_25d/enemy_iron_knight_25d.png" loading="lazy" alt="Asset gốc units_25d/enemy_iron_knight_25d.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="units_25d/enemy_iron_knight_25d.png" loading="lazy" alt="Asset giấy cắt units_25d/enemy_iron_knight_25d.png"></div></div></div>
+          <div class="foot"><a href="units_25d/enemy_iron_knight_25d.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/units_25d_01_generated.png">Ảnh nguồn AI</a></div>
+        </article>
+<article class="card " data-category="units_25d" data-search="units_25d/enemy_rebel_25d.png">
+          <div class="name">units_25d/enemy_rebel_25d.png <small>40×40</small></div>
+          <div class="pair"><div><span>Đang dùng</span><div class="stage"><img class="old" src="../assets/units_25d/enemy_rebel_25d.png" loading="lazy" alt="Asset gốc units_25d/enemy_rebel_25d.png"></div></div>
+          <div><span>Giấy cắt lớp</span><div class="stage"><img src="units_25d/enemy_rebel_25d.png" loading="lazy" alt="Asset giấy cắt units_25d/enemy_rebel_25d.png"></div></div></div>
+          <div class="foot"><a href="units_25d/enemy_rebel_25d.png">Mở PNG</a><a href="../../raw_assets/papercut_batches/units_25d_02_generated.png">Ảnh nguồn AI</a></div>
+        </article></div>
+<script>let filter='all';const cards=[...document.querySelectorAll('.card')];const search=document.querySelector('#search');function update(){const term=search.value.trim().toLowerCase();let n=0;for(const c of cards){const show=(filter==='all'||c.dataset.category===filter)&&c.dataset.search.includes(term);c.classList.toggle('hidden',!show);if(show)n++}document.querySelector('#shown').textContent=n+' asset đang hiển thị'}for(const b of document.querySelectorAll('[data-filter]'))b.addEventListener('click',()=>{filter=b.dataset.filter;for(const x of document.querySelectorAll('[data-filter]'))x.classList.toggle('active',x===b);update()});search.addEventListener('input',update);update()</script></main></body></html>

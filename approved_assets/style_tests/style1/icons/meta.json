@@ -1,0 +1,13 @@
+{
+  "source": "raw_assets\\style1_icons.png",
+  "grid": "2x2",
+  "size": 32,
+  "outline": 1,
+  "palette": "adaptive",
+  "icons": [
+    "sym_forest",
+    "sym_quarry",
+    "sym_coin",
+    "sym_blacksmith"
+  ]
+}

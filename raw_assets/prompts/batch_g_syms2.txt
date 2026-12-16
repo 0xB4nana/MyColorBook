@@ -1,0 +1,6 @@
+Crisp 16-bit medieval pixel art 2x2 slot symbol grid matching the exact vibrant Kingdom Rush Style 1 palette and thick warm dark brown outlines of the reference icon, wide solid #FF00FF magenta spacing between all 4 icons, zero text, zero frame boxes, zero drop shadows:
+- Top-left: Cozy green-roofed forest ranger timber cabin with pine branch crest.
+- Top-right: Chunky polished bronze compass arrow pointing cleanly up-right diagonally.
+- Bottom-left: Medieval red-and-gold war drum with crossed wooden drumsticks.
+- Bottom-right: Glowing white sacred dove bird with a small golden halo above its head.
+Flat pure solid #FF00FF background, bold iconic shapes readable at 32x32 pixels.

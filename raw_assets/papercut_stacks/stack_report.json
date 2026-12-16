@@ -1,0 +1,52 @@
+[
+  {
+    "name": "archer",
+    "ok": true,
+    "message": "72 slices of 39 x 39 px -> D:\\workspace\\PERSONAL\\antigraivity\\landlord\\raw_assets\\papercut_stacks\\archer_slices.png\npreview -> D:\\workspace\\PERSONAL\\antigraivity\\landlord\\raw_assets\\papercut_stacks\\archer_check.png\nviewer -> D:\\workspace\\PERSONAL\\antigraivity\\landlord\\raw_assets\\papercut_stacks\\archer_viewer.html"
+  },
+  {
+    "name": "catapult",
+    "ok": true,
+    "message": "72 slices of 58 x 58 px -> D:\\workspace\\PERSONAL\\antigraivity\\landlord\\raw_assets\\papercut_stacks\\catapult_slices.png\npreview -> D:\\workspace\\PERSONAL\\antigraivity\\landlord\\raw_assets\\papercut_stacks\\catapult_check.png\nviewer -> D:\\workspace\\PERSONAL\\antigraivity\\landlord\\raw_assets\\papercut_stacks\\catapult_viewer.html"
+  },
+  {
+    "name": "barracks",
+    "ok": true,
+    "message": "72 slices of 74 x 77 px -> D:\\workspace\\PERSONAL\\antigraivity\\landlord\\raw_assets\\papercut_stacks\\barracks_slices.png\npreview -> D:\\workspace\\PERSONAL\\antigraivity\\landlord\\raw_assets\\papercut_stacks\\barracks_check.png\nviewer -> D:\\workspace\\PERSONAL\\antigraivity\\landlord\\raw_assets\\papercut_stacks\\barracks_viewer.html"
+  },
+  {
+    "name": "mage",
+    "ok": true,
+    "message": "72 slices of 49 x 51 px -> D:\\workspace\\PERSONAL\\antigraivity\\landlord\\raw_assets\\papercut_stacks\\mage_slices.png\npreview -> D:\\workspace\\PERSONAL\\antigraivity\\landlord\\raw_assets\\papercut_stacks\\mage_check.png\nviewer -> D:\\workspace\\PERSONAL\\antigraivity\\landlord\\raw_assets\\papercut_stacks\\mage_viewer.html"
+  },
+  {
+    "name": "paladin_keep",
+    "ok": true,
+    "message": "72 slices of 52 x 52 px -> D:\\workspace\\PERSONAL\\antigraivity\\landlord\\raw_assets\\papercut_stacks\\paladin_keep_slices.png\npreview -> D:\\workspace\\PERSONAL\\antigraivity\\landlord\\raw_assets\\papercut_stacks\\paladin_keep_check.png\nviewer -> D:\\workspace\\PERSONAL\\antigraivity\\landlord\\raw_assets\\papercut_stacks\\paladin_keep_viewer.html"
+  },
+  {
+    "name": "storm_pylon",
+    "ok": true,
+    "message": "72 slices of 44 x 44 px -> D:\\workspace\\PERSONAL\\antigraivity\\landlord\\raw_assets\\papercut_stacks\\storm_pylon_slices.png\npreview -> D:\\workspace\\PERSONAL\\antigraivity\\landlord\\raw_assets\\papercut_stacks\\storm_pylon_check.png\nviewer -> D:\\workspace\\PERSONAL\\antigraivity\\landlord\\raw_assets\\papercut_stacks\\storm_pylon_viewer.html"
+  },
+  {
+    "name": "tax_bastion",
+    "ok": true,
+    "message": "72 slices of 65 x 66 px -> D:\\workspace\\PERSONAL\\antigraivity\\landlord\\raw_assets\\papercut_stacks\\tax_bastion_slices.png\npreview -> D:\\workspace\\PERSONAL\\antigraivity\\landlord\\raw_assets\\papercut_stacks\\tax_bastion_check.png\nviewer -> D:\\workspace\\PERSONAL\\antigraivity\\landlord\\raw_assets\\papercut_stacks\\tax_bastion_viewer.html"
+  },
+  {
+    "name": "infirmary",
+    "ok": true,
+    "message": "72 slices of 62 x 62 px -> D:\\workspace\\PERSONAL\\antigraivity\\landlord\\raw_assets\\papercut_stacks\\infirmary_slices.png\npreview -> D:\\workspace\\PERSONAL\\antigraivity\\landlord\\raw_assets\\papercut_stacks\\infirmary_check.png\nviewer -> D:\\workspace\\PERSONAL\\antigraivity\\landlord\\raw_assets\\papercut_stacks\\infirmary_viewer.html"
+  },
+  {
+    "name": "dragon_spire",
+    "ok": true,
+    "message": "72 slices of 44 x 44 px -> D:\\workspace\\PERSONAL\\antigraivity\\landlord\\raw_assets\\papercut_stacks\\dragon_spire_slices.png\npreview -> D:\\workspace\\PERSONAL\\antigraivity\\landlord\\raw_assets\\papercut_stacks\\dragon_spire_check.png\nviewer -> D:\\workspace\\PERSONAL\\antigraivity\\landlord\\raw_assets\\papercut_stacks\\dragon_spire_viewer.html"
+  },
+  {
+    "name": "frost_obelisk",
+    "ok": true,
+    "message": "72 slices of 42 x 43 px -> D:\\workspace\\PERSONAL\\antigraivity\\landlord\\raw_assets\\papercut_stacks\\frost_obelisk_slices.png\npreview -> D:\\workspace\\PERSONAL\\antigraivity\\landlord\\raw_assets\\papercut_stacks\\frost_obelisk_check.png\nviewer -> D:\\workspace\\PERSONAL\\antigraivity\\landlord\\raw_assets\\papercut_stacks\\frost_obelisk_viewer.html"
+  }
+]

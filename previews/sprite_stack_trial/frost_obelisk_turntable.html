@@ -1,0 +1,2753 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Sprite Stack Viewer</title>
+<style>
+  :root {
+    --bg: #f1f4f8;
+    --surface: #ffffff;
+    --border: #dde3ec;
+    --text: #141820;
+    --muted: #667085;
+    --accent: #2563eb;
+  }
+  * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: #c6ceda transparent; }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text); font: 13px/1.4 ui-sans-serif, -apple-system, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  body { display: grid; grid-template-rows: auto 1fr auto; }
+  header {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--surface);
+  }
+  .title { font-weight: 600; letter-spacing: -0.01em; display: flex; align-items: center; gap: 8px; }
+  .meta { font: 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .modes, .actions { display: flex; align-items: center; gap: 4px; }
+  button, label.btn {
+    appearance: none; border: 1px solid var(--border); background: var(--surface); color: var(--text);
+    padding: 4px 9px; border-radius: 4px; font: inherit; font-size: 12px; line-height: 1.2; cursor: pointer; user-select: none;
+    transition: background 120ms ease, border-color 120ms ease;
+  }
+  button:hover, label.btn:hover { background: #f6f8fb; border-color: #c5cedb; }
+  button[aria-pressed="true"] { background: var(--text); color: #fff; border-color: var(--text); }
+  main {
+    position: relative; display: grid; place-items: center; overflow: hidden; cursor: grab; touch-action: none;
+    background: var(--stage-bg, var(--bg));
+    transition: background-color 180ms ease;
+  }
+  main:active { cursor: grabbing; }
+  main.play-drive, main.play-shatter { cursor: pointer; }
+  canvas { image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
+  .toy-bar, .scene-bar {
+    position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+    display: none; align-items: center; gap: 6px; padding: 5px 8px;
+    background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(8px);
+    border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08);
+    z-index: 4;
+  }
+  .toy-bar.visible, .scene-bar.visible { display: flex; }
+  .pill-group { display: inline-flex; align-items: center; gap: 2px; }
+  .pill-group button { padding: 3px 7px; font-size: 11px; }
+  .toy-hint {
+    font: 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted);
+    padding: 0 4px 0 6px; border-left: 1px solid var(--border); white-space: nowrap;
+  }
+  .readout {
+    position: absolute; right: 16px; bottom: 14px;
+    font: 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums;
+    color: var(--readout-color, var(--muted)); letter-spacing: 0.03em; pointer-events: none;
+  }
+  .drop-hint {
+    position: absolute; inset: 16px; border: 1px dashed #9fb0c8; border-radius: 6px;
+    display: none; place-items: center; background: rgba(241, 244, 248, 0.92); color: var(--text); font-weight: 500;
+    z-index: 10;
+  }
+  body.dragging .drop-hint { display: grid; }
+  footer {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
+    padding: 10px 16px; border-top: 1px solid var(--border); background: var(--surface);
+  }
+  .ctrl { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .ctrl output {
+    min-width: 36px; text-align: right; color: var(--text);
+    font: 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums;
+  }
+  .sep { width: 1px; height: 18px; background: var(--border); }
+  input[type="range"] { width: 84px; accent-color: var(--text); margin: 0; }
+  input[type="number"] {
+    width: 50px; padding: 3px 5px; border: 1px solid var(--border); border-radius: 4px;
+    font: 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text);
+  }
+  input[type="checkbox"] { accent-color: var(--text); margin: 0; }
+  .spacer { flex: 1; }
+  #fileInput { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <div class="title">
+    <span id="titleText">Sprite Stack</span>
+    <span class="meta" id="metaText">Drop a slice sheet PNG</span>
+  </div>
+  <div class="modes" role="group" aria-label="View mode">
+    <button data-mode="turntable" aria-pressed="true">Turntable</button>
+    <button data-mode="scene" aria-pressed="false">Scene</button>
+    <button data-mode="scan" aria-pressed="false">Slice scan</button>
+    <button data-mode="exploded" aria-pressed="false">Exploded</button>
+    <button data-mode="play" aria-pressed="false">Play</button>
+  </div>
+  <div class="actions">
+    <button id="playBtn" title="Space">Pause</button>
+    <button id="exportBtn" title="Export 16-angle sprite sheet PNG">Export 16-dir</button>
+    <button id="recordBtn" title="Record a seamless 360° turntable WebM video">Record 360°</button>
+    <label class="btn" for="fileInput">Load PNG</label>
+    <input id="fileInput" type="file" accept="image/png,image/webp" multiple />
+    <input id="propInput" type="file" accept="image/png,image/webp" multiple style="display:none" />
+  </div>
+</header>
+
+<main id="stage">
+  <div class="scene-bar" id="sceneBar" role="group" aria-label="Diorama scene">
+    <button data-scene="street" aria-pressed="true">Neon Street</button>
+    <button data-scene="island" aria-pressed="false">Meadow Island</button>
+    <label class="btn" for="propInput" title="Add another slice sheet PNG to the diorama">+ Add Prop</label>
+    <button id="clearPropsBtn" style="display:none" title="Remove added props">Clear</button>
+    <span class="toy-hint" id="sceneHint">Drag to orbit · Drop PNGs to add</span>
+  </div>
+  <div class="toy-bar" id="toyBar" role="group" aria-label="Play toys">
+    <button data-toy="drive" aria-pressed="true">Drive</button>
+    <button data-toy="wind" aria-pressed="false">Wind</button>
+    <button data-toy="shatter" aria-pressed="false">Shatter</button>
+    <span class="sep"></span>
+    <span class="pill-group" id="driveWorldGroup" role="group" aria-label="Drive world">
+      <button data-drive-world="street" aria-pressed="true">Street</button>
+      <button data-drive-world="island" aria-pressed="false">Meadow</button>
+      <button data-drive-world="grid" aria-pressed="false">Grid</button>
+    </span>
+    <span class="toy-hint" id="toyHint">WASD / Arrows · Space drift</span>
+  </div>
+  <canvas id="view"></canvas>
+  <div class="readout" id="readout"></div>
+  <div class="drop-hint">Drop slice sheet PNGs (hold Shift to add as diorama prop)</div>
+</main>
+
+<footer>
+  <label class="ctrl">Angle
+    <input id="angleRange" type="range" min="0" max="360" step="1" value="35" />
+    <output id="angleOut">35°</output>
+  </label>
+  <label class="ctrl">Squash
+    <input id="squashRange" type="range" min="0.45" max="1" step="0.01" value="0.75" />
+    <output id="squashOut">0.75</output>
+  </label>
+  <label class="ctrl">Spacing
+    <input id="spacingRange" type="range" min="0" max="4" step="0.05" value="1" />
+    <output id="spacingOut">1.00</output>
+  </label>
+  <label class="ctrl">Scale
+    <input id="scaleRange" type="range" min="2" max="14" step="1" value="6" />
+    <output id="scaleOut">6x</output>
+  </label>
+  <label class="ctrl">Slices
+    <input id="slicesInput" type="number" min="1" max="256" value="15" />
+  </label>
+  <span class="sep"></span>
+  <label class="ctrl" title="Day -> Golden Hour -> Midnight">Time
+    <input id="timeRange" type="range" min="0" max="100" step="1" value="0" />
+    <output id="timeOut">Day</output>
+  </label>
+  <label class="ctrl" title="Sun direction (or Shift+drag stage)">Sun
+    <input id="sunRange" type="range" min="0" max="360" step="1" value="42" />
+    <output id="sunOut">42°</output>
+  </label>
+  <label class="ctrl"><input id="lightChk" type="checkbox" checked /> Light</label>
+  <label class="ctrl"><input id="shadowChk" type="checkbox" checked /> Shadow</label>
+  <label class="ctrl"><input id="outlineChk" type="checkbox" checked /> Outline</label>
+  <span class="sep"></span>
+  <span class="ctrl">Weather
+    <span class="pill-group" role="group" aria-label="Weather">
+      <button data-weather="clear" aria-pressed="true">Clear</button>
+      <button data-weather="rain" aria-pressed="false">Rain</button>
+      <button data-weather="snow" aria-pressed="false">Snow</button>
+    </span>
+  </span>
+  <span class="spacer"></span>
+  <span class="meta" id="footerHint">Drag to orbit · Shift+drag sun · Space pause</span>
+</footer>
+
+<script>
+const EMBEDDED = {"title": "frost_obelisk_slices", "slices": 48, "sliceWidth": 25, "sliceHeight": 26, "sheet": "data:image/png;base64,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", "top": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABkAAAAaCAYAAABCfffNAAAEEElEQVR4nK1WbWyTVRR+2nULa0sizEUHdLFs7JVsWQMhjZmDICFO9oPItpDoYoAZ/xhmwM25QFBRIcYg0ww/EjAbAU2ZCyMzSDIR/FF0WdCyyhwddBW6bi6MOXXtYOtac867e9e3LZUYn+Tm3ve89z7nno977tWdWHAQgVpvFAC8t6eoQ2Tcz/36rk06PCACKTgMfx6ciZqRi8mRW5pFK5QCtLgO8MLgnTBMWQb5j74FhLwipyEpR0DxRuVKc04ubDnqeHIkE/8F5vtwGMprXpIf0WtnuD/3w/zCit0NcrzcsoR7d083E4qddzkcEDyxHGK+PtXOch8yyImCvLGpXfqdFFGjeamgUeLxp2t2HGuBkA1ZS5GXnZkgT8YjoHvvtRc5uFv3viOF1749i46zF7H27te40KfHuDGb5c78bYg+o8Dy6ed4bNaLyeERlm9/Uo+/7PXSZbEcrESkMPlVmL2hMMJ9de0ifNH8B3alNSBqmQEKi1SGvqvQze227t5xNO6e5nmE1ksRmYHFWyuxzlGkYyVH9PvZmhfe3cMTTje9L2PSWVyP4EYrjIaMefv7riKkFPDQdN6Hze5DuDURhnXVak5bQsfHJ7nfGXlTlzLwjy9U3UQIhac1PcHoGcCDQKNEBNG8RE32L5HHbiIyQfhyWbmGgP6TtUy22IJi+xOccbFIyL1et4cDjHyVIB61xrv4RCnQWEHzrqxrxNiAE8BF2IqV1EraH81HZsWzGpmzIEvz3b9lA6UHVnZckDJjYQY8YSuGzvtggxp8gZQx+b9giBe8PhvA6LKlGlnNWBCrjCbprpqxWQyMTyCr0IYpT79MCHJhZfoNAEpqSyho31U9x+3UUACuUJDl1LdPquPeY0dxp6+Xx5nKSu6VoydQ9fuNhHgkVUKg00xtTe0WJhSoMpvQHFrAh5LOzdTpr7itPbIHD/udrCBZmUlQQpV1ceg2t5I08KHzauOI2LNCoLlibWyviUnRRjt8rp/R9raa7zvK1VCVbp7G8646rLj0ARZmpAFPlSXs8qPfmlD92SI4O4O4ebMNhxyOhDmG758+xyWl/vCHUvhjTzeu8zn4FS3fhFFmfIuLYWt1Hba/sotLyTKfE6v/7kbrRATrS+/h5GgZbHYFFfZ5j9DBpGOkG5wYZiXaC0c1/3LLYazZ8apmV2/8pEdlej/7n4goUVxnjmNvp1NWX8Kgf1jGJ+ltI35ejvse9A/z6c6bVe8TUT58vlG5VpmrEoPqO+L+SgQhVdZ9JVQk1YWKJRvL/elw9wSwqSRbXk5W6yNIBY27BITJ+7ftTFhgmnudxL9Yjv1yPSkHW9J2YB8PYm/GmdEr6Oxyp9zdvyGWw7C0OU8nHmbxoAsnQajmRDJZUg56IP4D+NG9L7fe6BAAAAAASUVORK5CYII=", "side": "data:image/png;base64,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", "front": "data:image/png;base64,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", "back": "data:image/png;base64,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"};
+
+const state = {
+  mode: "turntable",
+  scene: "street",     // "street" | "island"
+  driveWorld: "street", // "street" | "island" | "grid"
+  weather: "clear",    // "clear" | "rain" | "snow"
+  toy: "drive",
+  playing: true,
+  angle: 35,
+  squash: 0.75,
+  spacing: 1.0,
+  scale: 6,
+  slices: 15,
+  timeOfDay: 0,    // 0 = Day, 50 = Sunset, 100 = Night
+  sunAngle: 42,    // degrees
+  lighting: true,
+  shadow: true,
+  outline: true,
+  scanZ: 1,
+  explodePhase: 0,
+  windPhase: 0,
+  sheetImg: null,
+  topImg: null,
+  sideImg: null,
+  vol: null,       // Precomputed compact voxel volume
+  userProps: [],   // Extra user-loaded slice-sheet assets for diorama [{ name, vol, x, y, rot }]
+  dirty: true,
+  lastRenderMs: 0,
+};
+
+// Weather engine (zero per-frame heap allocations)
+const RAIN_COUNT = 110;
+const RIPPLE_COUNT = 36;
+const SNOW_COUNT = 100;
+const weather = {
+  time: 0,
+  snowCover: 0,    // 0..1 smooth accumulation on upward-facing voxels
+  wetness: 0,      // 0..1 smooth ground wetness / reflection strength
+  // Raindrops: x, y (0..1 normalized), speed, len
+  rain: new Float32Array(RAIN_COUNT * 4),
+  // Ground ripples: x, y (0..1), age (0..1), maxR
+  ripples: new Float32Array(RIPPLE_COUNT * 4),
+  // Snowflakes: x, y (0..1), speed, phase
+  snow: new Float32Array(SNOW_COUNT * 4),
+};
+for (let i = 0; i < RAIN_COUNT; i++) {
+  weather.rain[i * 4] = Math.random();
+  weather.rain[i * 4 + 1] = Math.random();
+  weather.rain[i * 4 + 2] = 1.45 + Math.random() * 0.85;
+  weather.rain[i * 4 + 3] = 4 + Math.floor(Math.random() * 4);
+}
+for (let i = 0; i < RIPPLE_COUNT; i++) {
+  weather.ripples[i * 4] = Math.random();
+  weather.ripples[i * 4 + 1] = 0.28 + Math.random() * 0.68;
+  weather.ripples[i * 4 + 2] = Math.random();
+  weather.ripples[i * 4 + 3] = 4 + Math.floor(Math.random() * 4);
+}
+for (let i = 0; i < SNOW_COUNT; i++) {
+  weather.snow[i * 4] = Math.random();
+  weather.snow[i * 4 + 1] = Math.random();
+  weather.snow[i * 4 + 2] = 0.16 + Math.random() * 0.16;
+  weather.snow[i * 4 + 3] = Math.random() * Math.PI * 2;
+}
+
+// Reusable 4-int scratch for sliceScreenBounds (zero GC per slice)
+const _sb = new Int32Array(4);
+
+// Cached rasterized diorama props keyed by model + quantized lighting/angle state
+const propCache = new Map();
+const PROP_CACHE_MAX = 96;
+
+// Reusable offscreen buffer for wavy wet reflections (avoids canvas allocs)
+const reflBuf = {
+  w: 0, h: 0,
+  canvas: document.createElement("canvas"),
+  ctx: null,
+};
+reflBuf.ctx = reflBuf.canvas.getContext("2d");
+
+// Interactive Toy Mode state (zero per-frame heap allocations)
+const drive = {
+  x: 0, y: 0, vx: 0, vy: 0,
+  heading: -Math.PI * 0.25, // radians in world space
+  speed: 0, steer: 0,
+  drifting: false,
+  lean: 0,
+  bounce: 0,
+  bounceVel: 0,
+  skids: new Float32Array(240 * 3), // x, y, life
+  skidHead: 0,
+  puffs: new Float32Array(96 * 6),  // x, y, z, vx, vy, life
+  puffHead: 0,
+  puffTimer: 0,
+};
+
+const keys = { up: false, down: false, left: false, right: false, brake: false };
+
+const shatter = {
+  phase: "idle", // "idle" | "burst" | "rebuild"
+  t: 0,
+  count: 0,
+  // Per-particle home & live state (max 700 voxels)
+  hx: new Float32Array(700), hy: new Float32Array(700), hz: new Float32Array(700),
+  px: new Float32Array(700), py: new Float32Array(700), pz: new Float32Array(700),
+  vx: new Float32Array(700), vy: new Float32Array(700), vz: new Float32Array(700),
+  sx: new Float32Array(700), sy: new Float32Array(700), sz: new Float32Array(700), // rebuild start
+  col: new Uint32Array(700),
+  em: new Uint8Array(700),
+};
+
+// Reusable scratch buffers for zero-GC software rasterization
+const scratch = {
+  w: 0, h: 0,
+  canvas: document.createElement("canvas"),
+  ctx: null,
+  imgData: null,
+  out8: null,
+  out32: null,
+  alpha: null,
+  emis: null,
+  shadow: null,
+};
+scratch.ctx = scratch.canvas.getContext("2d");
+
+function ensureScratch(cw, ch) {
+  if (scratch.w === cw && scratch.h === ch) return;
+  scratch.w = cw;
+  scratch.h = ch;
+  scratch.canvas.width = cw;
+  scratch.canvas.height = ch;
+  scratch.imgData = scratch.ctx.createImageData(cw, ch);
+  scratch.out8 = scratch.imgData.data;
+  scratch.out32 = new Uint32Array(scratch.out8.buffer);
+  const len = cw * ch;
+  scratch.alpha = new Uint8Array(len);
+  scratch.emis = new Uint8Array(len);
+  scratch.shadow = new Uint8Array(len);
+}
+
+const canvas = document.getElementById("view");
+const ctx = canvas.getContext("2d");
+const stage = document.getElementById("stage");
+const readout = document.getElementById("readout");
+const titleText = document.getElementById("titleText");
+const metaText = document.getElementById("metaText");
+const toyBar = document.getElementById("toyBar");
+const toyHint = document.getElementById("toyHint");
+const sceneBar = document.getElementById("sceneBar");
+const sceneHint = document.getElementById("sceneHint");
+const clearPropsBtn = document.getElementById("clearPropsBtn");
+const driveWorldGroup = document.getElementById("driveWorldGroup");
+const footerHint = document.getElementById("footerHint");
+
+const els = {
+  angle: document.getElementById("angleRange"),
+  angleOut: document.getElementById("angleOut"),
+  squash: document.getElementById("squashRange"),
+  squashOut: document.getElementById("squashOut"),
+  spacing: document.getElementById("spacingRange"),
+  spacingOut: document.getElementById("spacingOut"),
+  scale: document.getElementById("scaleRange"),
+  scaleOut: document.getElementById("scaleOut"),
+  slices: document.getElementById("slicesInput"),
+  time: document.getElementById("timeRange"),
+  timeOut: document.getElementById("timeOut"),
+  sun: document.getElementById("sunRange"),
+  sunOut: document.getElementById("sunOut"),
+  light: document.getElementById("lightChk"),
+  shadow: document.getElementById("shadowChk"),
+  outline: document.getElementById("outlineChk"),
+  play: document.getElementById("playBtn"),
+  exportBtn: document.getElementById("exportBtn"),
+  recordBtn: document.getElementById("recordBtn"),
+};
+
+function clampByte(v) { return v < 0 ? 0 : (v > 255 ? 255 : v | 0); }
+function packABGR(r, g, b, a = 255) { return ((a & 255) << 24) | ((b & 255) << 16) | ((g & 255) << 8) | (r & 255); }
+function lerp(a, b, t) { return a + (b - a) * t; }
+
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+
+// Compute lighting theme parameters from timeOfDay (0..100) and sunAngle (deg)
+function getLightingEnv(timeOfDay, sunAngleDeg) {
+  const t = timeOfDay / 100; // 0 = Day, 0.5 = Sunset, 1 = Night
+  const sunsetW = Math.max(0, 1 - Math.abs(t - 0.5) * 2.4);
+  const nightW = Math.max(0, (t - 0.48) / 0.52);
+  const dayW = Math.max(0, 1 - t * 2);
+
+  // Sun elevation: high at noon (58°), low at sunset (20°), moon at night (38°)
+  const elevDeg = t <= 0.5 ? lerp(58, 18, t * 2) : lerp(18, 40, (t - 0.5) * 2);
+  const elev = (elevDeg * Math.PI) / 180;
+  const az = (sunAngleDeg * Math.PI) / 180;
+  const cosE = Math.cos(elev);
+  const lx = Math.cos(az) * cosE;
+  const ly = Math.sin(az) * cosE;
+  const lz = Math.sin(elev);
+
+  // Cast shadow vector per unit Z height (in art pixels on ground plane)
+  const shadowLen = Math.min(1.65, Math.max(0.28, (1 / Math.max(Math.tan(elev), 0.35)) * 0.52));
+  const shDx = -Math.cos(az) * shadowLen;
+  const shDy = -Math.sin(az) * shadowLen;
+
+  // Stage background RGB
+  let bgR, bgG, bgB;
+  if (t <= 0.5) {
+    const u = t * 2;
+    bgR = Math.round(lerp(241, 236, u));
+    bgG = Math.round(lerp(244, 218, u));
+    bgB = Math.round(lerp(248, 204, u));
+  } else {
+    const u = (t - 0.5) * 2;
+    bgR = Math.round(lerp(236, 15, u));
+    bgG = Math.round(lerp(218, 21, u));
+    bgB = Math.round(lerp(204, 38, u));
+  }
+
+  // Shadow color on ground
+  const shR = Math.round(lerp(lerp(186, 156, sunsetW), 7, nightW));
+  const shG = Math.round(lerp(lerp(198, 134, sunsetW), 10, nightW));
+  const shB = Math.round(lerp(lerp(212, 146, sunsetW), 20, nightW));
+
+  // Outline color
+  const olR = Math.round(lerp(24, 6, nightW));
+  const olG = Math.round(lerp(28, 9, nightW));
+  const olB = Math.round(lerp(36, 18, nightW));
+
+  // 3-band hue-shifted multipliers: [shadowBand, midBand, litBand]
+  const shMulR = lerp(lerp(0.76, 0.62, sunsetW), 0.24, nightW);
+  const shMulG = lerp(lerp(0.80, 0.58, sunsetW), 0.28, nightW);
+  const shMulB = lerp(lerp(0.90, 0.78, sunsetW), 0.44, nightW);
+
+  const midMulR = lerp(lerp(0.97, 1.00, sunsetW), 0.38, nightW);
+  const midMulG = lerp(lerp(0.98, 0.86, sunsetW), 0.44, nightW);
+  const midMulB = lerp(lerp(1.00, 0.82, sunsetW), 0.62, nightW);
+
+  const litMulR = lerp(lerp(1.10, 1.24, sunsetW), 0.58, nightW);
+  const litMulG = lerp(lerp(1.08, 1.04, sunsetW), 0.66, nightW);
+  const litMulB = lerp(lerp(1.03, 0.84, sunsetW), 0.88, nightW);
+
+  // Emissive strength ramps smoothly from sunset into night
+  const emisGlow = Math.max(0, Math.min(1, (t - 0.32) / 0.42));
+
+  return {
+    t, dayW, sunsetW, nightW, emisGlow,
+    lx, ly, lz, shDx, shDy,
+    bgR, bgG, bgB, bgHex: `rgb(${bgR}, ${bgG}, ${bgB})`,
+    shPacked: packABGR(shR, shG, shB),
+    olPacked: packABGR(olR, olG, olB),
+    shMulR, shMulG, shMulB,
+    midMulR, midMulG, midMulB,
+    litMulR, litMulG, litMulB,
+  };
+}
+
+function updateStageTheme() {
+  const env = getLightingEnv(state.timeOfDay, state.sunAngle);
+  stage.style.setProperty("--stage-bg", env.bgHex);
+  stage.style.setProperty("--readout-color", env.nightW > 0.45 ? "#8b98b8" : "var(--muted)");
+  if (state.timeOfDay < 25) els.timeOut.textContent = "Day";
+  else if (state.timeOfDay < 72) els.timeOut.textContent = "Sunset";
+  else els.timeOut.textContent = "Night";
+}
+
+// Build a compact voxel volume (normals, AO, emissive, snowMask, bounds) from raw occupancy + RGB
+function buildVolumeFromPixels(w, h, count, occ, rgb, rgb32, bounds, opts = {}) {
+  const area = w * h;
+  const total = count * area;
+  const normX = new Float32Array(total);
+  const normY = new Float32Array(total);
+  const normZ = new Float32Array(total);
+  const ao = new Float32Array(total);
+  const surfaceMask = new Uint8Array(total);
+  const colorCounts = new Map();
+  let surfCount = 0;
+
+  const at = (z, y, x) => (z >= 0 && z < count && y >= 0 && y < h && x >= 0 && x < w) ? occ[z * area + y * w + x] : 0;
+
+  for (let z = 0; z < count; z++) {
+    const b = bounds[z];
+    if (b.empty) continue;
+    const zBase = z * area;
+    for (let y = b.minY; y <= b.maxY; y++) {
+      const row = zBase + y * w;
+      for (let x = b.minX; x <= b.maxX; x++) {
+        const idx = row + x;
+        if (!occ[idx]) continue;
+
+        const xp = at(z, y, x + 1), xm = at(z, y, x - 1);
+        const yp = at(z, y + 1, x), ym = at(z, y - 1, x);
+        const zp = at(z + 1, y, x), zm = at(z - 1, y, x);
+
+        const isSurf = !(xp && xm && yp && ym && zp && zm);
+        if (isSurf) {
+          surfaceMask[idx] = 1;
+          surfCount++;
+          const key = rgb32[idx];
+          colorCounts.set(key, (colorCounts.get(key) || 0) + 1);
+        }
+
+        let gx = (xm - xp) * 2
+          + (at(z, y - 1, x - 1) - at(z, y - 1, x + 1))
+          + (at(z, y + 1, x - 1) - at(z, y + 1, x + 1))
+          + (at(z + 1, y, x - 1) - at(z + 1, y, x + 1))
+          + (at(z - 1, y, x - 1) - at(z - 1, y, x + 1));
+        let gy = (ym - yp) * 2
+          + (at(z, y - 1, x - 1) - at(z, y + 1, x - 1))
+          + (at(z, y - 1, x + 1) - at(z, y + 1, x + 1))
+          + (at(z + 1, y - 1, x) - at(z + 1, y + 1, x))
+          + (at(z - 1, y - 1, x) - at(z - 1, y + 1, x));
+        let gz = (zm - zp) * 2
+          + (at(z - 1, y, x - 1) - at(z + 1, y, x - 1))
+          + (at(z - 1, y, x + 1) - at(z + 1, y, x + 1))
+          + (at(z - 1, y - 1, x) - at(z + 1, y - 1, x))
+          + (at(z - 1, y + 1, x) - at(z + 1, y + 1, x));
+
+        const mag = Math.hypot(gx, gy, gz);
+        if (mag > 1e-4) {
+          normX[idx] = gx / mag;
+          normY[idx] = gy / mag;
+          normZ[idx] = gz / mag;
+        } else {
+          normX[idx] = 0; normY[idx] = 0; normZ[idx] = 1;
+        }
+
+        const upperOcc = zp + at(z + 1, y - 1, x) + at(z + 1, y + 1, x) + at(z + 1, y, x - 1) + at(z + 1, y, x + 1);
+        ao[idx] = 1.0 - upperOcc * 0.042;
+      }
+    }
+  }
+
+  // Emissive detection (either explicit mask for procedural props, or smart auto-detect)
+  const emis = opts.explicitEmis ? opts.explicitEmis : new Uint8Array(total);
+  const emissiveSeeds = [];
+  if (!opts.explicitEmis) {
+    const dominant = new Set();
+    if (surfCount > 0) {
+      for (const [k, c] of colorCounts.entries()) {
+        if (c / surfCount > 0.14) dominant.add(k);
+      }
+    }
+    for (let z = 0; z < count; z++) {
+      const b = bounds[z];
+      if (b.empty) continue;
+      const zBase = z * area;
+      for (let y = b.minY; y <= b.maxY; y++) {
+        const row = zBase + y * w;
+        for (let x = b.minX; x <= b.maxX; x++) {
+          const idx = row + x;
+          if (!surfaceMask[idx]) continue;
+          if (dominant.has(rgb32[idx])) continue;
+          const r = rgb[idx * 3], g = rgb[idx * 3 + 1], bl = rgb[idx * 3 + 2];
+          const luma = 0.299 * r + 0.587 * g + 0.114 * bl;
+          const maxC = r > g ? (r > bl ? r : bl) : (g > bl ? g : bl);
+          const minC = r < g ? (r < bl ? r : bl) : (g < bl ? g : bl);
+          const sat = (maxC - minC) / (maxC || 1);
+          if ((luma >= 180 && (sat >= 0.30 || luma >= 232)) || (maxC >= 215 && sat >= 0.62 && luma >= 110)) {
+            emis[idx] = 1;
+            emissiveSeeds.push({ x: x - w * 0.5, y: y - h * 0.5, z, r, g, b: bl });
+          }
+        }
+      }
+    }
+  } else {
+    for (let z = 0; z < count; z++) {
+      const b = bounds[z];
+      if (b.empty) continue;
+      const zBase = z * area;
+      for (let y = b.minY; y <= b.maxY; y++) {
+        const row = zBase + y * w;
+        for (let x = b.minX; x <= b.maxX; x++) {
+          const idx = row + x;
+          if (emis[idx]) emissiveSeeds.push({ x: x - w * 0.5, y: y - h * 0.5, z, r: rgb[idx * 3], g: rgb[idx * 3 + 1], b: rgb[idx * 3 + 2] });
+        }
+      }
+    }
+  }
+
+  // Precompute snow accumulation mask: exposed upward-facing non-emissive voxels (normZ > 0.58)
+  const snowMask = new Uint8Array(total);
+  for (let z = 0; z < count; z++) {
+    const b = bounds[z];
+    if (b.empty) continue;
+    const zBase = z * area;
+    for (let y = b.minY; y <= b.maxY; y++) {
+      const row = zBase + y * w;
+      for (let x = b.minX; x <= b.maxX; x++) {
+        const idx = row + x;
+        if (!occ[idx] || emis[idx]) continue;
+        if (normZ[idx] > 0.42 && (z === count - 1 || !occ[idx + area])) {
+          // Vary threshold slightly with deterministic spatial hash so snow accumulates organically
+          snowMask[idx] = 1 + ((x * 7 + y * 13 + z * 3) & 3); // 1..4
+        }
+      }
+    }
+  }
+
+  const lightPools = [];
+  if (emissiveSeeds.length > 0) {
+    const maxPools = opts.maxPools || 20;
+    const step = Math.max(1, Math.floor(emissiveSeeds.length / maxPools));
+    for (let i = 0; i < emissiveSeeds.length && lightPools.length < maxPools; i += step) {
+      lightPools.push(emissiveSeeds[i]);
+    }
+  }
+
+  if (opts.populateShatter) {
+    const surfList = [];
+    for (let z = 0; z < count; z++) {
+      const b = bounds[z];
+      if (b.empty) continue;
+      const zBase = z * area;
+      for (let y = b.minY; y <= b.maxY; y++) {
+        const row = zBase + y * w;
+        for (let x = b.minX; x <= b.maxX; x++) {
+          const idx = row + x;
+          if (surfaceMask[idx]) surfList.push({ x: x - w * 0.5, y: y - h * 0.5, z, col: rgb32[idx], em: emis[idx] });
+        }
+      }
+    }
+    const sStep = Math.max(1, Math.ceil(surfList.length / 700));
+    let sCount = 0;
+    for (let i = 0; i < surfList.length && sCount < 700; i += sStep) {
+      const v = surfList[i];
+      shatter.hx[sCount] = v.x; shatter.hy[sCount] = v.y; shatter.hz[sCount] = v.z;
+      shatter.col[sCount] = v.col; shatter.em[sCount] = v.em;
+      sCount++;
+    }
+    shatter.count = sCount;
+    shatter.phase = "idle";
+  }
+
+  return {
+    n: count, w, h, area,
+    occ, rgb, rgb32, normX, normY, normZ, ao, emis, snowMask,
+    bounds, lightPools,
+  };
+}
+
+function extractVolumeFromImage(img, count, populateShatter = false) {
+  const w = Math.floor(img.width / count);
+  const h = img.height;
+  if (w < 1 || h < 1) return null;
+
+  const off = document.createElement("canvas");
+  off.width = img.width;
+  off.height = img.height;
+  const octx = off.getContext("2d", { willReadFrequently: true });
+  octx.imageSmoothingEnabled = false;
+  octx.drawImage(img, 0, 0);
+
+  const area = w * h;
+  const total = count * area;
+  const occ = new Uint8Array(total);
+  const rgb = new Uint8Array(total * 3);
+  const rgb32 = new Uint32Array(total);
+  const bounds = new Array(count);
+
+  for (let z = 0; z < count; z++) {
+    const data = octx.getImageData(z * w, 0, w, h).data;
+    const base = z * area;
+    let minX = w, maxX = -1, minY = h, maxY = -1;
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      for (let x = 0; x < w; x++) {
+        const i = row + x;
+        const p = i * 4;
+        if (data[p + 3] > 0) {
+          const idx = base + i;
+          occ[idx] = 1;
+          const r = data[p], g = data[p + 1], b = data[p + 2];
+          rgb[idx * 3] = r;
+          rgb[idx * 3 + 1] = g;
+          rgb[idx * 3 + 2] = b;
+          rgb32[idx] = packABGR(r, g, b, 255);
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    bounds[z] = maxX >= minX
+      ? { minX, maxX, minY, maxY, empty: false }
+      : { minX: 0, maxX: 0, minY: 0, maxY: 0, empty: true };
+  }
+
+  return buildVolumeFromPixels(w, h, count, occ, rgb, rgb32, bounds, { populateShatter });
+}
+
+function extractSlices(img, count) {
+  const vol = extractVolumeFromImage(img, count, true);
+  if (!vol) return;
+  state.vol = vol;
+  state.scanZ = count;
+  state.dirty = true;
+  metaText.textContent = `${count} slices · ${vol.w}×${vol.h}px`;
+
+  const ideal = Math.max(2, Math.min(10, Math.floor(320 / Math.max(vol.w, vol.h, count * 2))));
+  state.scale = ideal;
+  els.scale.value = String(ideal);
+  els.scaleOut.textContent = `${ideal}x`;
+}
+
+// Compute tight rotated screen-space AABB into module-level _sb (zero GC allocation)
+function sliceScreenBounds(b, w, h, cx, yCenter, ca, sa, squash, cw, ch) {
+  const x0 = b.minX - w * 0.5, x1 = b.maxX + 1 - w * 0.5;
+  const y0 = b.minY - h * 0.5, y1 = b.maxY + 1 - h * 0.5;
+  const c0x = x0 * ca - y0 * sa, c0y = (x0 * sa + y0 * ca) * squash;
+  const c1x = x1 * ca - y0 * sa, c1y = (x1 * sa + y0 * ca) * squash;
+  const c2x = x0 * ca - y1 * sa, c2y = (x0 * sa + y1 * ca) * squash;
+  const c3x = x1 * ca - y1 * sa, c3y = (x1 * sa + y1 * ca) * squash;
+  let minCx = c0x; if (c1x < minCx) minCx = c1x; if (c2x < minCx) minCx = c2x; if (c3x < minCx) minCx = c3x;
+  let maxCx = c0x; if (c1x > maxCx) maxCx = c1x; if (c2x > maxCx) maxCx = c2x; if (c3x > maxCx) maxCx = c3x;
+  let minCy = c0y; if (c1y < minCy) minCy = c1y; if (c2y < minCy) minCy = c2y; if (c3y < minCy) minCy = c3y;
+  let maxCy = c0y; if (c1y > maxCy) maxCy = c1y; if (c2y > maxCy) maxCy = c2y; if (c3y > maxCy) maxCy = c3y;
+  _sb[0] = Math.max(0, Math.floor(cx + minCx) - 1);
+  _sb[1] = Math.min(cw - 1, Math.ceil(cx + maxCx) + 1);
+  _sb[2] = Math.max(0, Math.floor(yCenter + minCy) - 1);
+  _sb[3] = Math.min(ch - 1, Math.ceil(yCenter + maxCy) + 1);
+}
+
+// Ultra-fast zero-allocation software rasterizer with 3D normals, projected 3D shadows, snow cap, and night emissive glow
+function rasterizeStackIntoScratch({
+  vol = state.vol,
+  angleDeg, squash, spacing, maxSlices, shadow, outline,
+  room = spacing,
+  cwOverride = 0, chOverride = 0, cxOverride = 0, baseYOverride = 0,
+  clearBg = false,
+  shearPerSlice = null,
+  leanX = 0,
+}) {
+  if (!vol) return null;
+  const n = Math.min(vol.n, Math.max(1, maxSlices || vol.n));
+  const { w, h, area, occ, rgb, rgb32, normX, normY, normZ, ao, emis, snowMask, bounds, lightPools } = vol;
+  const env = getLightingEnv(state.timeOfDay, state.sunAngle);
+
+  const diag = Math.ceil(Math.hypot(w, h)) + 6;
+  const liftMax = Math.ceil((vol.n - 1) * Math.max(room, 1));
+  const shadowPad = shadow ? Math.ceil(vol.n * 1.4) : 0;
+  const cw = cwOverride || (diag + 16 + shadowPad * 2);
+  const ch = chOverride || (Math.ceil(diag * squash) + liftMax + 20 + Math.ceil(shadowPad * squash));
+  const cx = cxOverride || (cw >> 1);
+  const baseY = baseYOverride || (ch - Math.ceil((diag * squash) / 2) - 8 - Math.ceil(shadowPad * squash * 0.45));
+
+  ensureScratch(cw, ch);
+  const out32 = scratch.out32;
+  const out8 = scratch.out8;
+  const alphaMask = scratch.alpha;
+  const emisMask = scratch.emis;
+  const shadowMask = scratch.shadow;
+
+  if (clearBg) {
+    out32.fill(packABGR(env.bgR, env.bgG, env.bgB, 255));
+  } else {
+    out32.fill(0);
+  }
+  alphaMask.fill(0);
+  emisMask.fill(0);
+
+  const rad = (angleDeg * Math.PI) / 180;
+  const ca = Math.cos(rad);
+  const sa = Math.sin(rad);
+  const invSquash = 1 / Math.max(squash, 0.1);
+
+  // Rotate world light vector into object-local space once per frame
+  const objLx = env.lx * ca + env.ly * sa;
+  const objLy = -env.lx * sa + env.ly * ca;
+  const objLz = env.lz;
+
+  // 1. True 3D projected cast shadow on ground plane
+  if (shadow) {
+    shadowMask.fill(0);
+    const shStep = n > 44 ? 2 : 1;
+    const invN = 1 / Math.max(1, n - 1);
+    for (let z = 0; z < n; z += shStep) {
+      const b = bounds[z];
+      if (b.empty) continue;
+      const zBase = z * area;
+      const sxOff = shearPerSlice ? shearPerSlice[z] : leanX * (z * invN);
+      const scx = cx + sxOff + z * spacing * env.shDx;
+      const scy = baseY + 1 + z * spacing * env.shDy * squash;
+      sliceScreenBounds(b, w, h, scx, scy, ca, sa, squash, cw, ch);
+      const xMin = _sb[0], xMax = _sb[1], yMin = _sb[2], yMax = _sb[3];
+      if (xMin > xMax || yMin > yMax) continue;
+
+      for (let y = yMin; y <= yMax; y++) {
+        const dy = (y - scy) * invSquash;
+        let sx = (xMin - scx) * ca + dy * sa + w * 0.5;
+        let sy = -(xMin - scx) * sa + dy * ca + h * 0.5;
+        let idx = y * cw + xMin;
+        for (let x = xMin; x <= xMax; x++, idx++, sx += ca, sy -= sa) {
+          if (shadowMask[idx]) continue;
+          const ix = sx | 0, iy = sy | 0;
+          if (sx >= 0 && sy >= 0 && ix < w && iy < h && occ[zBase + iy * w + ix]) {
+            shadowMask[idx] = 1;
+            out32[idx] = env.shPacked;
+          }
+        }
+      }
+    }
+  }
+
+  // 2. Ground emissive light pools at sunset / night (rendered under the stack)
+  if (state.lighting && env.emisGlow > 0.04 && lightPools.length > 0) {
+    const glow = env.emisGlow * 0.52;
+    const radPx = 10;
+    const radSq = radPx * radPx;
+    for (let i = 0; i < lightPools.length; i++) {
+      const lp = lightPools[i];
+      const gx = Math.round(cx + (lp.x * ca - lp.y * sa));
+      const gy = Math.round(baseY + (lp.x * sa + lp.y * ca) * squash);
+      const y0 = Math.max(0, gy - Math.ceil(radPx * squash));
+      const y1 = Math.min(ch - 1, gy + Math.ceil(radPx * squash));
+      const x0 = Math.max(0, gx - radPx);
+      const x1 = Math.min(cw - 1, gx + radPx);
+      for (let y = y0; y <= y1; y++) {
+        const dy = (y - gy) * invSquash;
+        const dy2 = dy * dy;
+        for (let x = x0; x <= x1; x++) {
+          const dx = x - gx;
+          const d2 = dx * dx + dy2;
+          if (d2 >= radSq) continue;
+          const f = d2 < radSq * 0.35 ? glow : glow * 0.45;
+          const p = (y * cw + x) * 4;
+          if (out8[p + 3] === 0) {
+            out8[p] = clampByte(env.bgR + lp.r * f);
+            out8[p + 1] = clampByte(env.bgG + lp.g * f);
+            out8[p + 2] = clampByte(env.bgB + lp.b * f);
+            out8[p + 3] = Math.round(Math.min(255, f * 260));
+          } else {
+            out8[p] = clampByte(out8[p] + lp.r * f);
+            out8[p + 1] = clampByte(out8[p + 1] + lp.g * f);
+            out8[p + 2] = clampByte(out8[p + 2] + lp.b * f);
+          }
+        }
+      }
+    }
+  }
+
+  // 3. Slice stack rasterization (bottom to top, tight AABB + incremental scanlines + real-time Snow Cap)
+  const useLight = state.lighting;
+  const emisGlow = env.emisGlow;
+  const shR = env.shMulR, shG = env.shMulG, shB = env.shMulB;
+  const midR = env.midMulR, midG = env.midMulG, midB = env.midMulB;
+  const litR = env.litMulR, litG = env.litMulG, litB = env.litMulB;
+  const snowLevel = weather.snowCover * 4.2; // 0..4.2 compared against snowMask (1..4)
+  const hasSnow = snowLevel > 0.25;
+  const invN = 1 / Math.max(1, n - 1);
+
+  for (let z = 0; z < n; z++) {
+    const b = bounds[z];
+    if (b.empty) continue;
+    const zBase = z * area;
+    const lift = Math.round(z * spacing);
+    const sxOff = shearPerSlice ? shearPerSlice[z] : leanX * (z * invN);
+    const sliceCx = cx + sxOff;
+    const yCenter = baseY - lift;
+    sliceScreenBounds(b, w, h, sliceCx, yCenter, ca, sa, squash, cw, ch);
+    const xMin = _sb[0], xMax = _sb[1], yMin = _sb[2], yMax = _sb[3];
+    if (xMin > xMax || yMin > yMax) continue;
+
+    for (let y = yMin; y <= yMax; y++) {
+      const dy = (y - yCenter) * invSquash;
+      let sx = (xMin - sliceCx) * ca + dy * sa + w * 0.5;
+      let sy = -(xMin - sliceCx) * sa + dy * ca + h * 0.5;
+      let idx = y * cw + xMin;
+
+      for (let x = xMin; x <= xMax; x++, idx++, sx += ca, sy -= sa) {
+        if (sx < 0 || sy < 0) continue;
+        const ix = sx | 0, iy = sy | 0;
+        if (ix >= w || iy >= h) continue;
+        const vIdx = zBase + iy * w + ix;
+        if (!occ[vIdx]) continue;
+
+        alphaMask[idx] = 1;
+        const isSnow = hasSnow && snowMask[vIdx] > 0 && snowMask[vIdx] <= snowLevel;
+
+        if (!useLight) {
+          out32[idx] = isSnow ? 0xfff8f4ee : rgb32[vIdx];
+          continue;
+        }
+
+        if (emis[vIdx] && emisGlow > 0.05) {
+          emisMask[idx] = 1;
+          const p3 = vIdx * 3;
+          const boost = 1 + emisGlow * 0.42;
+          const r = clampByte(rgb[p3] * boost + emisGlow * 28);
+          const g = clampByte(rgb[p3 + 1] * boost + emisGlow * 24);
+          const bl = clampByte(rgb[p3 + 2] * boost + emisGlow * 18);
+          out32[idx] = (0xff000000 | (bl << 16) | (g << 8) | r);
+          continue;
+        }
+
+        const ndotl = normX[vIdx] * objLx + normY[vIdx] * objLy + normZ[vIdx] * objLz;
+        const occAO = ao[vIdx];
+        let mr, mg, mb;
+        if (ndotl > 0.36) {
+          mr = litR * occAO; mg = litG * occAO; mb = litB * occAO;
+        } else if (ndotl > -0.14) {
+          mr = midR * occAO; mg = midG * occAO; mb = midB * occAO;
+        } else {
+          mr = shR * occAO; mg = shG * occAO; mb = shB * occAO;
+        }
+        let br, bg, bb;
+        if (isSnow) {
+          br = 238; bg = 245; bb = 255;
+        } else {
+          const p3 = vIdx * 3;
+          br = rgb[p3]; bg = rgb[p3 + 1]; bb = rgb[p3 + 2];
+        }
+        const rr = (br * mr) | 0;
+        const gg = (bg * mg) | 0;
+        const bl = (bb * mb) | 0;
+        out32[idx] = (0xff000000 | ((bl > 255 ? 255 : bl) << 16) | ((gg > 255 ? 255 : gg) << 8) | (rr > 255 ? 255 : rr));
+      }
+    }
+  }
+
+  // 4. Crisp 1px outer pixel outline
+  if (outline) {
+    const olPacked = env.olPacked;
+    for (let y = 1; y < ch - 1; y++) {
+      let idx = y * cw + 1;
+      for (let x = 1; x < cw - 1; x++, idx++) {
+        if (alphaMask[idx]) continue;
+        if (alphaMask[idx - 1] || alphaMask[idx + 1] || alphaMask[idx - cw] || alphaMask[idx + cw]) {
+          out32[idx] = olPacked;
+        }
+      }
+    }
+  }
+
+  // 5. Crisp 1px emissive pixel bloom halo at sunset/night
+  if (useLight && emisGlow > 0.12) {
+    const haloA = emisGlow * 0.48;
+    for (let y = 1; y < ch - 1; y++) {
+      let idx = y * cw + 1;
+      for (let x = 1; x < cw - 1; x++, idx++) {
+        if (emisMask[idx]) continue;
+        let src = -1;
+        if (emisMask[idx - 1]) src = idx - 1;
+        else if (emisMask[idx + 1]) src = idx + 1;
+        else if (emisMask[idx - cw]) src = idx - cw;
+        else if (emisMask[idx + cw]) src = idx + cw;
+        if (src < 0) continue;
+        const sp = src * 4, dp = idx * 4;
+        if (out8[dp + 3] === 0) {
+          out8[dp] = out8[sp];
+          out8[dp + 1] = out8[sp + 1];
+          out8[dp + 2] = out8[sp + 2];
+          out8[dp + 3] = Math.round(haloA * 220);
+        } else {
+          out8[dp] = clampByte(out8[dp] + out8[sp] * haloA);
+          out8[dp + 1] = clampByte(out8[dp + 1] + out8[sp + 1] * haloA);
+          out8[dp + 2] = clampByte(out8[dp + 2] + out8[sp + 2] * haloA);
+        }
+      }
+    }
+  }
+
+  scratch.ctx.putImageData(scratch.imgData, 0, 0);
+  scratch.cx = cx;
+  scratch.baseY = baseY;
+  return scratch.canvas;
+}
+
+// ============================================================
+// PROCEDURAL VOXEL PROPS + SPRITE CACHE (Living Diorama Engine)
+// ============================================================
+function makeProceduralVolume(w, h, n, fillFn) {
+  const area = w * h;
+  const total = n * area;
+  const occ = new Uint8Array(total);
+  const rgb = new Uint8Array(total * 3);
+  const rgb32 = new Uint32Array(total);
+  const emis = new Uint8Array(total);
+  const bounds = new Array(n);
+
+  const put = (z, y, x, r, g, b, isEmis = 0) => {
+    if (z < 0 || z >= n || y < 0 || y >= h || x < 0 || x >= w) return;
+    const idx = z * area + y * w + x;
+    occ[idx] = 1;
+    rgb[idx * 3] = r; rgb[idx * 3 + 1] = g; rgb[idx * 3 + 2] = b;
+    rgb32[idx] = packABGR(r, g, b, 255);
+    if (isEmis) emis[idx] = 1;
+  };
+  fillFn(put, w, h, n);
+
+  for (let z = 0; z < n; z++) {
+    const base = z * area;
+    let minX = w, maxX = -1, minY = h, maxY = -1;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (occ[base + y * w + x]) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    bounds[z] = maxX >= minX
+      ? { minX, maxX, minY, maxY, empty: false }
+      : { minX: 0, maxX: 0, minY: 0, maxY: 0, empty: true };
+  }
+  return buildVolumeFromPixels(w, h, n, occ, rgb, rgb32, bounds, { explicitEmis: emis, maxPools: 6 });
+}
+
+const PROCEDURAL_PROPS = {
+  // Hand-sculpted organic pine tree: roots, textured bark trunk, irregular hue-shifted boughs (deep teal shadow -> emerald mid -> warm lime tip)
+  pine: makeProceduralVolume(18, 18, 28, (put) => {
+    const cx = 8.5, cy = 8.5;
+    // Flared roots & gnarled bark trunk
+    for (let z = 0; z < 8; z++) {
+      const r = z === 0 ? 2.6 : (z === 1 ? 2.0 : 1.5);
+      for (let y = 5; y <= 12; y++) for (let x = 5; x <= 12; x++) {
+        const d = Math.hypot(x - cx, y - cy);
+        if (d <= r) {
+          const grain = ((x * 3 + y * 5 + z * 7) & 3) === 0;
+          put(z, y, x, grain ? 84 : 118, grain ? 52 : 76, grain ? 38 : 50);
+        }
+      }
+    }
+    // 5 irregular overlapping evergreen bough tiers with hue-shifted depth
+    const tiers = [
+      [5, 12, 7.6, 0.0],
+      [10, 17, 6.2, 0.7],
+      [15, 21, 4.8, 1.4],
+      [19, 25, 3.2, 2.1],
+      [23, 28, 1.8, 2.8],
+    ];
+    for (const [z0, z1, rMax, angOff] of tiers) {
+      for (let z = z0; z < z1; z++) {
+        const frac = (z - z0) / Math.max(1, z1 - z0);
+        const baseR = rMax * (1 - frac * 0.68);
+        for (let y = 0; y < 18; y++) for (let x = 0; x < 18; x++) {
+          const dx = x - cx, dy = y - cy;
+          const d = Math.hypot(dx, dy);
+          const ang = Math.atan2(dy, dx);
+          // 5-lobe organic branch tips
+          const lobe = 1 + 0.18 * Math.cos(ang * 5 + angOff);
+          if (d <= baseR * lobe) {
+            const isEdge = d > baseR * lobe - 1.3;
+            const isTopTip = frac > 0.55 || z >= 25;
+            const speckle = ((x * 11 + y * 7 + z * 5) & 3) === 0;
+            if (isTopTip && (isEdge || speckle)) {
+              put(z, y, x, 92, 178, 86); // warm sunlit needle tip
+            } else if (isEdge) {
+              put(z, y, x, 46, 134, 72); // rich emerald mid
+            } else {
+              put(z, y, x, 24, 84, 66);  // deep cool-teal inner shade
+            }
+          }
+        }
+      }
+    }
+  }),
+
+  // Curved gooseneck Tokyo/cyberpunk streetlamp: cast-iron pedestal, ribbed post, overhanging curved arm, warm amber glass lantern + cap
+  lamp: makeProceduralVolume(14, 14, 30, (put) => {
+    const px = 4, py = 7;
+    // Octagonal cast-iron base pedestal
+    for (let z = 0; z < 4; z++) {
+      const r = z < 2 ? 2.4 : 1.7;
+      for (let y = py - 2; y <= py + 2; y++) for (let x = px - 2; x <= px + 2; x++) {
+        if (Math.hypot(x - px, y - py) <= r) {
+          put(z, y, x, z === 2 ? 96 : 56, z === 2 ? 108 : 66, z === 2 ? 128 : 84);
+        }
+      }
+    }
+    // Slender fluted iron post with mid decorative collar
+    for (let z = 4; z < 23; z++) {
+      put(z, py, px, 68, 80, 100);
+      put(z, py, px + 1, 52, 62, 80);
+      if (z === 13) {
+        put(z, py - 1, px, 96, 112, 134);
+        put(z, py + 1, px, 96, 112, 134);
+      }
+    }
+    // Curved gooseneck overhanging arm reaching toward +X (over the street!)
+    put(23, py, px + 1, 78, 92, 114);
+    put(24, py, px + 2, 78, 92, 114);
+    put(25, py, px + 3, 86, 100, 122);
+    put(26, py, px + 4, 86, 100, 122);
+    put(26, py, px + 5, 86, 100, 122);
+    put(26, py, px + 6, 86, 100, 122);
+    put(25, py, px + 7, 74, 86, 108);
+    // Lantern hood + glowing warm amber glass globe + glowing bottom lens
+    const lx = px + 7, ly = py;
+    for (let y = ly - 2; y <= ly + 2; y++) for (let x = lx - 2; x <= lx + 2; x++) {
+      const d = Math.hypot(x - lx, y - ly);
+      if (d <= 2.2) put(24, y, x, 46, 54, 70); // dark metal shade hood
+      if (d <= 1.2) put(25, y, x, 64, 76, 94); // hood finial
+    }
+    for (let z = 21; z <= 23; z++) {
+      for (let y = ly - 1; y <= ly + 1; y++) for (let x = lx - 1; x <= lx + 1; x++) {
+        const isBrightCore = z === 22 && (x === lx || y === ly);
+        put(z, y, x, 255, isBrightCore ? 244 : 210, isBrightCore ? 170 : 108, 1);
+      }
+    }
+    put(20, ly, lx, 255, 224, 130, 1);
+  }),
+
+  // Detailed Japanese/Cyberpunk glowing neon vending machine: magenta neon header, colorful drink rows, glowing cyan keypad, dark chute, striped awning
+  kiosk: makeProceduralVolume(16, 12, 24, (put) => {
+    for (let z = 0; z < 21; z++) {
+      for (let y = 2; y <= 8; y++) for (let x = 2; x <= 13; x++) {
+        const isFront = y === 8;
+        const isSideTrim = (x === 2 || x === 13) || z === 0 || z === 20;
+        if (isFront && !isSideTrim) {
+          if (z >= 17 && z <= 19 && x >= 3 && x <= 12) {
+            // Hot pink / magenta neon header sign with bright white-pink glyph pixels
+            const glyph = (z === 18) && ((x === 4 || x === 5 || x === 7 || x === 9 || x === 11));
+            put(z, y, x, 255, glyph ? 210 : 72, glyph ? 240 : 178, 1);
+          } else if (z >= 8 && z <= 15 && x >= 3 && x <= 12) {
+            // Illuminated glass showcase with 3 shelves of colorful pixel drink cans!
+            if (z === 10 || z === 13) {
+              put(z, y, x, 200, 245, 255, 1); // glowing shelf divider
+            } else if ((x & 1) === 1) {
+              const palette = [
+                [255, 92, 92],   // red soda
+                [90, 240, 255],  // cyan Ramune
+                [255, 222, 88],  // lemon tea
+                [120, 255, 145], // melon soda
+                [255, 125, 220], // peach
+              ];
+              const c = palette[(x + z) % palette.length];
+              put(z, y, x, c[0], c[1], c[2], 1);
+            } else {
+              put(z, y, x, 135, 232, 255, 1); // cool fluorescent glass backing
+            }
+          } else if (z >= 5 && z <= 6 && x >= 10 && x <= 12) {
+            // Glowing cyan coin slot / button panel
+            put(z, y, x, 70, 242, 255, 1);
+          } else if (z >= 2 && z <= 4 && x >= 4 && x <= 9) {
+            // Recessed dark pickup chute
+            put(z, y, x, 18, 22, 34);
+          } else {
+            put(z, y, x, 54, 66, 92);
+          }
+        } else {
+          // Metallic housing with subtle horizontal panel ribs & neon side accent strip
+          if ((x === 2 || x === 13) && y === 7 && z >= 8 && z <= 19) {
+            put(z, y, x, 64, 224, 255, 1); // cyan side edge-glow
+          } else {
+            const rib = (z === 6 || z === 14) ? -10 : 0;
+            put(z, y, x, 46 + rib, 58 + rib, 82 + rib);
+          }
+        }
+      }
+    }
+    // Sloped corrugated awning canopy overhanging the front
+    for (let x = 1; x <= 14; x++) {
+      const stripe = (x & 1) === 0;
+      const ar = stripe ? 225 : 240, ag = stripe ? 62 : 244, ab = stripe ? 112 : 252;
+      for (let y = 1; y <= 9; y++) put(21, y, x, 68, 82, 108);
+      for (let y = 8; y <= 10; y++) put(22 - (y - 8), y, x, ar, ag, ab);
+    }
+  }),
+
+  // Street bollard with steel dome top and glowing amber reflective safety band
+  bollard: makeProceduralVolume(8, 8, 11, (put) => {
+    for (let z = 0; z < 10; z++) {
+      const r = z === 0 ? 2.4 : (z === 9 ? 1.2 : 1.7);
+      for (let y = 1; y <= 6; y++) for (let x = 1; x <= 6; x++) {
+        if (Math.hypot(x - 3.5, y - 3.5) <= r) {
+          if (z === 6 || z === 7) put(z, y, x, 255, 152, 46, 1);
+          else if (z === 9) put(z, y, x, 130, 146, 170);
+          else put(z, y, x, 54, 64, 82);
+        }
+      }
+    }
+  }),
+
+  // Sculpted faceted mossy boulder with lush green moss cap and tiny colorful wildflowers
+  rock: makeProceduralVolume(14, 14, 10, (put) => {
+    for (let z = 0; z < 10; z++) {
+      const rx = 5.4 - z * 0.52;
+      const ry = 4.6 - z * 0.44;
+      for (let y = 1; y < 13; y++) for (let x = 1; x < 13; x++) {
+        const dx = (x - 6.4) / Math.max(0.5, rx);
+        const dy = (y - 6.6) / Math.max(0.5, ry);
+        const warp = 0.14 * Math.sin(x * 0.9 + y * 0.6);
+        if (dx * dx + dy * dy + warp <= 1.0) {
+          const isMoss = z >= 5 && (x + y * 2) % 3 !== 0;
+          const isFlower = z === 7 && ((x === 5 && y === 6) || (x === 8 && y === 7));
+          if (isFlower) {
+            put(z, y, x, x === 5 ? 255 : 255, x === 5 ? 228 : 138, x === 5 ? 92 : 190);
+          } else if (isMoss) {
+            const hi = ((x + y) & 1) ? 18 : 0;
+            put(z, y, x, 72 + hi, 154 + hi, 74 + hi);
+          } else {
+            const shade = z * 6 + (((x ^ y) & 1) ? 8 : 0);
+            put(z, y, x, 108 + shade, 116 + shade, 130 + shade);
+          }
+        }
+      }
+    }
+  }),
+
+  // Cozy warm wooden trail lantern post for Meadow Island
+  meadowLamp: makeProceduralVolume(11, 11, 24, (put) => {
+    const px = 5, py = 5;
+    // Stone base
+    for (let z = 0; z < 3; z++) for (let y = 4; y <= 6; y++) for (let x = 4; x <= 6; x++) put(z, y, x, 120, 126, 138);
+    // Warm cedar wood post
+    for (let z = 3; z < 19; z++) put(z, py, px, 136, 88, 54);
+    // Cross-arm + hanging glowing warm lantern
+    for (let x = px; x <= px + 3; x++) put(18, py, x, 118, 74, 44);
+    put(19, py, px, 118, 74, 44);
+    put(17, py, px + 3, 62, 68, 78);
+    for (let z = 14; z <= 16; z++) {
+      for (let y = py - 1; y <= py + 1; y++) for (let x = px + 2; x <= px + 4; x++) {
+        const core = (z === 15) || (x === px + 3 && y === py);
+        put(z, y, x, 255, core ? 236 : 196, core ? 148 : 88, 1);
+      }
+    }
+    put(13, py, px + 3, 56, 60, 72);
+  }),
+};
+
+// Cache rasterized prop sprites so repeated props (e.g. 4 trees, 4 lamps) rasterize ONCE per angle/light bucket
+function getCachedPropSprite(propKey, vol, angleDeg, squash, spacing) {
+  const qAng = Math.round((((angleDeg % 360) + 360) % 360) / 2) * 2;
+  const qSq = Math.round(squash * 50);
+  const qSp = Math.round(spacing * 10);
+  const qSnow = Math.round(weather.snowCover * 4);
+  const key = `${propKey}|${qAng}|${qSq}|${qSp}|${state.timeOfDay}|${Math.round(state.sunAngle / 3)}|${state.lighting ? 1 : 0}|${state.shadow ? 1 : 0}|${state.outline ? 1 : 0}|${qSnow}`;
+  const hit = propCache.get(key);
+  if (hit) return hit;
+
+  const buf = rasterizeStackIntoScratch({
+    vol,
+    angleDeg: qAng,
+    squash,
+    spacing,
+    maxSlices: vol.n,
+    shadow: state.shadow,
+    outline: state.outline,
+  });
+  const copy = document.createElement("canvas");
+  copy.width = buf.width;
+  copy.height = buf.height;
+  copy.getContext("2d").drawImage(buf, 0, 0);
+  const entry = { canvas: copy, cx: scratch.cx, baseY: scratch.baseY };
+
+  if (propCache.size >= PROP_CACHE_MAX) {
+    const oldest = propCache.keys().next().value;
+    propCache.delete(oldest);
+  }
+  propCache.set(key, entry);
+  return entry;
+}
+
+// ============================================================
+// WEATHER ENGINE: RAIN, WET REFLECTIONS & SNOW CAP
+// ============================================================
+function updateWeather(dt) {
+  weather.time += dt;
+  const targetSnow = state.weather === "snow" ? 1 : 0;
+  const targetWet = state.weather === "rain" ? 1 : 0;
+  weather.snowCover += (targetSnow - weather.snowCover) * Math.min(1, dt * (targetSnow > weather.snowCover ? 0.42 : 1.8));
+  weather.wetness += (targetWet - weather.wetness) * Math.min(1, dt * 2.5);
+  if (Math.abs(targetSnow - weather.snowCover) < 0.005) weather.snowCover = targetSnow;
+  if (Math.abs(targetWet - weather.wetness) < 0.005) weather.wetness = targetWet;
+
+  if (state.weather === "rain") {
+    for (let i = 0; i < RAIN_COUNT; i++) {
+      const b = i * 4;
+      weather.rain[b] -= weather.rain[b + 2] * 0.22 * dt;
+      weather.rain[b + 1] += weather.rain[b + 2] * dt;
+      if (weather.rain[b + 1] > 1.05) {
+        weather.rain[b + 1] -= 1.1;
+        weather.rain[b] = Math.random();
+      }
+      if (weather.rain[b] < -0.05) weather.rain[b] += 1.1;
+    }
+    for (let i = 0; i < RIPPLE_COUNT; i++) {
+      const b = i * 4;
+      weather.ripples[b + 2] += dt * 1.35;
+      if (weather.ripples[b + 2] >= 1) {
+        weather.ripples[b] = Math.random();
+        weather.ripples[b + 1] = 0.28 + Math.random() * 0.68;
+        weather.ripples[b + 2] = 0;
+        weather.ripples[b + 3] = 4 + Math.floor(Math.random() * 4);
+      }
+    }
+  } else if (state.weather === "snow") {
+    for (let i = 0; i < SNOW_COUNT; i++) {
+      const b = i * 4;
+      weather.snow[b] += Math.sin(weather.time * 1.4 + weather.snow[b + 3]) * 0.045 * dt;
+      weather.snow[b + 1] += weather.snow[b + 2] * dt;
+      if (weather.snow[b + 1] > 1.04) {
+        weather.snow[b + 1] -= 1.08;
+        weather.snow[b] = Math.random();
+      }
+      if (weather.snow[b] < 0) weather.snow[b] += 1;
+      if (weather.snow[b] > 1) weather.snow[b] -= 1;
+    }
+  }
+}
+
+// Draw crisp wavy upside-down wet reflection of a rasterized sprite canvas
+function drawWetReflection(targetCtx, srcCanvas, dstX, dstY, s, baseY, alpha) {
+  if (alpha <= 0.02) return;
+  const sw = srcCanvas.width;
+  const reflH = Math.min(srcCanvas.height - 2, Math.max(8, Math.round(baseY * 0.92)));
+  if (reflH <= 0) return;
+
+  targetCtx.save();
+  targetCtx.imageSmoothingEnabled = false;
+  targetCtx.globalAlpha = alpha;
+  const phase = weather.time * 5.2;
+  // Draw in 2-art-pixel horizontal strips with subtle sine ripple
+  for (let row = 0; row < reflH; row += 2) {
+    const srcY = baseY - row - 2;
+    if (srcY < 0 || srcY + 2 > srcCanvas.height) continue;
+    const wave = Math.round(Math.sin(row * 0.42 + phase) * (0.6 + row * 0.03));
+    const fade = 1 - row / reflH;
+    targetCtx.globalAlpha = alpha * fade;
+    targetCtx.drawImage(
+      srcCanvas,
+      0, srcY, sw, 2,
+      dstX + wave * s, dstY + (baseY + Math.round(row * 0.72)) * s, sw * s, 2 * s
+    );
+  }
+  targetCtx.restore();
+}
+
+function drawWeatherGroundEffects(targetCtx, aw, ah, s, env) {
+  if (state.weather !== "rain") return;
+  targetCtx.fillStyle = env.nightW > 0.45 ? "rgba(130, 185, 255, 0.34)" : "rgba(100, 130, 170, 0.28)";
+  for (let i = 0; i < RIPPLE_COUNT; i++) {
+    const b = i * 4;
+    const age = weather.ripples[b + 2];
+    const rx = Math.round(weather.ripples[b] * aw);
+    const ry = Math.round(weather.ripples[b + 1] * ah);
+    const r = Math.max(1, Math.round(age * weather.ripples[b + 3]));
+    const rh = Math.max(1, Math.round(r * state.squash * 0.65));
+    // Crisp pixel diamond/ring ripple
+    targetCtx.fillRect((rx - r) * s, ry * s, s, s);
+    targetCtx.fillRect((rx + r) * s, ry * s, s, s);
+    targetCtx.fillRect(rx * s, (ry - rh) * s, s, s);
+    targetCtx.fillRect(rx * s, (ry + rh) * s, s, s);
+  }
+}
+
+function drawWeatherOverlay(targetCtx, aw, ah, s, env) {
+  if (state.weather === "rain") {
+    targetCtx.fillStyle = env.nightW > 0.45 ? "rgba(160, 210, 255, 0.45)" : "rgba(120, 150, 195, 0.42)";
+    for (let i = 0; i < RAIN_COUNT; i++) {
+      const b = i * 4;
+      const rx = Math.round(weather.rain[b] * aw);
+      const ry = Math.round(weather.rain[b + 1] * ah);
+      const len = weather.rain[b + 3] | 0;
+      for (let k = 0; k < len; k++) {
+        targetCtx.fillRect((rx - (k >> 1)) * s, (ry + k) * s, s, s);
+      }
+    }
+  } else if (state.weather === "snow") {
+    targetCtx.fillStyle = env.nightW > 0.45 ? "rgba(225, 240, 255, 0.85)" : "rgba(255, 255, 255, 0.92)";
+    for (let i = 0; i < SNOW_COUNT; i++) {
+      const b = i * 4;
+      const sx = Math.round(weather.snow[b] * aw);
+      const sy = Math.round(weather.snow[b + 1] * ah);
+      const sz = (i & 3) === 0 ? 2 : 1;
+      targetCtx.fillRect(sx * s, sy * s, sz * s, sz * s);
+    }
+  }
+}
+
+// ============================================================
+// LIVING DIORAMA + MULTI-ASSET WORLD RENDERER
+// ============================================================
+function getSceneLayout(sceneName) {
+  if (sceneName === "street") {
+    return [
+      { key: "lamp", vol: PROCEDURAL_PROPS.lamp, x: -34, y: -27, rot: 90 },
+      { key: "lamp", vol: PROCEDURAL_PROPS.lamp, x: 34, y: -27, rot: 90 },
+      { key: "kiosk", vol: PROCEDURAL_PROPS.kiosk, x: 2, y: -32, rot: 0 },
+      { key: "bollard", vol: PROCEDURAL_PROPS.bollard, x: -36, y: 24, rot: 0 },
+      { key: "bollard", vol: PROCEDURAL_PROPS.bollard, x: 36, y: 24, rot: 0 },
+      { key: "lamp", vol: PROCEDURAL_PROPS.lamp, x: 0, y: 31, rot: 270 },
+    ];
+  }
+  // Meadow Island
+  return [
+    { key: "pine", vol: PROCEDURAL_PROPS.pine, x: -32, y: -24, rot: 0 },
+    { key: "pine", vol: PROCEDURAL_PROPS.pine, x: 30, y: -25, rot: 90 },
+    { key: "pine", vol: PROCEDURAL_PROPS.pine, x: -26, y: 26, rot: 180 },
+    { key: "rock", vol: PROCEDURAL_PROPS.rock, x: 28, y: 22, rot: 45 },
+    { key: "meadowLamp", vol: PROCEDURAL_PROPS.meadowLamp, x: 18, y: -15, rot: 120 },
+  ];
+}
+
+// Cached 112x112 pixel-art diorama ground texture (rebuilt only when scene/lighting/weather changes -> <0.1ms/frame draw!)
+const groundTex = { key: "", canvas: document.createElement("canvas"), ctx: null };
+groundTex.canvas.width = 112;
+groundTex.canvas.height = 112;
+groundTex.ctx = groundTex.canvas.getContext("2d");
+
+function getDioramaGroundTex(sceneName, env) {
+  const qSnow = Math.round(weather.snowCover * 4);
+  const qWet = Math.round(weather.wetness * 3);
+  const key = `${sceneName}|${state.timeOfDay}|${qSnow}|${qWet}`;
+  if (groundTex.key === key) return groundTex.canvas;
+  groundTex.key = key;
+
+  const W = 112, H = 112, half = 56;
+  const img = groundTex.ctx.createImageData(W, H);
+  const d32 = new Uint32Array(img.data.buffer);
+  const wet = weather.wetness;
+  const snow = weather.snowCover;
+  const nW = env.nightW;
+  const sW = env.sunsetW;
+
+  const hash = (x, y) => {
+    let h = (x * 374761393 + y * 668265263) ^ 0x5bf03635;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) & 255;
+  };
+
+  for (let py = 0; py < H; py++) {
+    const wy = py - half;
+    for (let px = 0; px < W; px++) {
+      const wx = px - half;
+      const n = hash(px, py);
+      let r, g, b;
+
+      if (sceneName === "street") {
+        const isSidewalk = wy < -20 || wy >= 20;
+        const isCurb = wy === -20 || wy === -21 || wy === 20 || wy === 21;
+        if (isCurb) {
+          // Crisp beveled concrete curb edge
+          const hi = (wy === -21 || wy === 20) ? 24 : -14;
+          r = lerp(lerp(154, 148, sW), 58, nW) + hi;
+          g = lerp(lerp(164, 140, sW), 70, nW) + hi;
+          b = lerp(lerp(178, 148, sW), 96, nW) + hi;
+        } else if (isSidewalk) {
+          // Tiled concrete paving slabs with dark mortar grid
+          const isSeam = ((px & 7) === 0) || ((py & 7) === 0);
+          const grain = (n & 7) - 3;
+          const tileVar = (((px >> 3) + (py >> 3)) & 1) ? 5 : -4;
+          const delta = isSeam ? -24 : (grain + tileVar);
+          r = lerp(lerp(142, 138, sW), 44, nW) + delta;
+          g = lerp(lerp(152, 130, sW), 54, nW) + delta;
+          b = lerp(lerp(166, 138, sW), 78, nW) + delta;
+        } else {
+          // Textured asphalt road + zebra crosswalk + dashed center line + manhole cover
+          const grain = (n & 15) - 7;
+          r = lerp(lerp(58, 54, sW), 20, nW) + grain * 0.7;
+          g = lerp(lerp(66, 52, sW), 26, nW) + grain * 0.7;
+          b = lerp(lerp(80, 64, sW), 42, nW) + grain * 0.7;
+
+          // Zebra crosswalk near x = -46..-34
+          if (wx >= -46 && wx <= -34 && (Math.abs(wy) % 6) < 3 && Math.abs(wy) < 18) {
+            r = lerp(lerp(222, 228, sW), 116, nW);
+            g = lerp(lerp(226, 206, sW), 126, nW);
+            b = lerp(lerp(232, 192, sW), 148, nW);
+          }
+          // Yellow-gold dashed center lane markers
+          if (wy >= -1 && wy <= 1 && wx > -28 && (((wx + 60) % 18) < 9)) {
+            r = lerp(lerp(245, 250, sW), 210, nW);
+            g = lerp(lerp(205, 185, sW), 165, nW);
+            b = lerp(lerp(75, 70, sW), 72, nW);
+          }
+          // Cast-iron manhole cover at (22, 8)
+          const md = Math.hypot(wx - 22, wy - 8);
+          if (md < 4.5) {
+            const rim = md > 3.2 || ((px + py) & 1) === 0;
+            r = lerp(rim ? 78 : 54, rim ? 38 : 26, nW);
+            g = lerp(rim ? 86 : 60, rim ? 46 : 32, nW);
+            b = lerp(rim ? 98 : 72, rim ? 64 : 46, nW);
+          }
+          // Wet asphalt sheen & puddle darken in rain
+          if (wet > 0) {
+            const puddle = (Math.sin(wx * 0.14) * Math.cos(wy * 0.19) > 0.35);
+            const f = puddle ? (1 - wet * 0.38) : (1 - wet * 0.2);
+            r *= f; g *= f; b *= (puddle ? (1 - wet * 0.1) : f);
+          }
+        }
+        if (snow > 0) {
+          const snAmt = isSidewalk ? snow * 0.92 : snow * 0.55;
+          const snR = lerp(234, 132, nW), snG = lerp(242, 152, nW), snB = lerp(255, 196, nW);
+          r = lerp(r, snR, snAmt); g = lerp(g, snG, snAmt); b = lerp(b, snB, snAmt);
+        }
+      } else {
+        // Meadow Island: winding pebbled dirt trail, dappled multi-tone pixel grass, tiny colorful wildflowers
+        const pathCenter = Math.sin(wx * 0.055) * 6;
+        const distPath = Math.abs(wy - pathCenter);
+        const edgeNoise = ((n & 7) - 3) * 0.45;
+        if (distPath < 10.5 + edgeNoise) {
+          // Warm pebbled dirt path with occasional stone pebbles
+          const isPebble = n > 236;
+          const grain = (n & 15) - 7;
+          if (isPebble) {
+            r = lerp(164, 72, nW); g = lerp(158, 76, nW); b = lerp(150, 92, nW);
+          } else {
+            r = lerp(lerp(194, 198, sW), 74, nW) + grain;
+            g = lerp(lerp(160, 144, sW), 62, nW) + grain;
+            b = lerp(lerp(116, 98, sW), 56, nW) + grain * 0.8;
+          }
+        } else {
+          // Rich dappled grass with blade tufts & wildflowers
+          const tuft = (n & 31) < 5 ? 14 : ((n & 31) > 27 ? -16 : 0);
+          r = lerp(lerp(88, 114, sW), 26, nW) + tuft * 0.7;
+          g = lerp(lerp(158, 126, sW), 62, nW) + tuft;
+          b = lerp(lerp(76, 66, sW), 52, nW) + tuft * 0.5;
+          // Scattered pixel wildflowers (yellow, pink, white)
+          if (n === 17 || n === 113) { r = lerp(255, 175, nW); g = lerp(228, 165, nW); b = lerp(96, 110, nW); }
+          else if (n === 71) { r = lerp(255, 165, nW); g = lerp(138, 96, nW); b = lerp(186, 140, nW); }
+          else if (n === 203) { r = lerp(248, 170, nW); g = lerp(250, 185, nW); b = lerp(255, 215, nW); }
+        }
+        if (snow > 0) {
+          const snAmt = snow * (distPath < 11 ? 0.75 : 0.92);
+          const snR = lerp(236, 136, nW), snG = lerp(244, 156, nW), snB = lerp(255, 200, nW);
+          r = lerp(r, snR, snAmt); g = lerp(g, snG, snAmt); b = lerp(b, snB, snAmt);
+        }
+      }
+
+      // Crisp 1px border edge rim on the floating diorama top
+      if (px === 0 || px === W - 1 || py === 0 || py === H - 1) {
+        r *= 0.68; g *= 0.68; b *= 0.68;
+      }
+      d32[py * W + px] = packABGR(clampByte(r), clampByte(g), clampByte(b), 255);
+    }
+  }
+  groundTex.ctx.putImageData(img, 0, 0);
+  return groundTex.canvas;
+}
+
+function drawDioramaGround(targetCtx, aw, ah, cx, cy, s, ca, sa, squash, env, sceneName) {
+  const half = 56;
+  const nW = env.nightW;
+  const snow = weather.snowCover;
+  const proj = (wx, wy, z = 0) => [
+    Math.round(cx + (wx * ca - wy * sa)) * s,
+    Math.round(cy + (wx * sa + wy * ca) * squash - z) * s,
+  ];
+
+  // 1. Multi-layer floating diorama plinth side walls (top turf/curb lip + thick rock/soil slab)
+  const corners = [[-half, -half], [half, -half], [half, half], [-half, half]];
+  const topPts = corners.map(([x, y]) => proj(x, y, 0));
+  const lipPts = corners.map(([x, y]) => proj(x, y, -3));
+  const botPts = corners.map(([x, y]) => proj(x, y, -11));
+
+  const lipColA = sceneName === "street"
+    ? (nW > 0.45 ? "#2e3a56" : "#94a3b8")
+    : (snow > 0.5 ? (nW > 0.45 ? "#92aacf" : "#dce8f8") : (nW > 0.45 ? "#24543d" : "#5ea84f"));
+  const lipColB = sceneName === "street"
+    ? (nW > 0.45 ? "#222b42" : "#77889e")
+    : (snow > 0.5 ? (nW > 0.45 ? "#7a92b8" : "#c6d6ea") : (nW > 0.45 ? "#1a3f30" : "#498a3f"));
+  const sideColA = sceneName === "street"
+    ? (nW > 0.45 ? "#1b2234" : "#64748b")
+    : (nW > 0.45 ? "#382a24" : "#946846");
+  const sideColB = sceneName === "street"
+    ? (nW > 0.45 ? "#121726" : "#475569")
+    : (nW > 0.45 ? "#261c18" : "#734e34");
+
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) & 3;
+    if ((topPts[i][1] + topPts[j][1]) * 0.5 > cy * s) {
+      // Lower soil / concrete foundation
+      targetCtx.fillStyle = (i & 1) ? sideColA : sideColB;
+      targetCtx.beginPath();
+      targetCtx.moveTo(lipPts[i][0], lipPts[i][1]);
+      targetCtx.lineTo(lipPts[j][0], lipPts[j][1]);
+      targetCtx.lineTo(botPts[j][0], botPts[j][1]);
+      targetCtx.lineTo(botPts[i][0], botPts[i][1]);
+      targetCtx.closePath();
+      targetCtx.fill();
+      // Upper grass / curb overhanging lip
+      targetCtx.fillStyle = (i & 1) ? lipColA : lipColB;
+      targetCtx.beginPath();
+      targetCtx.moveTo(topPts[i][0], topPts[i][1]);
+      targetCtx.lineTo(topPts[j][0], topPts[j][1]);
+      targetCtx.lineTo(lipPts[j][0], lipPts[j][1]);
+      targetCtx.lineTo(lipPts[i][0], lipPts[i][1]);
+      targetCtx.closePath();
+      targetCtx.fill();
+    }
+  }
+
+  // 2. Blit cached 112x112 pixel-art ground texture rotated & squashed in one nearest-neighbor drawImage!
+  const tex = getDioramaGroundTex(sceneName, env);
+  targetCtx.save();
+  targetCtx.imageSmoothingEnabled = false;
+  targetCtx.translate(cx * s, cy * s);
+  targetCtx.scale(s, s * squash);
+  targetCtx.rotate(Math.atan2(sa, ca));
+  targetCtx.drawImage(tex, -half, -half, half * 2, half * 2);
+  targetCtx.restore();
+}
+
+function drawSceneFrame() {
+  const rect = stage.getBoundingClientRect();
+  const s = Math.max(2, Math.min(7, state.scale));
+  const aw = Math.max(150, Math.min(300, Math.floor(rect.width / s)));
+  const ah = Math.max(115, Math.min(220, Math.floor(rect.height / s)));
+  const cw = aw * s, ch = ah * s;
+  if (canvas.width !== cw || canvas.height !== ch) {
+    canvas.width = cw;
+    canvas.height = ch;
+  }
+
+  const env = getLightingEnv(state.timeOfDay, state.sunAngle);
+  const cx = aw >> 1;
+  const cy = Math.round(ah * 0.57);
+  const rad = (state.angle * Math.PI) / 180;
+  const ca = Math.cos(rad), sa = Math.sin(rad);
+
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = env.bgHex;
+  ctx.fillRect(0, 0, cw, ch);
+
+  // 1. Draw diorama plinth & ground
+  drawDioramaGround(ctx, aw, ah, cx, cy, s, ca, sa, state.squash, env, state.scene);
+
+  // 2. Ground rain ripples
+  drawWeatherGroundEffects(ctx, aw, ah, s, env);
+
+  // 3. Gather hero + procedural props + user-dropped extra props, then Y-sort by rotated screen depth!
+  const items = [];
+  items.push({ kind: "hero", x: 0, y: 0, rot: 0, vol: state.vol, key: "hero" });
+  const layout = getSceneLayout(state.scene);
+  for (let i = 0; i < layout.length; i++) {
+    const p = layout[i];
+    items.push({ kind: "prop", x: p.x, y: p.y, rot: p.rot, vol: p.vol, key: p.key });
+  }
+  for (let i = 0; i < state.userProps.length; i++) {
+    const up = state.userProps[i];
+    items.push({ kind: "prop", x: up.x, y: up.y, rot: up.rot, vol: up.vol, key: `u${i}_${up.name}` });
+  }
+
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    it.sx = cx + (it.x * ca - it.y * sa);
+    it.sy = cy + (it.x * sa + it.y * ca) * state.squash;
+  }
+  items.sort((a, b) => a.sy - b.sy);
+
+  // 4. Draw wet reflections + stacked sprites back-to-front
+  const reflAlpha = weather.wetness * (state.scene === "street" ? (env.nightW > 0.45 ? 0.52 : 0.36) : 0.24);
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    let imgCanvas, icx, ibaseY;
+    if (it.kind === "hero") {
+      imgCanvas = rasterizeStackIntoScratch({
+        vol: state.vol,
+        angleDeg: state.angle,
+        squash: state.squash,
+        spacing: state.spacing,
+        maxSlices: state.slices,
+        shadow: state.shadow,
+        outline: state.outline,
+      });
+      icx = scratch.cx;
+      ibaseY = scratch.baseY;
+    } else {
+      const cached = getCachedPropSprite(it.key, it.vol, state.angle + it.rot, state.squash, state.spacing);
+      imgCanvas = cached.canvas;
+      icx = cached.cx;
+      ibaseY = cached.baseY;
+    }
+    const ox = Math.round(it.sx - icx) * s;
+    const oy = Math.round(it.sy - ibaseY) * s;
+    if (reflAlpha > 0.02) {
+      drawWetReflection(ctx, imgCanvas, ox, oy, s, ibaseY, reflAlpha);
+    }
+    ctx.drawImage(imgCanvas, ox, oy, imgCanvas.width * s, imgCanvas.height * s);
+  }
+
+  // 5. Weather foreground streaks / snowflakes
+  drawWeatherOverlay(ctx, aw, ah, s, env);
+
+  const label = state.scene === "street" ? "Neon Street" : "Meadow Island";
+  const extra = state.userProps.length ? ` · +${state.userProps.length} prop${state.userProps.length > 1 ? "s" : ""}` : "";
+  readout.textContent = `${label}${extra} · ${Math.round(((state.angle % 360) + 360) % 360)}° · ${state.lastRenderMs.toFixed(1)}ms`;
+}
+
+// ============================================================
+// TOY MODE: DRIVE (Infinite scrolling pixel arena + physics)
+// ============================================================
+function updateDrive(dt) {
+  const maxSpeed = 78;
+  const accel = 135;
+  const brakeForce = 185;
+  const throttle = (keys.up ? 1 : 0) - (keys.down ? 1 : 0);
+  const steerIn = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+
+  const fx = Math.cos(drive.heading);
+  const fy = Math.sin(drive.heading);
+  const rx = -fy;
+  const ry = fx;
+
+  let fwd = drive.vx * fx + drive.vy * fy;
+  let lat = drive.vx * rx + drive.vy * ry;
+
+  if (throttle !== 0) {
+    fwd += throttle * (Math.sign(throttle) !== Math.sign(fwd) && Math.abs(fwd) > 4 ? brakeForce : accel) * dt;
+  } else {
+    fwd *= Math.exp(-2.8 * dt);
+  }
+  fwd = Math.max(-maxSpeed * 0.48, Math.min(maxSpeed, fwd));
+
+  const speedNorm = Math.min(1, Math.abs(fwd) / 36);
+  const turnRate = (keys.brake ? 4.3 : 3.2) * (fwd >= -2 ? 1 : -1);
+  drive.heading += steerIn * turnRate * speedNorm * dt;
+
+  // Lateral grip: low grip when drifting (Space) -> juicy power slides!
+  const grip = keys.brake ? 2.1 : 8.5;
+  lat *= Math.exp(-grip * dt);
+
+  const nfx = Math.cos(drive.heading);
+  const nfy = Math.sin(drive.heading);
+  const nrx = -nfy;
+  const nry = nfx;
+  drive.vx = nfx * fwd + nrx * lat;
+  drive.vy = nfy * fwd + nry * lat;
+  drive.x += drive.vx * dt;
+  drive.y += drive.vy * dt;
+  drive.speed = Math.hypot(drive.vx, drive.vy);
+  drive.drifting = (keys.brake && Math.abs(fwd) > 16) || Math.abs(lat) > 14;
+
+  // Suspension bounce & body roll/lean into turns
+  const targetLean = -steerIn * speedNorm * (keys.brake ? 2.8 : 1.6);
+  drive.lean += (targetLean - drive.lean) * Math.min(1, dt * 12);
+  if (Math.abs(throttle) > 0 && Math.abs(fwd) < 25) drive.bounceVel += 0.9 * dt;
+  drive.bounceVel += (-drive.bounce * 38 - drive.bounceVel * 7) * dt;
+  drive.bounce += drive.bounceVel * dt;
+
+  // Emit tire skid marks when drifting
+  if (drive.drifting) {
+    const offSide = 5;
+    for (const sgn of [-1, 1]) {
+      const i = drive.skidHead * 3;
+      drive.skids[i] = drive.x - nfx * 6 + nrx * offSide * sgn;
+      drive.skids[i + 1] = drive.y - nfy * 6 + nry * offSide * sgn;
+      drive.skids[i + 2] = 1.0;
+      drive.skidHead = (drive.skidHead + 1) % 240;
+    }
+  }
+  for (let i = 0; i < 240; i++) {
+    if (drive.skids[i * 3 + 2] > 0) drive.skids[i * 3 + 2] = Math.max(0, drive.skids[i * 3 + 2] - dt * 0.25);
+  }
+
+  // Emit exhaust / drift smoke puffs
+  drive.puffTimer -= dt;
+  if ((drive.speed > 10 || drive.drifting) && drive.puffTimer <= 0) {
+    drive.puffTimer = drive.drifting ? 0.035 : 0.09;
+    const i = drive.puffHead * 6;
+    drive.puffs[i] = drive.x - nfx * 9 + (Math.random() - 0.5) * 3;
+    drive.puffs[i + 1] = drive.y - nfy * 9 + (Math.random() - 0.5) * 3;
+    drive.puffs[i + 2] = 2 + Math.random() * 2;
+    drive.puffs[i + 3] = -nfx * 6 + (Math.random() - 0.5) * 8;
+    drive.puffs[i + 4] = -nfy * 6 + (Math.random() - 0.5) * 8;
+    drive.puffs[i + 5] = 1.0;
+    drive.puffHead = (drive.puffHead + 1) % 96;
+  }
+  for (let i = 0; i < 96; i++) {
+    const base = i * 6;
+    if (drive.puffs[base + 5] > 0) {
+      drive.puffs[base] += drive.puffs[base + 3] * dt;
+      drive.puffs[base + 1] += drive.puffs[base + 4] * dt;
+      drive.puffs[base + 2] += 10 * dt;
+      drive.puffs[base + 5] = Math.max(0, drive.puffs[base + 5] - dt * 1.45);
+    }
+  }
+
+  // Sync angle slider to vehicle heading (+90° aligns top-down nose with +X heading)
+  state.angle = (((drive.heading * 180) / Math.PI - 90) % 360 + 360) % 360;
+}
+
+function drawDriveFrame() {
+  const rect = stage.getBoundingClientRect();
+  const s = Math.max(2, Math.min(8, state.scale));
+  const aw = Math.max(120, Math.min(280, Math.floor(rect.width / s)));
+  const ah = Math.max(90, Math.min(200, Math.floor(rect.height / s)));
+  const cw = aw * s, ch = ah * s;
+  if (canvas.width !== cw || canvas.height !== ch) {
+    canvas.width = cw;
+    canvas.height = ch;
+  }
+
+  const env = getLightingEnv(state.timeOfDay, state.sunAngle);
+  const cx = aw >> 1;
+  const cy = (ah >> 1) + 10;
+  const world = state.driveWorld;
+  const snow = weather.snowCover;
+  const wet = weather.wetness;
+
+  ctx.imageSmoothingEnabled = false;
+  // Ground fill adapted to Drive World, Time of Day, Rain wetness & Snow
+  if (world === "street") {
+    let r = lerp(lerp(66, 58, env.sunsetW), 22, env.nightW);
+    let g = lerp(lerp(74, 56, env.sunsetW), 28, env.nightW);
+    let b = lerp(lerp(88, 68, env.sunsetW), 44, env.nightW);
+    if (wet > 0) { r *= (1 - wet * 0.28); g *= (1 - wet * 0.24); b *= (1 - wet * 0.14); }
+    if (snow > 0) { r = lerp(r, lerp(230, 120, env.nightW), snow * 0.65); g = lerp(g, lerp(238, 138, env.nightW), snow * 0.65); b = lerp(b, lerp(250, 182, env.nightW), snow * 0.65); }
+    ctx.fillStyle = `rgb(${r | 0},${g | 0},${b | 0})`;
+  } else if (world === "island") {
+    let r = lerp(lerp(106, 124, env.sunsetW), 32, env.nightW);
+    let g = lerp(lerp(164, 130, env.sunsetW), 62, env.nightW);
+    let b = lerp(lerp(90, 74, env.sunsetW), 54, env.nightW);
+    if (snow > 0) { r = lerp(r, lerp(236, 130, env.nightW), snow * 0.85); g = lerp(g, lerp(244, 150, env.nightW), snow * 0.85); b = lerp(b, lerp(255, 195, env.nightW), snow * 0.85); }
+    ctx.fillStyle = `rgb(${r | 0},${g | 0},${b | 0})`;
+  } else {
+    ctx.fillStyle = env.bgHex;
+  }
+  ctx.fillRect(0, 0, cw, ch);
+
+  if (world === "street") {
+    // Infinite scrolling horizontal boulevard with curbs and dashed center line
+    const roadBand = 128;
+    const offX = ((-drive.x % 24) + 24) % 24;
+    const relRoadY = ((-drive.y % roadBand) + roadBand) % roadBand;
+    const curbCol = snow > 0.5 ? (env.nightW > 0.45 ? "#9ab0d4" : "#eef4ff") : (env.nightW > 0.45 ? "#2c3752" : "#94a3b8");
+    const dashCol = env.nightW > 0.45 ? "rgba(255,224,120,0.68)" : "rgba(255,236,150,0.82)";
+    for (let baseRow = relRoadY - roadBand; baseRow < ah / state.squash + roadBand; baseRow += roadBand) {
+      const topCurbY = Math.round((baseRow - 44) * state.squash);
+      const botCurbY = Math.round((baseRow + 26) * state.squash);
+      ctx.fillStyle = curbCol;
+      ctx.fillRect(0, topCurbY * s, cw, Math.max(2, Math.round(18 * state.squash)) * s);
+      ctx.fillRect(0, botCurbY * s, cw, Math.max(2, Math.round(18 * state.squash)) * s);
+      const dashY = Math.round(baseRow * state.squash) * s;
+      ctx.fillStyle = dashCol;
+      for (let gx = offX - 24; gx < aw + 24; gx += 24) {
+        ctx.fillRect(Math.round(gx) * s, dashY, 10 * s, 2 * s);
+      }
+    }
+  } else {
+    const gridStep = 24;
+    const offX = ((-drive.x % gridStep) + gridStep) % gridStep;
+    const offY = ((-drive.y % gridStep) + gridStep) % gridStep;
+    ctx.fillStyle = env.nightW > 0.45 ? "rgba(120,145,205,0.16)" : "rgba(100,116,139,0.16)";
+    for (let gy = offY * state.squash; gy < ah; gy += gridStep * state.squash) {
+      const py = Math.round(gy) * s;
+      for (let gx = offX; gx < aw; gx += gridStep) {
+        ctx.fillRect(Math.round(gx) * s, py, 2 * s, s);
+        ctx.fillRect(Math.round(gx) * s, py, s, 2 * s);
+      }
+    }
+  }
+
+  // Ground rain ripples
+  drawWeatherGroundEffects(ctx, aw, ah, s, env);
+
+  // Draw tire skid marks on ground
+  ctx.fillStyle = env.nightW > 0.45 ? "rgba(4,6,12,0.75)" : "rgba(30,36,46,0.38)";
+  for (let i = 0; i < 240; i++) {
+    const life = drive.skids[i * 3 + 2];
+    if (life <= 0) continue;
+    const sx = Math.round(cx + (drive.skids[i * 3] - drive.x));
+    const sy = Math.round(cy + (drive.skids[i * 3 + 1] - drive.y) * state.squash);
+    if (sx < 0 || sx >= aw || sy < 0 || sy >= ah) continue;
+    ctx.fillRect(sx * s, sy * s, 2 * s, 2 * s);
+  }
+
+  // Draw crisp dual left + right headlight beams on ground at sunset/night
+  if (state.lighting && env.emisGlow > 0.1) {
+    const fx = Math.cos(drive.heading), fy = Math.sin(drive.heading);
+    const rx = -fy, ry = fx;
+    for (const side of [-5, 5]) {
+      for (let d = 14; d <= 48; d += 4) {
+        const tBeam = (d - 14) / 34;
+        const alpha = env.emisGlow * (0.30 + wet * 0.14) * (1 - tBeam * 0.72);
+        ctx.fillStyle = `rgba(255, 242, 182, ${alpha.toFixed(2)})`;
+        const spread = 2 + d * 0.16;
+        const hx = cx + fx * d + rx * side;
+        const hy = cy + (fy * d + ry * side) * state.squash;
+        const wPx = Math.max(2, Math.round(spread * 1.8));
+        const hPx = Math.max(2, Math.round(spread * 1.1 * state.squash));
+        ctx.fillRect(Math.round(hx - wPx / 2) * s, Math.round(hy - hPx / 2) * s, wPx * s, hPx * s);
+      }
+    }
+  }
+
+  // Draw exhaust / drift puffs behind/rising
+  for (let i = 0; i < 96; i++) {
+    const base = i * 6;
+    const life = drive.puffs[base + 5];
+    if (life <= 0) continue;
+    const px = Math.round(cx + (drive.puffs[base] - drive.x));
+    const py = Math.round(cy + (drive.puffs[base + 1] - drive.y) * state.squash - drive.puffs[base + 2]);
+    const sz = life > 0.5 ? 3 : 2;
+    ctx.fillStyle = env.nightW > 0.45
+      ? `rgba(170,185,220,${(life * 0.45).toFixed(2)})`
+      : `rgba(110,120,136,${(life * 0.5).toFixed(2)})`;
+    ctx.fillRect(px * s, py * s, sz * s, sz * s);
+  }
+
+  // Gather Y-sorted world props (tiling seamlessly around vehicle) + vehicle itself!
+  const drawList = [{ kind: "hero", sx: cx, sy: cy }];
+  if (world !== "grid") {
+    const tileX = 128, tileY = 128;
+    const tileProps = world === "street"
+      ? [
+          { key: "lamp", vol: PROCEDURAL_PROPS.lamp, x: 24, y: -35, rot: 90 },
+          { key: "kiosk", vol: PROCEDURAL_PROPS.kiosk, x: 86, y: -38, rot: 0 },
+          { key: "bollard", vol: PROCEDURAL_PROPS.bollard, x: 56, y: 34, rot: 0 },
+          { key: "lamp", vol: PROCEDURAL_PROPS.lamp, x: 108, y: 38, rot: 270 },
+        ]
+      : [
+          { key: "pine", vol: PROCEDURAL_PROPS.pine, x: 22, y: 24, rot: 0 },
+          { key: "pine", vol: PROCEDURAL_PROPS.pine, x: 92, y: 34, rot: 90 },
+          { key: "rock", vol: PROCEDURAL_PROPS.rock, x: 58, y: 88, rot: 30 },
+          { key: "meadowLamp", vol: PROCEDURAL_PROPS.meadowLamp, x: 104, y: 98, rot: 120 },
+        ];
+    const baseTx = Math.floor(drive.x / tileX);
+    const baseTy = Math.floor(drive.y / tileY);
+    for (let ty = baseTy - 1; ty <= baseTy + 1; ty++) {
+      for (let tx = baseTx - 1; tx <= baseTx + 1; tx++) {
+        for (let i = 0; i < tileProps.length; i++) {
+          const p = tileProps[i];
+          const wx = tx * tileX + p.x;
+          const wy = ty * tileY + p.y;
+          const sx = cx + (wx - drive.x);
+          const sy = cy + (wy - drive.y) * state.squash;
+          if (sx < -28 || sx > aw + 28 || sy < -28 || sy > ah + 36) continue;
+          drawList.push({ kind: "prop", key: p.key, vol: p.vol, rot: p.rot, sx, sy });
+        }
+      }
+    }
+  }
+  drawList.sort((a, b) => a.sy - b.sy);
+
+  const spacing = Math.max(0.4, state.spacing + drive.bounce * 0.25);
+  const reflAlpha = wet * (world === "street" ? (env.nightW > 0.45 ? 0.52 : 0.36) : 0.24);
+  for (let i = 0; i < drawList.length; i++) {
+    const it = drawList[i];
+    if (it.kind === "hero") {
+      const buf = rasterizeStackIntoScratch({
+        angleDeg: state.angle,
+        squash: state.squash,
+        spacing,
+        maxSlices: state.slices,
+        shadow: state.shadow,
+        outline: state.outline,
+        leanX: drive.lean,
+      });
+      const ox = Math.round(it.sx - scratch.cx) * s;
+      const oy = Math.round(it.sy - scratch.baseY) * s;
+      if (reflAlpha > 0.02) drawWetReflection(ctx, buf, ox, oy, s, scratch.baseY, reflAlpha);
+      ctx.drawImage(buf, ox, oy, buf.width * s, buf.height * s);
+    } else {
+      // Cached! Zero per-frame rasterization when driving!
+      const cached = getCachedPropSprite(it.key, it.vol, it.rot, state.squash, state.spacing);
+      const ox = Math.round(it.sx - cached.cx) * s;
+      const oy = Math.round(it.sy - cached.baseY) * s;
+      if (reflAlpha > 0.02) drawWetReflection(ctx, cached.canvas, ox, oy, s, cached.baseY, reflAlpha * 0.85);
+      ctx.drawImage(cached.canvas, ox, oy, cached.canvas.width * s, cached.canvas.height * s);
+    }
+  }
+
+  // Weather foreground rain/snow
+  drawWeatherOverlay(ctx, aw, ah, s, env);
+
+  readout.textContent = `${Math.round(drive.speed)} px/s${drive.drifting ? " · DRIFT" : ""} · ${state.lastRenderMs.toFixed(1)}ms`;
+}
+
+// ============================================================
+// TOY MODE: SHATTER (3D Bouncing Voxels + Magnetic Rebuild)
+// ============================================================
+function triggerShatter() {
+  if (!state.vol || shatter.count === 0) return;
+  const rad = (state.angle * Math.PI) / 180;
+  const ca = Math.cos(rad), sa = Math.sin(rad);
+
+  if (shatter.phase === "idle") {
+    shatter.phase = "burst";
+    shatter.t = 0;
+    for (let i = 0; i < shatter.count; i++) {
+      const rx = shatter.hx[i] * ca - shatter.hy[i] * sa;
+      const ry = shatter.hx[i] * sa + shatter.hy[i] * ca;
+      const rz = shatter.hz[i] * state.spacing;
+      shatter.px[i] = rx; shatter.py[i] = ry; shatter.pz[i] = rz;
+      const dist = Math.hypot(rx, ry) + 0.5;
+      const burst = 34 + Math.random() * 58;
+      shatter.vx[i] = (rx / dist) * burst + (Math.random() - 0.5) * 32;
+      shatter.vy[i] = (ry / dist) * burst + (Math.random() - 0.5) * 32;
+      shatter.vz[i] = 40 + Math.random() * 68 + rz * 1.4;
+    }
+  } else if (shatter.phase === "burst") {
+    shatter.phase = "rebuild";
+    shatter.t = 0;
+    for (let i = 0; i < shatter.count; i++) {
+      shatter.sx[i] = shatter.px[i];
+      shatter.sy[i] = shatter.py[i];
+      shatter.sz[i] = shatter.pz[i];
+    }
+  }
+  state.dirty = true;
+}
+
+function updateShatter(dt) {
+  if (shatter.phase === "burst") {
+    shatter.t += dt;
+    const g = 210;
+    for (let i = 0; i < shatter.count; i++) {
+      shatter.vz[i] -= g * dt;
+      shatter.px[i] += shatter.vx[i] * dt;
+      shatter.py[i] += shatter.vy[i] * dt;
+      shatter.pz[i] += shatter.vz[i] * dt;
+      if (shatter.pz[i] < 0) {
+        shatter.pz[i] = 0;
+        shatter.vz[i] = -shatter.vz[i] * 0.44;
+        shatter.vx[i] *= 0.72;
+        shatter.vy[i] *= 0.72;
+        if (Math.abs(shatter.vz[i]) < 6) shatter.vz[i] = 0;
+      }
+    }
+  } else if (shatter.phase === "rebuild") {
+    shatter.t += dt * 1.55;
+    const rad = (state.angle * Math.PI) / 180;
+    const ca = Math.cos(rad), sa = Math.sin(rad);
+    const maxZ = Math.max(1, state.vol.n - 1);
+    let done = true;
+    for (let i = 0; i < shatter.count; i++) {
+      const zFrac = shatter.hz[i] / maxZ;
+      const u = Math.max(0, Math.min(1, (shatter.t - zFrac * 0.35) / 0.65));
+      if (u < 1) done = false;
+      const e = 1 - Math.pow(1 - u, 3);
+      const tx = shatter.hx[i] * ca - shatter.hy[i] * sa;
+      const ty = shatter.hx[i] * sa + shatter.hy[i] * ca;
+      const tz = shatter.hz[i] * state.spacing;
+      shatter.px[i] = lerp(shatter.sx[i], tx, e);
+      shatter.py[i] = lerp(shatter.sy[i], ty, e);
+      shatter.pz[i] = lerp(shatter.sz[i], tz, e);
+    }
+    if (done) shatter.phase = "idle";
+  }
+}
+
+function drawShatterFrame() {
+  const vol = state.vol;
+  const env = getLightingEnv(state.timeOfDay, state.sunAngle);
+  const s = state.scale;
+  const aw = Math.max(120, Math.ceil(Math.hypot(vol.w, vol.h) * 2.8));
+  const ah = Math.max(100, Math.ceil(Math.hypot(vol.w, vol.h) * state.squash * 2.2) + vol.n * 2 + 40);
+  const cw = aw * s, ch = ah * s;
+  if (canvas.width !== cw || canvas.height !== ch) {
+    canvas.width = cw;
+    canvas.height = ch;
+  }
+
+  if (shatter.phase === "idle") {
+    const buf = rasterizeStackIntoScratch({
+      angleDeg: state.angle,
+      squash: state.squash,
+      spacing: state.spacing,
+      maxSlices: state.slices,
+      shadow: state.shadow,
+      outline: state.outline,
+    });
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = env.bgHex;
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.drawImage(buf, Math.round((aw - buf.width) / 2) * s, Math.round((ah - buf.height) / 2) * s, buf.width * s, buf.height * s);
+    readout.textContent = `Click / Space to shatter · ${state.lastRenderMs.toFixed(1)}ms`;
+    return;
+  }
+
+  ensureScratch(aw, ah);
+  const out32 = scratch.out32;
+  out32.fill(packABGR(env.bgR, env.bgG, env.bgB, 255));
+  const cx = aw >> 1;
+  const baseY = Math.round(ah * 0.64);
+
+  // Shadows first
+  if (state.shadow) {
+    for (let i = 0; i < shatter.count; i++) {
+      const gx = Math.round(cx + shatter.px[i] + shatter.pz[i] * env.shDx);
+      const gy = Math.round(baseY + (shatter.py[i] + shatter.pz[i] * env.shDy) * state.squash);
+      if (gx >= 0 && gx < aw && gy >= 0 && gy < ah) out32[gy * aw + gx] = env.shPacked;
+    }
+  }
+  // Draw voxels (2x2 art-pixel cubes) sorted roughly back-to-front by screen Y
+  for (let i = 0; i < shatter.count; i++) {
+    const vx = Math.round(cx + shatter.px[i]);
+    const vy = Math.round(baseY + shatter.py[i] * state.squash - shatter.pz[i]);
+    const c = shatter.col[i];
+    for (let dy = 0; dy < 2; dy++) {
+      const yy = vy + dy;
+      if (yy < 0 || yy >= ah) continue;
+      for (let dx = 0; dx < 2; dx++) {
+        const xx = vx + dx;
+        if (xx >= 0 && xx < aw) out32[yy * aw + xx] = c;
+      }
+    }
+  }
+  scratch.ctx.putImageData(scratch.imgData, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(scratch.canvas, 0, 0, cw, ch);
+  readout.textContent = `${shatter.phase === "burst" ? "Click / Space to rebuild" : "Rebuilding..."} · ${shatter.count} voxels · ${state.lastRenderMs.toFixed(1)}ms`;
+}
+
+// ============================================================
+// MAIN FRAME DISPATCH
+// ============================================================
+let windShearBuf = new Float32Array(256);
+
+function drawFrame() {
+  if (!state.vol) return;
+  const t0 = performance.now();
+  const s = state.scale;
+  const env = getLightingEnv(state.timeOfDay, state.sunAngle);
+
+  if (state.mode === "scene") {
+    drawSceneFrame();
+    state.lastRenderMs = performance.now() - t0;
+    return;
+  }
+
+  if (state.mode === "play") {
+    if (state.toy === "drive") {
+      drawDriveFrame();
+      state.lastRenderMs = performance.now() - t0;
+      return;
+    }
+    if (state.toy === "shatter") {
+      drawShatterFrame();
+      state.lastRenderMs = performance.now() - t0;
+      return;
+    }
+    // Wind toy
+    const n = state.slices;
+    if (windShearBuf.length < n) windShearBuf = new Float32Array(n);
+    const gust = 2.6 + 1.4 * Math.sin(state.windPhase * 0.7);
+    const denom = Math.max(1, n - 1);
+    for (let z = 0; z < n; z++) {
+      const hFrac = z / denom;
+      windShearBuf[z] = Math.sin(state.windPhase * 2.8 - z * 0.14) * gust * Math.pow(hFrac, 1.6);
+    }
+    const buf = rasterizeStackIntoScratch({
+      angleDeg: state.angle,
+      squash: state.squash,
+      spacing: state.spacing,
+      maxSlices: state.slices,
+      shadow: state.shadow,
+      outline: state.outline,
+      shearPerSlice: windShearBuf,
+    });
+    const cw = buf.width * s, ch = buf.height * s;
+    if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = env.bgHex;
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.drawImage(buf, 0, 0, cw, ch);
+    // Subtle pixel wind streaks
+    ctx.fillStyle = env.nightW > 0.45 ? "rgba(180,205,255,0.22)" : "rgba(100,116,139,0.22)";
+    for (let i = 0; i < 6; i++) {
+      const wx = ((state.windPhase * (55 + i * 13) + i * 73) % (cw + 40)) - 20;
+      const wy = Math.round(((i + 0.5) / 6) * ch);
+      ctx.fillRect(Math.round(wx / s) * s, Math.round(wy / s) * s, (4 + (i % 3) * 2) * s, s);
+    }
+    state.lastRenderMs = performance.now() - t0;
+    readout.textContent = `Wind · ${Math.round(((state.angle % 360) + 360) % 360)}° · ${state.lastRenderMs.toFixed(1)}ms`;
+    return;
+  }
+
+  if (state.mode === "scan" && state.sideImg && state.topImg) {
+    const zCount = Math.max(1, Math.min(state.slices, Math.round(state.scanZ)));
+    const stackBuf = rasterizeStackIntoScratch({
+      angleDeg: state.angle,
+      squash: state.squash,
+      spacing: state.spacing,
+      maxSlices: zCount,
+      shadow: state.shadow,
+      outline: state.outline,
+    });
+    const gap = 40;
+    const sideW = state.sideImg.width * s, sideH = state.sideImg.height * s;
+    const topW = state.topImg.width * s, topH = state.topImg.height * s;
+    const stW = stackBuf.width * s, stH = stackBuf.height * s;
+
+    const totalW = sideW + topW + stW + gap * 4;
+    const totalH = Math.max(sideH, topH, stH) + 80;
+    if (canvas.width !== totalW || canvas.height !== totalH) {
+      canvas.width = totalW;
+      canvas.height = totalH;
+    }
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = env.bgHex;
+    ctx.fillRect(0, 0, totalW, totalH);
+
+    const midY = Math.floor(totalH / 2);
+    const sideX = gap, sideY = Math.floor(midY - sideH / 2);
+    ctx.drawImage(state.sideImg, sideX, sideY, sideW, sideH);
+
+    const scanFrac = 1 - (zCount - 0.5) / state.slices;
+    const lineY = Math.round(sideY + scanFrac * sideH);
+    ctx.fillStyle = "#2563eb";
+    ctx.fillRect(sideX - 10, lineY, sideW + 20, Math.max(2, Math.floor(s / 2)));
+
+    const topX = sideX + sideW + gap, topY = Math.floor(midY - topH / 2);
+    ctx.drawImage(state.topImg, topX, topY, topW, topH);
+
+    const stX = topX + topW + gap, stY = Math.floor(midY - stH / 2);
+    ctx.drawImage(stackBuf, stX, stY, stW, stH);
+
+    ctx.fillStyle = env.nightW > 0.45 ? "#94a3b8" : "#667085";
+    ctx.font = "11px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.fillText("SIDE", sideX, sideY + sideH + 18);
+    ctx.fillText("TOP", topX, topY + topH + 18);
+    state.lastRenderMs = performance.now() - t0;
+    readout.textContent = `Z-${String(zCount).padStart(2, "0")} / ${state.slices} · ${state.lastRenderMs.toFixed(1)}ms`;
+    return;
+  }
+
+  const spacing = state.mode === "exploded" && state.playing
+    ? 1.0 + (0.5 - 0.5 * Math.cos(state.explodePhase)) * 2.4
+    : state.spacing;
+
+  const buf = rasterizeStackIntoScratch({
+    angleDeg: state.angle,
+    squash: state.squash,
+    spacing,
+    maxSlices: state.slices,
+    shadow: state.shadow,
+    outline: state.outline,
+    room: state.mode === "exploded" ? Math.max(spacing, 3.4) : spacing,
+  });
+  const cw = buf.width * s, ch = buf.height * s;
+  if (canvas.width !== cw || canvas.height !== ch) {
+    canvas.width = cw;
+    canvas.height = ch;
+  }
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, cw, ch);
+  drawWeatherGroundEffects(ctx, buf.width, buf.height, s, env);
+  if (weather.wetness > 0.02) {
+    drawWetReflection(ctx, buf, 0, 0, s, scratch.baseY, weather.wetness * (env.nightW > 0.45 ? 0.5 : 0.34));
+  }
+  ctx.drawImage(buf, 0, 0, cw, ch);
+  drawWeatherOverlay(ctx, buf.width, buf.height, s, env);
+  state.lastRenderMs = performance.now() - t0;
+  readout.textContent = `${Math.round(((state.angle % 360) + 360) % 360)}° · squash ${state.squash.toFixed(2)} · spacing ${spacing.toFixed(2)} · ${state.lastRenderMs.toFixed(1)}ms`;
+}
+
+let lastT = performance.now();
+function tick(now) {
+  const dt = Math.min(0.05, (now - lastT) / 1000);
+  lastT = now;
+
+  if (state.vol) {
+    let needsDraw = state.dirty;
+    if (state.weather !== "clear" || weather.snowCover > 0 || weather.wetness > 0) {
+      updateWeather(dt);
+      needsDraw = true;
+    }
+    if (state.mode === "play") {
+      if (state.toy === "drive") {
+        updateDrive(dt);
+        needsDraw = true;
+      } else if (state.toy === "wind") {
+        if (state.playing) {
+          state.windPhase += dt;
+          needsDraw = true;
+        }
+      } else if (state.toy === "shatter") {
+        if (shatter.phase !== "idle") {
+          updateShatter(dt);
+          needsDraw = true;
+        }
+      }
+    } else if (state.playing) {
+      if (state.mode === "turntable" || state.mode === "scene") {
+        state.angle = (state.angle + dt * (state.mode === "scene" ? 26 : 55)) % 360;
+        els.angle.value = String(Math.round(state.angle));
+        els.angleOut.textContent = `${Math.round(state.angle)}°`;
+        needsDraw = true;
+      } else if (state.mode === "scan") {
+        state.scanZ += dt * Math.max(8, state.slices * 0.42);
+        if (state.scanZ > state.slices + 6) state.scanZ = 1;
+        needsDraw = true;
+      } else if (state.mode === "exploded") {
+        state.explodePhase += dt * 1.6;
+        state.angle = (state.angle + dt * 28) % 360;
+        needsDraw = true;
+      }
+    }
+    if (needsDraw) {
+      drawFrame();
+      state.dirty = false;
+    }
+  }
+  requestAnimationFrame(tick);
+}
+
+// Pointer drag to orbit & tilt (Shift+drag moves sun; click in Shatter mode shatters/rebuilds)
+let drag = null;
+stage.addEventListener("pointerdown", (e) => {
+  if (e.target.closest(".toy-bar") || e.target.closest(".scene-bar")) return;
+  if (state.mode === "play" && state.toy === "shatter" && !e.shiftKey) {
+    triggerShatter();
+    return;
+  }
+  stage.setPointerCapture(e.pointerId);
+  drag = {
+    x: e.clientX, y: e.clientY,
+    angle: state.angle, squash: state.squash,
+    sun: state.sunAngle, shift: e.shiftKey,
+  };
+  if ((state.mode === "turntable" || state.mode === "scene") && !e.shiftKey) {
+    state.playing = false;
+    els.play.textContent = "Play";
+  }
+});
+stage.addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  if (drag.shift) {
+    state.sunAngle = ((drag.sun + (e.clientX - drag.x) * 0.7) % 360 + 360) % 360;
+    els.sun.value = String(Math.round(state.sunAngle));
+    els.sunOut.textContent = `${Math.round(state.sunAngle)}°`;
+  } else {
+    state.angle = ((drag.angle + (e.clientX - drag.x) * 0.6) % 360 + 360) % 360;
+    state.squash = Math.max(0.45, Math.min(1.0, drag.squash + (e.clientY - drag.y) * 0.002));
+    els.angle.value = String(Math.round(state.angle));
+    els.angleOut.textContent = `${Math.round(state.angle)}°`;
+    els.squash.value = state.squash.toFixed(2);
+    els.squashOut.textContent = state.squash.toFixed(2);
+  }
+  state.dirty = true;
+});
+stage.addEventListener("pointerup", () => { drag = null; });
+
+function syncPlayUI() {
+  const isPlay = state.mode === "play";
+  const isScene = state.mode === "scene";
+  toyBar.classList.toggle("visible", isPlay);
+  sceneBar.classList.toggle("visible", isScene);
+  driveWorldGroup.style.display = isPlay && state.toy === "drive" ? "inline-flex" : "none";
+  clearPropsBtn.style.display = state.userProps.length > 0 ? "inline-block" : "none";
+  stage.classList.toggle("play-drive", isPlay && state.toy === "drive");
+  stage.classList.toggle("play-shatter", isPlay && state.toy === "shatter");
+  if (state.toy === "drive") toyHint.textContent = "WASD / Arrows · Space drift";
+  else if (state.toy === "wind") toyHint.textContent = "Live breeze · Drag to orbit";
+  else toyHint.textContent = "Click or Space to shatter / rebuild";
+}
+
+// Mode controls
+document.querySelectorAll("[data-mode]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.mode = btn.dataset.mode;
+    document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+    if (state.mode === "scan") state.scanZ = 1;
+    if (state.mode === "exploded") state.explodePhase = 0;
+    if (state.mode === "play") {
+      state.playing = true;
+      els.play.textContent = "Pause";
+    }
+    syncPlayUI();
+    state.dirty = true;
+  });
+});
+
+document.querySelectorAll("[data-scene]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.scene = btn.dataset.scene;
+    document.querySelectorAll("[data-scene]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+    state.dirty = true;
+  });
+});
+
+document.querySelectorAll("[data-drive-world]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.driveWorld = btn.dataset.driveWorld;
+    document.querySelectorAll("[data-drive-world]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+    state.dirty = true;
+  });
+});
+
+document.querySelectorAll("[data-weather]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.weather = btn.dataset.weather;
+    document.querySelectorAll("[data-weather]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+    if (state.weather === "rain" && weather.wetness < 0.35) weather.wetness = 0.55;
+    if (state.weather === "snow" && weather.snowCover < 0.25) weather.snowCover = 0.35;
+    state.dirty = true;
+  });
+});
+
+clearPropsBtn.addEventListener("click", () => {
+  state.userProps = [];
+  propCache.clear();
+  syncPlayUI();
+  state.dirty = true;
+});
+
+document.querySelectorAll("[data-toy]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.toy = btn.dataset.toy;
+    document.querySelectorAll("[data-toy]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+    if (state.toy === "shatter") shatter.phase = "idle";
+    syncPlayUI();
+    state.dirty = true;
+  });
+});
+
+els.play.addEventListener("click", () => {
+  state.playing = !state.playing;
+  els.play.textContent = state.playing ? "Pause" : "Play";
+  state.dirty = true;
+});
+
+window.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT") return;
+  if (state.mode === "play" && state.toy === "drive") {
+    if (e.code === "KeyW" || e.code === "ArrowUp") { keys.up = true; e.preventDefault(); return; }
+    if (e.code === "KeyS" || e.code === "ArrowDown") { keys.down = true; e.preventDefault(); return; }
+    if (e.code === "KeyA" || e.code === "ArrowLeft") { keys.left = true; e.preventDefault(); return; }
+    if (e.code === "KeyD" || e.code === "ArrowRight") { keys.right = true; e.preventDefault(); return; }
+    if (e.code === "Space") { keys.brake = true; e.preventDefault(); return; }
+  }
+  if (e.code === "Space") {
+    e.preventDefault();
+    if (state.mode === "play" && state.toy === "shatter") triggerShatter();
+    else els.play.click();
+  }
+});
+window.addEventListener("keyup", (e) => {
+  if (e.code === "KeyW" || e.code === "ArrowUp") keys.up = false;
+  if (e.code === "KeyS" || e.code === "ArrowDown") keys.down = false;
+  if (e.code === "KeyA" || e.code === "ArrowLeft") keys.left = false;
+  if (e.code === "KeyD" || e.code === "ArrowRight") keys.right = false;
+  if (e.code === "Space") keys.brake = false;
+});
+
+els.angle.addEventListener("input", () => {
+  state.angle = Number(els.angle.value);
+  els.angleOut.textContent = `${state.angle}°`;
+  state.playing = false;
+  els.play.textContent = "Play";
+  state.dirty = true;
+});
+els.squash.addEventListener("input", () => {
+  state.squash = Number(els.squash.value);
+  els.squashOut.textContent = state.squash.toFixed(2);
+  state.dirty = true;
+});
+els.spacing.addEventListener("input", () => {
+  state.spacing = Number(els.spacing.value);
+  els.spacingOut.textContent = state.spacing.toFixed(2);
+  state.dirty = true;
+});
+els.scale.addEventListener("input", () => {
+  state.scale = Number(els.scale.value);
+  els.scaleOut.textContent = `${state.scale}x`;
+  state.dirty = true;
+});
+els.slices.addEventListener("change", () => {
+  const n = Math.max(1, Number(els.slices.value) || 1);
+  state.slices = n;
+  if (state.sheetImg) extractSlices(state.sheetImg, n);
+});
+els.time.addEventListener("input", () => {
+  state.timeOfDay = Number(els.time.value);
+  updateStageTheme();
+  state.dirty = true;
+});
+els.sun.addEventListener("input", () => {
+  state.sunAngle = Number(els.sun.value);
+  els.sunOut.textContent = `${state.sunAngle}°`;
+  state.dirty = true;
+});
+els.light.addEventListener("change", () => { state.lighting = els.light.checked; state.dirty = true; });
+els.shadow.addEventListener("change", () => { state.shadow = els.shadow.checked; state.dirty = true; });
+els.outline.addEventListener("change", () => { state.outline = els.outline.checked; state.dirty = true; });
+
+// Export 16-direction baked sprite sheet (with current lighting & shadows)
+els.exportBtn.addEventListener("click", () => {
+  if (!state.vol) return;
+  const dirs = 16;
+  const frames = [];
+  for (let i = 0; i < dirs; i++) {
+    const buf = rasterizeStackIntoScratch({
+      angleDeg: (i * 360) / dirs,
+      squash: state.squash,
+      spacing: state.spacing,
+      maxSlices: state.slices,
+      shadow: state.shadow,
+      outline: state.outline,
+    });
+    const copy = document.createElement("canvas");
+    copy.width = buf.width;
+    copy.height = buf.height;
+    copy.getContext("2d").drawImage(buf, 0, 0);
+    frames.push(copy);
+  }
+  const fw = frames[0].width, fh = frames[0].height;
+  const out = document.createElement("canvas");
+  out.width = fw * dirs;
+  out.height = fh;
+  const octx = out.getContext("2d");
+  octx.imageSmoothingEnabled = false;
+  frames.forEach((f, i) => octx.drawImage(f, i * fw, 0));
+  const a = document.createElement("a");
+  a.download = `${titleText.textContent.toLowerCase().replace(/\s+/g, "-")}-16dir.png`;
+  a.href = out.toDataURL("image/png");
+  a.click();
+});
+
+// One-click seamless 360° WebM turntable recording
+let activeRec = null;
+function stopRecording(cancel = false) {
+  if (!activeRec) return;
+  const r = activeRec;
+  activeRec = null;
+  r.cancelled = cancel;
+  if (r.recorder.state !== "inactive") r.recorder.stop();
+  state.playing = r.wasPlaying;
+  els.play.textContent = state.playing ? "Pause" : "Play";
+  els.recordBtn.textContent = "Record 360°";
+  els.recordBtn.setAttribute("aria-pressed", "false");
+}
+
+els.recordBtn.addEventListener("click", () => {
+  if (activeRec) { stopRecording(true); return; }
+  if (!state.vol) return;
+  const mime = [
+    "video/webm;codecs=vp9",
+    "video/webm;codecs=vp8",
+    "video/webm",
+    "video/mp4",
+  ].find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
+  if (!mime || !HTMLCanvasElement.prototype.captureStream) {
+    alert("Video recording is not supported in this browser.");
+    return;
+  }
+  const durationMs = 5000;
+  const pad = 24;
+  const rw = ((canvas.width + pad * 2 + 1) & ~1) || 320;
+  const rh = ((canvas.height + pad * 2 + 1) & ~1) || 320;
+  const recCv = document.createElement("canvas");
+  recCv.width = rw;
+  recCv.height = rh;
+  const recCtx = recCv.getContext("2d");
+  recCtx.imageSmoothingEnabled = false;
+
+  const chunks = [];
+  const stream = recCv.captureStream(60);
+  const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6_000_000 });
+  const recState = {
+    recorder,
+    cancelled: false,
+    wasPlaying: state.playing,
+    startAngle: state.angle,
+    startTime: performance.now(),
+  };
+  activeRec = recState;
+  state.playing = false;
+  els.play.textContent = "Play";
+  els.recordBtn.setAttribute("aria-pressed", "true");
+
+  recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+  recorder.onstop = () => {
+    stream.getTracks().forEach((t) => t.stop());
+    if (recState.cancelled || !chunks.length) return;
+    const ext = mime.includes("mp4") ? "mp4" : "webm";
+    const blob = new Blob(chunks, { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.download = `${titleText.textContent.toLowerCase().replace(/\s+/g, "-")}-360.${ext}`;
+    a.href = url;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  };
+  recorder.start();
+
+  function stepRec(now) {
+    if (activeRec !== recState) return;
+    const prog = Math.min(1, (now - recState.startTime) / durationMs);
+    state.angle = (recState.startAngle + prog * 360) % 360;
+    els.angle.value = String(Math.round(state.angle));
+    els.angleOut.textContent = `${Math.round(state.angle)}°`;
+    drawFrame();
+    const env = getLightingEnv(state.timeOfDay, state.sunAngle);
+    recCtx.fillStyle = env.bgHex;
+    recCtx.fillRect(0, 0, rw, rh);
+    recCtx.imageSmoothingEnabled = false;
+    recCtx.drawImage(canvas, Math.round((rw - canvas.width) * 0.5), Math.round((rh - canvas.height) * 0.5));
+    els.recordBtn.textContent = `Rec ${Math.round(prog * 100)}%`;
+    if (prog >= 1) {
+      stopRecording(false);
+    } else {
+      requestAnimationFrame(stepRec);
+    }
+  }
+  requestAnimationFrame(stepRec);
+});
+
+// File load / drag-drop (supports multi-PNG diorama drops and + Add Prop)
+async function addPropFile(file) {
+  const url = URL.createObjectURL(file);
+  const img = await loadImage(url);
+  // Infer slice count from aspect ratio if height divides width cleanly, else fall back to current slices
+  const guessed = img.height > 0 && img.width >= img.height * 2
+    ? Math.max(1, Math.round(img.width / img.height))
+    : state.slices;
+  const vol = extractVolumeFromImage(img, guessed, false);
+  if (!vol) return;
+  const slots = [[-26, 2], [26, 4], [-18, -16], [18, 16], [-32, -12], [32, -12]];
+  const slot = slots[state.userProps.length % slots.length];
+  state.userProps.push({
+    name: file.name.replace(/\.[^.]+$/, ""),
+    vol,
+    x: slot[0],
+    y: slot[1],
+    rot: (state.userProps.length * 45) % 360,
+  });
+  if (state.mode !== "scene") {
+    state.mode = "scene";
+    document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === "scene")));
+  }
+  syncPlayUI();
+  state.dirty = true;
+}
+
+async function loadFile(file) {
+  const url = URL.createObjectURL(file);
+  const img = await loadImage(url);
+  state.sheetImg = img;
+  state.topImg = null;
+  state.sideImg = null;
+  titleText.textContent = file.name.replace(/\.[^.]+$/, "");
+  extractSlices(img, state.slices);
+}
+
+document.getElementById("fileInput").addEventListener("change", async (e) => {
+  const files = Array.from(e.target.files || []);
+  if (!files.length) return;
+  await loadFile(files[0]);
+  for (let i = 1; i < files.length; i++) await addPropFile(files[i]);
+});
+document.getElementById("propInput").addEventListener("change", async (e) => {
+  const files = Array.from(e.target.files || []);
+  for (const f of files) await addPropFile(f);
+  e.target.value = "";
+});
+window.addEventListener("dragover", (e) => { e.preventDefault(); document.body.classList.add("dragging"); });
+window.addEventListener("dragleave", (e) => { if (e.target === document.documentElement) document.body.classList.remove("dragging"); });
+window.addEventListener("drop", async (e) => {
+  e.preventDefault();
+  document.body.classList.remove("dragging");
+  const files = Array.from(e.dataTransfer.files || []);
+  if (!files.length) return;
+  if (e.shiftKey || state.mode === "scene") {
+    for (const f of files) await addPropFile(f);
+  } else {
+    await loadFile(files[0]);
+    for (let i = 1; i < files.length; i++) await addPropFile(files[i]);
+  }
+});
+
+function buildDemoStripCanvas() {
+  // Synthesize a crisp 18-slice retro sports coupe (24x44, nose at +y, emissive lights)
+  const w = 24, h = 44, slices = 18;
+  const cv = document.createElement("canvas");
+  cv.width = w * slices;
+  cv.height = h;
+  const g = cv.getContext("2d");
+  const fill = (z, x, y, rw, rh, col) => {
+    g.fillStyle = col;
+    g.fillRect(z * w + x, y, rw, rh);
+  };
+
+  for (let z = 0; z < slices; z++) {
+    // Ground wheels & axles (z = 0..5)
+    if (z <= 5) {
+      const tw = z === 0 || z === 5 ? 2 : 3;
+      const ox = z === 0 || z === 5 ? 1 : 0;
+      const ty0 = z === 0 || z === 5 ? 7 : 6;
+      const th = z === 0 || z === 5 ? 7 : 9;
+      const fy0 = z === 0 || z === 5 ? 30 : 29;
+      fill(z, ox, ty0, tw, th, "#1c1f28");
+      fill(z, w - ox - tw, ty0, tw, th, "#1c1f28");
+      fill(z, ox, fy0, tw, th, "#1c1f28");
+      fill(z, w - ox - tw, fy0, tw, th, "#1c1f28");
+      if (z >= 2 && z <= 3) {
+        fill(z, 0, 9, 1, 3, "#aeb6c4");
+        fill(z, w - 1, 9, 1, 3, "#aeb6c4");
+        fill(z, 0, 32, 1, 3, "#aeb6c4");
+        fill(z, w - 1, 32, 1, 3, "#aeb6c4");
+      }
+    }
+    // Lower chassis & bumpers (z = 2..9)
+    if (z >= 2 && z <= 9) {
+      const yTop = z <= 3 ? 3 : z <= 7 ? 2 : 3;
+      const yBot = z <= 3 ? 41 : z <= 7 ? 42 : 40;
+      const bodyCol = z <= 3 ? "#8e1c28" : z <= 6 ? "#c62836" : "#de3542";
+      fill(z, 2, yTop, w - 4, yBot - yTop, bodyCol);
+      fill(z, 3, yTop - 1, w - 6, yBot - yTop + 2, bodyCol);
+      // Center cream racing stripe along hood & deck
+      fill(z, 10, yTop, 4, yBot - yTop, z <= 4 ? "#d4cfc2" : "#f4f0e4");
+      // Front bumper trim & bright warm headlights (nose at +y)
+      if (z >= 4 && z <= 6) {
+        fill(z, 4, yBot - 1, 4, 2, "#fff3a6");
+        fill(z, w - 8, yBot - 1, 4, 2, "#fff3a6");
+        fill(z, 9, yBot, 6, 1, "#2a2f3d");
+      }
+      // Rear glowing taillights (-y)
+      if (z >= 5 && z <= 7) {
+        fill(z, 4, yTop - 1, 4, 2, "#ff3b4e");
+        fill(z, w - 8, yTop - 1, 4, 2, "#ff3b4e");
+      }
+    }
+    // Sloped cabin & dark tinted wrap-around glass (z = 10..15)
+    if (z >= 10 && z <= 15) {
+      const t = (z - 10) / 5;
+      const insetX = Math.round(3 + t * 2);
+      const y0 = Math.round(9 + t * 3);
+      const y1 = Math.round(31 - t * 4);
+      fill(z, insetX, y0, w - insetX * 2, y1 - y0, "#1d2738");
+      if (z <= 13) {
+        // Specular windshield & side glass glint
+        fill(z, insetX + 1, y1 - 2, w - insetX * 2 - 2, 1, "#5c86b8");
+        fill(z, insetX, y0 + 2, 1, Math.max(2, y1 - y0 - 5), "#456894");
+        fill(z, w - insetX - 1, y0 + 2, 1, Math.max(2, y1 - y0 - 5), "#456894");
+      }
+      // Roof cap on top slices
+      if (z >= 14) {
+        fill(z, insetX + 1, y0 + 1, w - insetX * 2 - 2, Math.max(2, y1 - y0 - 2), "#e63e4a");
+        fill(z, 10, y0 + 1, 4, Math.max(2, y1 - y0 - 2), "#f4f0e4");
+      }
+    }
+    // Raised rear wing / spoiler (z = 10..13)
+    if (z >= 10 && z <= 11) {
+      fill(z, 5, 4, 2, 2, "#242834");
+      fill(z, w - 7, 4, 2, 2, "#242834");
+    }
+    if (z >= 12 && z <= 13) {
+      fill(z, 3, 3, w - 6, 3, z === 13 ? "#e63e4a" : "#b82432");
+    }
+    // Roof scoop accent (z = 16..17)
+    if (z >= 16) {
+      fill(z, 9, 15, 6, 6, z === 16 ? "#c62836" : "#de3542");
+      fill(z, 10, 15, 4, 6, "#f4f0e4");
+    }
+  }
+  return { canvas: cv, slices };
+}
+
+async function init() {
+  updateStageTheme();
+  if (EMBEDDED) {
+    titleText.textContent = EMBEDDED.title || "Sprite Stack";
+    state.slices = EMBEDDED.slices;
+    els.slices.value = String(EMBEDDED.slices);
+    state.sheetImg = await loadImage(EMBEDDED.sheet);
+    if (EMBEDDED.top) state.topImg = await loadImage(EMBEDDED.top);
+    if (EMBEDDED.side) state.sideImg = await loadImage(EMBEDDED.side);
+    extractSlices(state.sheetImg, state.slices);
+  } else {
+    const demo = buildDemoStripCanvas();
+    titleText.textContent = "Demo · Retro Coupe";
+    state.slices = demo.slices;
+    els.slices.value = String(demo.slices);
+    state.sheetImg = demo.canvas;
+    extractSlices(demo.canvas, demo.slices);
+    metaText.textContent = `Demo · ${demo.slices} slices · Drop PNG or Load PNG`;
+  }
+  requestAnimationFrame(tick);
+}
+init();
+</script>
+</body>
+</html>

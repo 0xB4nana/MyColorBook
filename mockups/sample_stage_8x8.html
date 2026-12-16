@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <style id="standalone-theme-fallback">
+    :root {
+      --background: #0f1117;
+      --foreground: #f1f5f9;
+      --card: #181c26;
+      --card-border: #2e3446;
+      --border: #3a4258;
+      --muted-foreground: #94a3b8;
+      --primary: #f59e0b;
+      --primary-foreground: #111827;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --error: #ef4444;
+      --chart-1: #a855f7;
+      --chart-2: #38bdf8;
+      --chart-3: #22c55e;
+      --chart-4: #64748b;
+    }
+    body {
+      background-color: var(--background) !important;
+      color: var(--foreground);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+  </style>
+
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Into a Landlord — Màn chơi mẫu 8×8</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .tile-cell {
+      aspect-ratio: 1 / 1;
+      position: relative;
+      transition: transform 140ms ease, box-shadow 140ms ease, opacity 180ms ease;
+    }
+    .tile-cell:hover {
+      z-index: 20;
+      transform: translateY(-1px);
+    }
+    @keyframes pulseSoft {
+      0%, 100% { opacity: 0.95; }
+      50% { opacity: 0.45; }
+    }
+    .pulse-soft {
+      animation: pulseSoft 1.8s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-full p-3 sm:p-4">
+  <div class="max-w-6xl mx-auto space-y-3">
+
+    <!-- Top Mission HUD -->
+    <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="px-2 py-0.5 rounded text-xs font-bold tracking-wide bg-[var(--primary)] text-[var(--primary-foreground)]">
+          DISTRICT 1 · SECTOR 04
+        </span>
+        <span class="text-sm font-semibold">Nhiệm vụ: Phòng thủ Khu Dân Cư & Giải cứu</span>
+      </div>
+      <div id="hud-stats" class="flex flex-wrap items-center gap-2 text-xs font-mono"></div>
+    </div>
+
+    <!-- Step-by-Step Turn Simulator Bar -->
+    <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3 space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wider">
+          Mô phỏng 1 lượt chơi (Bấm từng bước để xem 5 lớp tương tác)
+        </div>
+        <div id="layer-filters" class="flex flex-wrap items-center gap-1.5 text-xs"></div>
+      </div>
+      <div id="step-buttons" class="grid grid-cols-1 sm:grid-cols-4 gap-2"></div>
+      <div id="step-narration" class="text-xs leading-relaxed rounded-lg border border-[var(--card-border)] bg-[var(--background)] px-3 py-2 text-[var(--foreground)]"></div>
+    </div>
+
+    <!-- Main Content: 8x8 Board + Inspector -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+
+      <!-- 8x8 Board Container -->
+      <div class="lg:col-span-7 rounded-xl border border-[var(--border)] bg-[var(--card)] p-3 space-y-2.5">
+        <div class="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
+          <span>Bàn cờ chiến thuật <strong class="text-[var(--foreground)]">8×8</strong> (Bấm vào bất kỳ ô nào để soi chi tiết)</span>
+          <span class="font-mono">x: 0→7 · y: 0→7</span>
+        </div>
+
+        <div class="relative w-full max-w-[540px] mx-auto">
+          <!-- SVG Overlay for Telegraph Arrows & Synergy Tethers -->
+          <svg id="board-overlay" viewBox="0 0 800 800" class="pointer-events-none absolute inset-0 w-full h-full z-30"></svg>
+          <!-- 8x8 Tile Grid -->
+          <div id="board-grid" class="grid grid-cols-8 gap-1 relative z-10"></div>
+        </div>
+
+        <!-- Compact Legend -->
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-2 border-t border-[var(--card-border)] text-xs text-[var(--muted-foreground)]">
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm" style="background:var(--chart-2)"></span> Nước (Amphib+)</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm" style="background:var(--chart-1)"></span> Sân Điện (Tech+)</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm" style="background:var(--warning)"></span> Mỏ Quặng (Ore+)</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm" style="background:var(--muted-foreground)"></span> Núi (Chặn/Bump)</span>
+          <span class="inline-flex items-center gap-1"><span class="w-3 h-0.5 inline-block" style="background:var(--error)"></span> Vek Telegraph</span>
+          <span class="inline-flex items-center gap-1"><span class="w-3 h-0.5 inline-block" style="background:var(--warning)"></span> Slot Synergy</span>
+        </div>
+      </div>
+
+      <!-- Right Panel: Tile Inspector & Payout/Rescue Tracker -->
+      <div class="lg:col-span-5 space-y-3">
+        <!-- Selected Tile Inspector -->
+        <div id="tile-inspector" class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3.5 space-y-2.5"></div>
+
+        <!-- Live Turn Outcome Panel -->
+        <div id="outcome-panel" class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3.5 space-y-2"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // Terrain map (8x8): G=Ground, W=Water, E=ElectricPad, O=OreVein, M=Mountain, R=Rubble
+    const BASE_TERRAIN = [
+      ["G","G","M","G","G","E","E","G"],
+      ["G","G","G","G","G","E","G","G"],
+      ["G","O","O","G","G","G","G","G"],
+      ["G","O","G","W","W","G","G","M"],
+      ["G","G","G","W","W","G","G","G"],
+      ["G","G","G","G","G","G","E","G"],
+      ["M","G","G","G","G","G","G","G"],
+      ["G","G","G","G","G","G","G","G"]
+    ];
+
+    const TERRAIN_INFO = {
+      G: { name: "Mặt đường (Asphalt)", desc: "Địa hình trung tính. Mọi Unit & Drop-Pod di chuyển bình thường.", affinity: "Trung tính cho mọi loại Unit." },
+      W: { name: "Kênh Nước (Water Canal)", desc: "Vek/Mech hệ Thủy (Amphibious) nhận +1 Giáp & +1 Move. Mech Nặng bị lún (-1 Move). Vek Lửa/Nhẹ đẩy vào sẽ chìm!", affinity: "Hợp: Amphibious · Kỵ: Heavy Mech, Fire Vek." },
+      E: { name: "Lưới Điện (Electric Pad)", desc: "Unit hệ Tech/Electric nhận +1 Shock DMG & hồi năng lượng. Quái Sinh học (Bio Vek) đứng lên bị -1 Move / dễ dính giật.", affinity: "Hợp: Tech Mech, Hero Điện · Kỵ: Bio Vek." },
+      O: { name: "Mỏ Quặng (Ore Vein)", desc: "Cơ sở Ore & Miner Bot đứng lên nhận thưởng +3 Cr & +1 Ore. Mech Khai khoáng nhận +1 Giáp.", affinity: "Hợp: Industrial / Mining · Kỵ: Light Vek." },
+      M: { name: "Núi Đá (Mountain)", desc: "Chặn di chuyển & chắn đạn. Đẩy mục tiêu đập vào Núi gây +1 Bump DMG. Vỡ sau 2 đòn sẽ rớt Ore Crate.", affinity: "Vật cản chiến thuật." },
+      R: { name: "Đống Đổ Nát (Rubble)", desc: "Tàn tích tòa Dân cư bị phá ở lượt trước — nguồn cơn thức tỉnh Awakened Hero!", affinity: "Có thể sửa bởi Repair Drone." }
+    };
+
+    const STEPS = [
+      {
+        id: 0,
+        label: "Bước 0: Đầu lượt",
+        sub: "Spin Drop-Pod & Vek khóa đòn",
+        narration: "Đầu lượt 2: 3 Vek đã khóa mục tiêu (mũi tên đỏ #1→#3) nhắm vào Tòa Dân Cư, Nhà máy Quặng và Nhà máy Điện. Đồng thời máy Slot vừa thả 6 Drop-Pod xuống lưới. Chú ý: Ở góc dưới trái (1,5) tòa nhà bị vỡ lượt trước đã thức tỉnh 1 Awakened Hero!",
+        hud: { grid: "5/6", rent: "22/50", preview: "+9 Cr", ore: 2, elec: 3, rescue: "2/3" },
+        entities: [
+          // Buildings (L3)
+          { x: 1, y: 1, layer: "building", icon: "🏢", name: "Khu Dân Cư A", tag: "2 Dân", hp: "1/1", badge: "+2Cr", desc: "Chứa người dân (+2 Cr/lượt). Đang bị Firefly (#1) ngắm bắn! Nếu vỡ: mất 1 Grid Power & có thể thức tỉnh 1 Hero Báo thù nhưng mất nguồn Recruit." },
+          { x: 1, y: 5, layer: "building", icon: "🏚️", name: "Chung cư Đổ nát", tag: "Mất Dân", hp: "0/1", badge: "RUIN", desc: "Bị phá ở lượt 1 → đã sản sinh Awakened Hero đứng ngay ô (2,5)!" },
+          { x: 1, y: 3, layer: "building", icon: "🏭", name: "Cơ sở Quặng (Ore)", tag: "Sản xuất", hp: "2/2", badge: "+1⛏", desc: "Cơ sở sản xuất trên Mỏ Quặng: tạo +1 Ore & +2 Cr mỗi lượt (tăng thêm nếu có Workforce từ việc giải cứu dân). Đang bị Swamp Crawler (#2) đe dọa!" },
+          { x: 6, y: 1, layer: "building", icon: "⚡", name: "Trạm Điện (Electric)", tag: "Sản xuất", hp: "2/2", badge: "+2⚡", desc: "Cấp điện cho Tech Unit & tăng sản lượng nhà kề. Đang bị Tax-Leech (#3) hút 6 Cr!" },
+
+          // Player Units (L4b)
+          { x: 1, y: 2, layer: "unit", icon: "🤖", name: "Dozer Mech", tag: "TẤN CÔNG · PUSH", hp: "4/4", badge: "ATK", desc: "Thế Tấn công (Push). Đứng trên Mỏ Quặng (hợp hệ Công nghiệp: +1 Giáp). Có thể húc Miner Bot (2,2) trượt sang kề Ore Crate (3,2) và đẩy luôn Swamp Crawler ra khỏi Nước!" },
+          { x: 2, y: 4, layer: "unit", icon: "🛡️", name: "Aegis Guard", tag: "PHÒNG THỦ · BLOCK", hp: "4/4", badge: "DEF", desc: "Thế Phòng thủ (Defender/Block). Có thể tiến lên (2,1) để đứng chắn đạn cho Khu Dân Cư A, đồng thời kích hoạt Evac Shuttle (2,0) để Giải cứu Dân cư!" },
+          { x: 2, y: 5, layer: "unit", icon: "⚔️", name: "Vengeful Hero", tag: "HERO · PULL", hp: "3/3", badge: "HERO", desc: "Hero sinh ra từ tòa Dân cư bị mất ở lượt 1! Mang hệ Điện — nếu di chuyển lên Sân Điện (5,5) sẽ được +1 Shock DMG và kéo Tax-Leech vào Mìn!" },
+
+          // Slot Symbols (L4a - Phần 4 đề xuất)
+          { x: 2, y: 2, layer: "symbol", icon: "⛏️", name: "Miner Bot", tag: "SLOT · LIGHT", hp: "1/1", badge: "+1Cr", desc: "Đập vỡ Ore Crate kề nhau (+8 Cr & +2 Ore). Hiện đứng trên Mỏ Quặng (+3 Cr) nhưng lệch 1 ô so với cụm quặng." },
+          { x: 3, y: 2, layer: "symbol", icon: "📦", name: "Ore Crate", tag: "SLOT · ORE", hp: "1/1", badge: "+1Cr", desc: "Vỡ khi đứng kề Miner Bot → thưởng ngay +8 Cr & +2 Ore!" },
+          { x: 2, y: 0, layer: "symbol", icon: "🚁", name: "Evac Shuttle", tag: "SLOT · RESCUE", hp: "1/1", badge: "CỨU", desc: "Symbol Giải cứu! Khi đứng kề Khu Dân Cư và có Unit hỗ trợ/bảo vệ → giải cứu +1 Dân cư (đẩy thanh Recruit Hero & tăng Workforce sản xuất)." },
+          { x: 0, y: 1, layer: "symbol", icon: "🧑", name: "Tenant (Cư dân)", tag: "SLOT · URBAN", hp: "1/1", badge: "+3Cr", desc: "Đứng kề Khu Dân Cư A → nhận +3 Cr (1 nền + 2 thưởng kề nhà)." },
+          { x: 5, y: 3, layer: "symbol", icon: "💣", name: "Proximity Mine", tag: "SLOT · BẪY", hp: "1/1", badge: "2DMG", desc: "Bẫy Slot: Vek bị kéo/đẩy va vào sẽ nổ gây 2 DMG và thưởng +4 Cr phế liệu!" },
+          { x: 5, y: 0, layer: "symbol", icon: "🔋", name: "Power Relay", tag: "SLOT · TECH", hp: "1/1", badge: "×2⚡", desc: "Đứng trên Sân Điện kề Trạm Điện → nhân ×2 sản lượng Điện & +4 Cr!" },
+
+          // Vek Enemies (L4c - Phần 5 đề xuất)
+          { x: 4, y: 1, layer: "vek", icon: "🦟", name: "Firefly (#1)", tag: "VEK · BIO", hp: "3/3", badge: "#1", desc: "Quái Sinh học tầm xa. Đang ngắm bắn thẳng trái vào Khu Dân Cư A (1,1) gây 1 DMG." },
+          { x: 3, y: 3, layer: "vek", icon: "🐊", name: "Swamp Crawler (#2)", tag: "VEK · AMPHIB", hp: "3/3", badge: "#2", desc: "Quái Hệ Thủy: đang đứng trên Nước nên có +1 Giáp! Chuẩn bị lao sang trái đập Cơ sở Quặng (1,3)." },
+          { x: 5, y: 1, layer: "vek", icon: "🐙", name: "Tax-Leech (#3)", tag: "VEK · ENERGY", hp: "2/2", badge: "#3", desc: "Quái chuyên phá kinh tế: đang hút Trạm Điện (6,1), sẽ cướp -6 Cr Rent nếu không bị chặn hoặc giết!" },
+          { x: 4, y: 6, layer: "vek", icon: "▲", name: "Hố Emerge", tag: "SPAWN LƯỢT SAU", hp: "-", badge: "NEXT", desc: "Quái mới sẽ trồi lên ở lượt sau (trừ khi có Unit hoặc Symbol Hạng nặng đứng đè chặn)." }
+        ],
+        arrows: [
+          { from: [4,1], to: [1,1], type: "vek", label: "#1 Bắn Nhà" },
+          { from: [3,3], to: [1,3], type: "vek", label: "#2 Phá Mỏ" },
+          { from: [5,1], to: [6,1], type: "vek", label: "#3 Hút -6Cr" }
+        ],
+        tethers: [
+          { from: [0,1], to: [1,1], label: "+3Cr" },
+          { from: [5,0], to: [6,1], label: "×2⚡" }
+        ],
+        outcome: [
+          { tone: "error", text: "Nguy cơ #1: Khu Dân Cư A sắp vỡ → mất 1 Grid & mất dân." },
+          { tone: "error", text: "Nguy cơ #2: Cơ sở Quặng sắp bị Swamp Crawler (đang có giáp Nước) đập." },
+          { tone: "error", text: "Nguy cơ #3: Tax-Leech sắp hút -6 Cr từ Trạm Điện." },
+          { tone: "warn", text: "Payout dự kiến nếu không làm gì: chỉ +9 Cr (không kịp tiến độ Rent)." }
+        ]
+      },
+      {
+        id: 1,
+        label: "Bước 1: Dozer Push",
+        sub: "Đẩy Miner ăn Quặng + Đẩy Vek lên bờ",
+        narration: "Dozer Mech di chuyển xuống (2,3) rồi dùng đòn PUSH húc Swamp Crawler ra khỏi Nước lên ô đất (4,3) — mất buff Giáp Nước & bắn lệch khỏi Cơ sở Quặng! Đồng thời Miner Bot ở (2,2) đứng kề ngay Ore Crate (3,2) & Cơ sở Quặng (1,3) kích hoạt chuỗi combo Công nghiệp!",
+        hud: { grid: "5/6", rent: "22/50", preview: "+21 Cr", ore: 4, elec: 3, rescue: "2/3" },
+        entities: [
+          { x: 1, y: 1, layer: "building", icon: "🏢", name: "Khu Dân Cư A", tag: "2 Dân", hp: "1/1", badge: "+2Cr", desc: "Vẫn đang trong tầm ngắm Firefly (#1) — sẽ được Aegis xử lý ở Bước 2." },
+          { x: 1, y: 5, layer: "building", icon: "🏚️", name: "Chung cư Đổ nát", tag: "Mất Dân", hp: "0/1", badge: "RUIN", desc: "Nguồn gốc của Vengeful Hero." },
+          { x: 1, y: 3, layer: "building", icon: "🏭", name: "Cơ sở Quặng (Ore)", tag: "AN TOÀN!", hp: "2/2", badge: "+4Cr", desc: "Đã thoát đòn Swamp Crawler! Nhờ kề Miner Bot nên tăng sản lượng Ore." },
+          { x: 6, y: 1, layer: "building", icon: "⚡", name: "Trạm Điện (Electric)", tag: "Sản xuất", hp: "2/2", badge: "+2⚡", desc: "Vẫn đang bị Tax-Leech bám — sẽ được Hero kéo ở Bước 2." },
+
+          { x: 2, y: 3, layer: "unit", icon: "🤖", name: "Dozer Mech", tag: "ĐÃ HÀNH ĐỘNG", hp: "4/4", badge: "DONE", desc: "Vừa húc đẩy Swamp Crawler từ (3,3) sang (4,3), gây 2 DMG và phá buff môi trường Nước của nó!" },
+          { x: 2, y: 4, layer: "unit", icon: "🛡️", name: "Aegis Guard", tag: "PHÒNG THỦ · SẴN SÀNG", hp: "4/4", badge: "DEF", desc: "Sẵn sàng nhảy lên (2,1) chắn đạn và giải cứu dân." },
+          { x: 2, y: 5, layer: "unit", icon: "⚔️", name: "Vengeful Hero", tag: "HERO · SẴN SÀNG", hp: "3/3", badge: "HERO", desc: "Sẵn sàng lao sang Sân Điện để kéo Tax-Leech vào Mìn." },
+
+          { x: 2, y: 2, layer: "symbol", icon: "⛏️", name: "Miner Bot", tag: "SYNERGY KÍCH HOẠT", hp: "1/1", badge: "+11Cr", desc: "Đứng trên Mỏ Quặng (+3 Cr) + đập vỡ Ore Crate kề bên (+8 Cr & +2 Ore)!" },
+          { x: 3, y: 2, layer: "symbol", icon: "📦", name: "Ore Crate", tag: "SẮP VỠ (+8Cr)", hp: "1/1", badge: "+8Cr", desc: "Sẽ nổ tài nguyên ở pha Payout nhờ kề Miner Bot." },
+          { x: 2, y: 0, layer: "symbol", icon: "🚁", name: "Evac Shuttle", tag: "SLOT · RESCUE", hp: "1/1", badge: "CỨU", desc: "Đang chờ Unit bảo vệ Khu Dân Cư A để di tản dân." },
+          { x: 0, y: 1, layer: "symbol", icon: "🧑", name: "Tenant (Cư dân)", tag: "SLOT · URBAN", hp: "1/1", badge: "+3Cr", desc: "Kề Khu Dân Cư A (+3 Cr)." },
+          { x: 5, y: 3, layer: "symbol", icon: "💣", name: "Proximity Mine", tag: "SLOT · BẪY", hp: "1/1", badge: "2DMG", desc: "Sẵn sàng đón Tax-Leech bị kéo xuống!" },
+          { x: 5, y: 0, layer: "symbol", icon: "🔋", name: "Power Relay", tag: "SLOT · TECH", hp: "1/1", badge: "×2⚡", desc: "Nhân đôi sản lượng Trạm Điện." },
+
+          { x: 4, y: 1, layer: "vek", icon: "🦟", name: "Firefly (#1)", tag: "VEK · BIO", hp: "3/3", badge: "#1", desc: "Vẫn đang ngắm bắn Khu Dân Cư A." },
+          { x: 4, y: 3, layer: "vek", icon: "🐊", name: "Swamp Crawler (#2)", tag: "BỊ ĐẨY LỆCH!", hp: "1/3", badge: "MISS", desc: "Đã bị Dozer đẩy khỏi vị trí cũ & ăn 2 DMG! Đòn đập giờ đánh vào Dozer có giáp (hoặc hụt nhà)." },
+          { x: 5, y: 1, layer: "vek", icon: "🐙", name: "Tax-Leech (#3)", tag: "VEK · ENERGY", hp: "2/2", badge: "#3", desc: "Đang chuẩn bị hút Trạm Điện." },
+          { x: 4, y: 6, layer: "vek", icon: "▲", name: "Hố Emerge", tag: "SPAWN LƯỢT SAU", hp: "-", badge: "NEXT", desc: "Quái mới sẽ mọc lượt sau." }
+        ],
+        arrows: [
+          { from: [4,1], to: [1,1], type: "vek", label: "#1 Bắn Nhà" },
+          { from: [2,3], to: [4,3], type: "push", label: "PUSH +2DMG" },
+          { from: [5,1], to: [6,1], type: "vek", label: "#3 Hút -6Cr" }
+        ],
+        tethers: [
+          { from: [0,1], to: [1,1], label: "+3Cr" },
+          { from: [2,2], to: [3,2], label: "Đập Quặng +8Cr" },
+          { from: [2,2], to: [1,3], label: "+2 Ore" },
+          { from: [5,0], to: [6,1], label: "×2⚡" }
+        ],
+        outcome: [
+          { tone: "success", text: "Cứu thành công Cơ sở Quặng! Swamp Crawler chỉ còn 1 HP." },
+          { tone: "success", text: "Payout nhảy vọt từ +9 Cr lên +21 Cr nhờ chuỗi Miner → Ore Crate." },
+          { tone: "warn", text: "Còn lại: chặn đòn Firefly vào Khu Dân Cư A & xử lý Tax-Leech." }
+        ]
+      },
+      {
+        id: 2,
+        label: "Bước 2: Defend & Pull",
+        sub: "Aegis chắn đạn cứu Dân + Hero kéo vào Mìn",
+        narration: "Aegis Guard lao lên (2,1) bật thế BLOCK/DEFEND chặn hoàn toàn đường đạn Firefly cứu Khu Dân Cư A, đồng thời kích hoạt Evac Shuttle (2,0) giải cứu +1 Dân cư (đạt 3/3 → mở khóa Recruit Hero!). Cùng lúc, Vengeful Hero lên Sân Điện (5,4) (nhận buff +1 Shock DMG) kéo Tax-Leech từ (5,1) đập thẳng vào Proximity Mine (5,3) → NỔ GIẾT TAX-LEECH (+4 Cr)!",
+        hud: { grid: "5/6", rent: "22/50", preview: "+28 Cr", ore: 4, elec: 5, rescue: "3/3 ★" },
+        entities: [
+          { x: 1, y: 1, layer: "building", icon: "🏢", name: "Khu Dân Cư A", tag: "ĐƯỢC BẢO VỆ!", hp: "1/1", badge: "SAFE", desc: "An toàn tuyệt đối nhờ Aegis Guard đứng chắn ở (2,1)!" },
+          { x: 1, y: 5, layer: "building", icon: "🏚️", name: "Chung cư Đổ nát", tag: "Mất Dân", hp: "0/1", badge: "RUIN", desc: "Nguồn gốc của Vengeful Hero." },
+          { x: 1, y: 3, layer: "building", icon: "🏭", name: "Cơ sở Quặng (Ore)", tag: "AN TOÀN!", hp: "2/2", badge: "+4Cr", desc: "Hoạt động hết công suất (+2 Ore nhờ Workforce giải cứu)." },
+          { x: 6, y: 1, layer: "building", icon: "⚡", name: "Trạm Điện (Electric)", tag: "AN TOÀN!", hp: "2/2", badge: "+4⚡", desc: "Đã thoát Tax-Leech và được Power Relay nhân đôi sản lượng!" },
+
+          { x: 2, y: 3, layer: "unit", icon: "🤖", name: "Dozer Mech", tag: "ĐÃ HÀNH ĐỘNG", hp: "4/4", badge: "DONE", desc: "Đứng bảo vệ cánh trái." },
+          { x: 2, y: 1, layer: "unit", icon: "🛡️", name: "Aegis Guard", tag: "BLOCK · CỨU DÂN", hp: "4/4", badge: "BLOCK", desc: "Bật Khiên Chắn (Block 100% đòn Firefly) + kích hoạt Evac Shuttle (2,0) giải cứu dân cư lên 3/3!" },
+          { x: 5, y: 4, layer: "unit", icon: "⚔️", name: "Vengeful Hero", tag: "BUFF ĐIỆN · PULL", hp: "3/3", badge: "DONE", desc: "Đứng gần lưới điện, kéo Tax-Leech đập thẳng vào Proximity Mine (5,3) tiêu diệt gọn!" },
+
+          { x: 2, y: 2, layer: "symbol", icon: "⛏️", name: "Miner Bot", tag: "SYNERGY", hp: "1/1", badge: "+11Cr", desc: "Kích hoạt đập Ore Crate." },
+          { x: 3, y: 2, layer: "symbol", icon: "📦", name: "Ore Crate", tag: "SẮP VỠ", hp: "1/1", badge: "+8Cr", desc: "Thưởng +8 Cr & +2 Ore." },
+          { x: 2, y: 0, layer: "symbol", icon: "🚁", name: "Evac Shuttle", tag: "GIẢI CỨU THÀNH CÔNG!", hp: "1/1", badge: "3/3★", desc: "Đã di tản dân an toàn → Mở khóa Recruit 1 Hero mới + tăng Workforce sản xuất!" },
+          { x: 0, y: 1, layer: "symbol", icon: "🧑", name: "Tenant (Cư dân)", tag: "SYNERGY", hp: "1/1", badge: "+3Cr", desc: "An toàn kề nhà (+3 Cr)." },
+          { x: 5, y: 3, layer: "symbol", icon: "💥", name: "Mine Đã Nổ!", tag: "KILL +4Cr", hp: "0/1", badge: "+4Cr", desc: "Tiêu diệt Tax-Leech (2 DMG) + thưởng +4 Cr phế liệu!" },
+          { x: 5, y: 0, layer: "symbol", icon: "🔋", name: "Power Relay", tag: "SYNERGY", hp: "1/1", badge: "×2⚡", desc: "Nhân đôi Trạm Điện (+4 Cr & +4 Elec)." },
+
+          { x: 4, y: 1, layer: "vek", icon: "🦟", name: "Firefly (#1)", tag: "BỊ CHẶN!", hp: "3/3", badge: "BLKD", desc: "Đạn bắn trúng khiên Aegis Guard → 0 sát thương vào nhà!" },
+          { x: 4, y: 3, layer: "vek", icon: "🐊", name: "Swamp Crawler (#2)", tag: "LỆCH HƯỚNG", hp: "1/3", badge: "MISS", desc: "Không còn đe dọa công trình nào." },
+          { x: 4, y: 6, layer: "vek", icon: "▲", name: "Hố Emerge", tag: "SPAWN LƯỢT SAU", hp: "-", badge: "NEXT", desc: "Sẽ trồi lên 1 Vek ở lượt 3." }
+        ],
+        arrows: [
+          { from: [4,1], to: [2,1], type: "blocked", label: "BLOCKED!" },
+          { from: [5,1], to: [5,3], type: "pull", label: "PULL → NỔ MÌN!" }
+        ],
+        tethers: [
+          { from: [2,1], to: [2,0], label: "Giải cứu +1 Dân" },
+          { from: [0,1], to: [1,1], label: "+3Cr" },
+          { from: [2,2], to: [3,2], label: "+8Cr" },
+          { from: [5,0], to: [6,1], label: "×2⚡" }
+        ],
+        outcome: [
+          { tone: "success", text: "100% công trình AN TOÀN — 0 Grid Power bị mất trong lượt!" },
+          { tone: "success", text: "Tax-Leech bị tiêu diệt bằng combo Hero PULL + Proximity Mine (+4 Cr)." },
+          { tone: "success", text: "Thanh Giải cứu đạt 3/3 ★ → Mở khóa Chiêu mộ Hero & +25% Workforce sản xuất!" }
+        ]
+      },
+      {
+        id: 3,
+        label: "Bước 3: Payout & Tổng kết",
+        sub: "Thu Rent 50/50 Cr · Đủ chỉ tiêu sớm!",
+        narration: "Kết thúc lượt 2 (Payout Cascade): Toàn bộ bàn cờ quét từ trên xuống dưới, thu về +28 Cr (đưa quỹ Rent từ 22 → 50/50 Cr, hoàn thành chỉ tiêu Rent sớm 2 lượt!). Lượng Ore/Electric dư và điểm Giải cứu 3/3 giúp anh chiêu mộ thêm Hero và nâng cấp vũ khí ngay sau trận.",
+        hud: { grid: "5/6", rent: "50/50 ✓", preview: "ĐỦ RENT!", ore: 6, elec: 7, rescue: "RECRUIT!" },
+        entities: [
+          { x: 1, y: 1, layer: "building", icon: "🏢", name: "Khu Dân Cư A", tag: "NGUYÊN VẸN", hp: "1/1", badge: "+2Cr", desc: "Sinh +2 Cr nền." },
+          { x: 1, y: 5, layer: "building", icon: "🏚️", name: "Chung cư Đổ nát", tag: "RUIN", hp: "0/1", badge: "0Cr", desc: "Tàn tích lượt 1." },
+          { x: 1, y: 3, layer: "building", icon: "🏭", name: "Cơ sở Quặng (Ore)", tag: "+2 ORE", hp: "2/2", badge: "+4Cr", desc: "Workforce tăng sản lượng → +4 Cr & +2 Ore." },
+          { x: 6, y: 1, layer: "building", icon: "⚡", name: "Trạm Điện (Electric)", tag: "+4 ELEC", hp: "2/2", badge: "+6Cr", desc: "Được Power Relay nhân đôi → +6 Cr & +4 Elec." },
+
+          { x: 2, y: 3, layer: "unit", icon: "🤖", name: "Dozer Mech", tag: "SẴN SÀNG LƯỢT 3", hp: "4/4", badge: "OK", desc: "Nguyên vẹn 4/4 HP." },
+          { x: 2, y: 1, layer: "unit", icon: "🛡️", name: "Aegis Guard", tag: "ĐÃ CHẶN ĐÒN", hp: "4/4", badge: "OK", desc: "Chặn đạn hoàn hảo, không mất máu." },
+          { x: 5, y: 4, layer: "unit", icon: "⚔️", name: "Vengeful Hero", tag: "MVP LƯỢT 2", hp: "3/3", badge: "OK", desc: "Giết Tax-Leech cứu toàn bộ nguồn điện." },
+
+          { x: 0, y: 1, layer: "symbol", icon: "🪙", name: "Payout: Tenant", tag: "+3 Cr", hp: "-", badge: "+3Cr", desc: "Đã cộng vào Rent Meter." },
+          { x: 2, y: 2, layer: "symbol", icon: "🪙", name: "Payout: Miner+Ore", tag: "+11 Cr", hp: "-", badge: "+11Cr", desc: "Chuỗi công nghiệp mạnh nhất lượt!" },
+          { x: 5, y: 3, layer: "symbol", icon: "🪙", name: "Payout: Mine Kill", tag: "+4 Cr", hp: "-", badge: "+4Cr", desc: "Thưởng diệt Vek bằng bẫy Slot." },
+          { x: 2, y: 0, layer: "symbol", icon: "⭐", name: "Recruit Unlocked!", tag: "HERO + WORKFORCE", hp: "-", badge: "NEW!", desc: "Sẵn sàng chọn 1 Hero mới hoặc tăng cường Lực lượng Sản xuất ở pha Draft!" },
+
+          { x: 4, y: 1, layer: "vek", icon: "🦟", name: "Firefly", tag: "CÒN SỐNG", hp: "3/3", badge: "3HP", desc: "Chờ lượt 3." },
+          { x: 4, y: 3, layer: "vek", icon: "🐊", name: "Swamp Crawler", tag: "SẮP CHẾT", hp: "1/3", badge: "1HP", desc: "Còn 1 HP." },
+          { x: 4, y: 6, layer: "vek", icon: "🪲", name: "Vek Mới Trồi Lên", tag: "LƯỢT 3", hp: "2/2", badge: "NEW", desc: "Trồi lên từ hố Emerge chuẩn bị cho lượt 3." }
+        ],
+        arrows: [],
+        tethers: [
+          { from: [0,1], to: [1,1], label: "+5Cr" },
+          { from: [2,2], to: [1,3], label: "+15Cr" },
+          { from: [5,0], to: [6,1], label: "+6Cr" }
+        ],
+        outcome: [
+          { tone: "success", text: "Thu hoạch lượt 2: +28 Cr → Rent đạt 50/50 Cr (Đủ chỉ tiêu sớm!)." },
+          { tone: "success", text: "Tài nguyên sản xuất: ⛏️ 6 Ore · ⚡ 7 Electric (dùng nâng cấp Mech & Công trình)." },
+          { tone: "success", text: "Giải cứu Dân cư 3/3 ★ → Mở thẻ Recruit Hero + Buff Lực lượng sản xuất!" }
+        ]
+      }
+    ];
+
+    const FILTERS = [
+      { id: "all", label: "Tất cả lớp" },
+      { id: "terrain", label: "Môi trường" },
+      { id: "building", label: "Buildings" },
+      { id: "unit", label: "Player Units" },
+      { id: "symbol", label: "Slot Symbols" },
+      { id: "vek", label: "Vek Enemies" }
+    ];
+
+    let activeStep = 0;
+    let activeFilter = "all";
+    let selectedTile = { x: 1, y: 1 };
+
+    const hudEl = document.getElementById("hud-stats");
+    const filtersEl = document.getElementById("layer-filters");
+    const stepBtnsEl = document.getElementById("step-buttons");
+    const narrationEl = document.getElementById("step-narration");
+    const gridEl = document.getElementById("board-grid");
+    const overlayEl = document.getElementById("board-overlay");
+    const inspectorEl = document.getElementById("tile-inspector");
+    const outcomeEl = document.getElementById("outcome-panel");
+
+    function terrainBg(code) {
+      switch (code) {
+        case "W": return "background: color-mix(in srgb, var(--chart-2) 24%, var(--background));";
+        case "E": return "background: color-mix(in srgb, var(--chart-1) 20%, var(--background));";
+        case "O": return "background: color-mix(in srgb, var(--warning) 18%, var(--background));";
+        case "M": return "background: color-mix(in srgb, var(--muted-foreground) 32%, var(--background));";
+        default: return "background: var(--background);";
+      }
+    }
+
+    function layerAccent(layer) {
+      switch (layer) {
+        case "building": return "var(--success)";
+        case "unit": return "var(--chart-2)";
+        case "symbol": return "var(--warning)";
+        case "vek": return "var(--error)";
+        default: return "var(--border)";
+      }
+    }
+
+    function renderHUD(step) {
+      const h = step.hud;
+      hudEl.innerHTML = `
+        <span class="px-2 py-1 rounded border border-[var(--card-border)] bg-[var(--background)]">GRID: <strong>${h.grid}</strong></span>
+        <span class="px-2 py-1 rounded border border-[var(--warning)]/50 bg-[var(--background)]">RENT: <strong style="color:var(--warning)">${h.rent}</strong> (${h.preview})</span>
+        <span class="px-2 py-1 rounded border border-[var(--card-border)] bg-[var(--background)]">⛏️ ${h.ore} · ⚡ ${h.elec}</span>
+        <span class="px-2 py-1 rounded border border-[var(--success)]/50 bg-[var(--background)]">👥 Cứu dân: <strong style="color:var(--success)">${h.rescue}</strong></span>
+      `;
+    }
+
+    function renderFilters() {
+      filtersEl.innerHTML = FILTERS.map((f) => {
+        const active = f.id === activeFilter;
+        return `<button type="button" data-filter="${f.id}" class="filter-btn px-2 py-0.5 rounded border cursor-pointer transition-colors ${
+          active
+            ? "bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-medium"
+            : "border-[var(--card-border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+        }">${f.label}</button>`;
+      }).join("");
+
+      filtersEl.querySelectorAll(".filter-btn").forEach((b) => {
+        b.addEventListener("click", () => {
+          activeFilter = b.dataset.filter;
+          render();
+        });
+      });
+    }
+
+    function renderStepButtons() {
+      stepBtnsEl.innerHTML = STEPS.map((s) => {
+        const active = s.id === activeStep;
+        return `
+          <button type="button" data-step="${s.id}" class="step-btn text-left rounded-lg border px-2.5 py-2 cursor-pointer transition-all ${
+            active
+              ? "border-[var(--primary)] bg-[var(--primary)]/10"
+              : "border-[var(--card-border)] hover:border-[var(--border)] bg-[var(--background)]"
+          }">
+            <div class="text-xs font-semibold ${active ? "text-[var(--primary)]" : ""}">${s.label}</div>
+            <div class="text-xs text-[var(--muted-foreground)] truncate">${s.sub}</div>
+          </button>
+        `;
+      }).join("");
+
+      stepBtnsEl.querySelectorAll(".step-btn").forEach((b) => {
+        b.addEventListener("click", () => {
+          activeStep = Number(b.dataset.step);
+          render();
+        });
+      });
+    }
+
+    function renderBoard(step) {
+      const entityMap = new Map();
+      step.entities.forEach((e) => entityMap.set(`${e.x},${e.y}`, e));
+
+      let html = "";
+      for (let y = 0; y < 8; y++) {
+        for (let x = 0; x < 8; x++) {
+          const tCode = BASE_TERRAIN[y][x];
+          const ent = entityMap.get(`${x},${y}`);
+          const isSelected = selectedTile.x === x && selectedTile.y === y;
+
+          let dimmed = false;
+          if (activeFilter !== "all") {
+            if (activeFilter === "terrain") {
+              dimmed = tCode === "G";
+            } else {
+              dimmed = !ent || ent.layer !== activeFilter;
+            }
+          }
+
+          const accent = ent ? layerAccent(ent.layer) : "var(--card-border)";
+          const ring = isSelected ? "outline: 2px solid var(--primary); outline-offset: -2px;" : "";
+          const borderClr = ent ? `border-color: ${accent};` : "border-color: var(--card-border);";
+
+          const terrainMarker = tCode === "M" ? "⛰️" : tCode === "W" ? "≈" : tCode === "E" ? "⚡" : tCode === "O" ? "◆" : "";
+
+          html += `
+            <button type="button" data-x="${x}" data-y="${y}"
+              class="tile-cell rounded-md border flex flex-col items-center justify-center p-0.5 cursor-pointer select-none ${dimmed ? "opacity-30" : ""}"
+              style="${terrainBg(tCode)} ${borderClr} ${ring}"
+              title="(${x},${y}) ${ent ? ent.name : TERRAIN_INFO[tCode].name}">
+              ${!ent && terrainMarker ? `<span class="text-xs opacity-50">${terrainMarker}</span>` : ""}
+              ${ent ? `
+                <span class="text-base sm:text-lg leading-none">${ent.icon}</span>
+                <span class="mt-0.5 px-1 rounded text-[10px] font-mono font-bold leading-tight truncate max-w-full"
+                  style="background: color-mix(in srgb, ${accent} 22%, var(--card)); color: var(--foreground);">
+                  ${ent.badge}
+                </span>
+              ` : ""}
+            </button>
+          `;
+        }
+      }
+      gridEl.innerHTML = html;
+
+      gridEl.querySelectorAll(".tile-cell").forEach((cell) => {
+        cell.addEventListener("click", () => {
+          selectedTile = { x: Number(cell.dataset.x), y: Number(cell.dataset.y) };
+          render();
+        });
+      });
+
+      // Render SVG arrows & synergy tethers
+      const cx = (x) => x * 100 + 50;
+      const cy = (y) => y * 100 + 50;
+
+      let svg = `
+        <defs>
+          <marker id="arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--error)" />
+          </marker>
+          <marker id="arr-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--chart-2)" />
+          </marker>
+          <marker id="arr-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--success)" />
+          </marker>
+        </defs>
+      `;
+
+      // Synergy tethers
+      if (activeFilter === "all" || activeFilter === "symbol" || activeFilter === "building") {
+        step.tethers.forEach((t) => {
+          const x1 = cx(t.from[0]), y1 = cy(t.from[1]);
+          const x2 = cx(t.to[0]), y2 = cy(t.to[1]);
+          svg += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--warning)" stroke-width="4" stroke-dasharray="8 6" opacity="0.85" />`;
+        });
+      }
+
+      // Attack / Push / Pull arrows
+      if (activeFilter === "all" || activeFilter === "vek" || activeFilter === "unit") {
+        step.arrows.forEach((a) => {
+          const x1 = cx(a.from[0]), y1 = cy(a.from[1]);
+          const x2 = cx(a.to[0]), y2 = cy(a.to[1]);
+          const dx = x2 - x1, dy = y2 - y1;
+          const len = Math.hypot(dx, dy) || 1;
+          const sx = x1 + (dx / len) * 28;
+          const sy = y1 + (dy / len) * 28;
+          const ex = x2 - (dx / len) * 28;
+          const ey = y2 - (dy / len) * 28;
+          const stroke = a.type === "vek" ? "var(--error)" : a.type === "blocked" ? "var(--success)" : "var(--chart-2)";
+          const marker = a.type === "vek" ? "url(#arr-red)" : a.type === "blocked" ? "url(#arr-ok)" : "url(#arr-cyan)";
+          const dash = a.type === "vek" ? 'stroke-dasharray="10 5"' : "";
+          svg += `<line x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}" stroke="${stroke}" stroke-width="5" ${dash} marker-end="${marker}" class="${a.type === "vek" ? "pulse-soft" : ""}" />`;
+        });
+      }
+
+      overlayEl.innerHTML = svg;
+    }
+
+    function renderInspector(step) {
+      const { x, y } = selectedTile;
+      const tCode = BASE_TERRAIN[y][x];
+      const tInfo = TERRAIN_INFO[tCode];
+      const ent = step.entities.find((e) => e.x === x && e.y === y);
+
+      const layerLabelMap = {
+        building: "L3 · Building (Công trình)",
+        unit: "L4b · Player Unit (Mech / Hero)",
+        symbol: "L4a · Slot Symbol (Drop-Pod)",
+        vek: "L4c · Vek Enemy (Quái vật)"
+      };
+
+      inspectorEl.innerHTML = `
+        <div class="flex items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)]">
+          <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">
+            Soi Ô (${x}, ${y})
+          </div>
+          <span class="text-xs font-mono px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--card-border)]">
+            ${ent ? layerLabelMap[ent.layer] : "L1 · Môi trường trống"}
+          </span>
+        </div>
+
+        ${ent ? `
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="text-2xl">${ent.icon}</span>
+                <div>
+                  <div class="text-sm font-bold">${ent.name}</div>
+                  <div class="text-xs font-mono text-[var(--muted-foreground)]">${ent.tag} · HP: ${ent.hp}</div>
+                </div>
+              </div>
+              <span class="px-2 py-0.5 rounded text-xs font-mono font-bold" style="background: color-mix(in srgb, ${layerAccent(ent.layer)} 22%, var(--background));">
+                ${ent.badge}
+              </span>
+            </div>
+            <p class="text-xs leading-relaxed">${ent.desc}</p>
+          </div>
+        ` : `
+          <p class="text-xs text-[var(--muted-foreground)]">Ô này hiện chưa có thực thể đứng lên — có thể làm vị trí di chuyển Mech hoặc đón Drop-Pod Slot ở lượt sau.</p>
+        `}
+
+        <div class="pt-2 border-t border-[var(--card-border)] space-y-1">
+          <div class="text-xs font-semibold">Nền môi trường: ${tInfo.name}</div>
+          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${tInfo.desc}</p>
+          <div class="text-xs font-mono text-[var(--primary)]">Độ phù hợp: ${tInfo.affinity}</div>
+        </div>
+      `;
+    }
+
+    function renderOutcome(step) {
+      const toneColor = (t) => t === "success" ? "var(--success)" : t === "error" ? "var(--error)" : "var(--warning)";
+      outcomeEl.innerHTML = `
+        <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)] pb-1.5 border-b border-[var(--card-border)]">
+          Trạng thái Chiến trường & Kinh tế (${step.label})
+        </div>
+        <ul class="space-y-1.5">
+          ${step.outcome.map((o) => `
+            <li class="text-xs leading-relaxed flex items-start gap-2">
+              <span class="mt-1 w-2 h-2 rounded-full shrink-0" style="background:${toneColor(o.tone)}"></span>
+              <span>${o.text}</span>
+            </li>
+          `).join("")}
+        </ul>
+      `;
+    }
+
+    function render() {
+      const step = STEPS[activeStep];
+      narrationEl.textContent = step.narration;
+      renderHUD(step);
+      renderFilters();
+      renderStepButtons();
+      renderBoard(step);
+      renderInspector(step);
+      renderOutcome(step);
+    }
+
+    render();
+  </script>
+</body>
+</html>

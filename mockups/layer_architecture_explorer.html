@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <style id="standalone-theme-fallback">
+    :root {
+      --background: #0f1117;
+      --foreground: #f1f5f9;
+      --card: #181c26;
+      --card-border: #2e3446;
+      --border: #3a4258;
+      --muted-foreground: #94a3b8;
+      --primary: #f59e0b;
+      --primary-foreground: #111827;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --error: #ef4444;
+      --chart-1: #a855f7;
+      --chart-2: #38bdf8;
+      --chart-3: #22c55e;
+      --chart-4: #64748b;
+    }
+    body {
+      background-color: var(--background) !important;
+      color: var(--foreground);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+  </style>
+
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+</head>
+<body class="bg-transparent text-[var(--foreground)] antialiased p-0 m-0">
+  <div class="py-1 space-y-3 min-w-0">
+    <!-- Single compact control row -->
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)]">
+      <div class="inline-flex rounded-md border border-[var(--card-border)] p-0.5 text-xs bg-[var(--card)]" role="tablist">
+        <button id="tab-grid" type="button" class="px-2.5 py-1 rounded font-medium transition-colors cursor-pointer">
+          Các lớp Bàn cờ 8×8
+        </button>
+        <button id="tab-arch" type="button" class="px-2.5 py-1 rounded font-medium transition-colors cursor-pointer">
+          Các lớp Phần mềm (Engine)
+        </button>
+      </div>
+      <span class="text-xs text-[var(--muted-foreground)]">Bấm vào 1 lớp để xem luồng tương quan</span>
+    </div>
+
+    <!-- Main compact 2-column master-detail -->
+    <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start">
+      <!-- Layer Stack -->
+      <div id="layer-list" class="sm:col-span-5 space-y-1.5 min-w-0"></div>
+
+      <!-- Interaction Inspector -->
+      <div id="layer-detail" class="sm:col-span-7 rounded-lg border border-[var(--card-border)] bg-[var(--card)] p-3 space-y-2.5 min-w-0"></div>
+    </div>
+  </div>
+
+  <script>
+    const DATA = {
+      grid: [
+        {
+          id: "overlay",
+          badge: "L5",
+          title: "Overlay & Live Preview",
+          sub: "Telegraph Vek · Synergy Tether · Payout Delta",
+          color: "var(--chart-1)",
+          role: "Lớp hiển thị dự báo 100% deterministic (không chứa logic thay đổi trạng thái).",
+          affects: [],
+          affectedBy: ["vek", "mech", "symbol", "building", "terrain"],
+          outNotes: [
+            "Không tác động ngược lại dữ liệu bàn cờ — chỉ giúp người chơi đọc trước kết quả để quyết định tối ưu."
+          ],
+          inNotes: [
+            "Vek cung cấp mũi tên hướng đánh & thứ tự #1, #2, #3.",
+            "Mech + Physics cung cấp đường trượt Push/Pull, Bump +1 DMG và cảnh báo đỏ nếu va vào Chung cư.",
+            "Symbol + Building cung cấp đường nối Synergy & con số Payout Preview (+Cr)."
+          ]
+        },
+        {
+          id: "vek",
+          badge: "L4c",
+          title: "Vek Enemies (Quái vật)",
+          sub: "Telegraph Attack · Phá nhà · Tax-Leech",
+          color: "var(--error)",
+          role: "Áp lực sinh tồn & kinh tế: đe dọa phá Apartment (trừ Grid) hoặc phá/hút tiền Symbol.",
+          affects: ["building", "symbol", "mech", "terrain", "overlay"],
+          affectedBy: ["mech", "symbol", "terrain"],
+          outNotes: [
+            "→ Buildings: Đánh trúng Apartment trừ 1 Grid Power & biến ô thành Rubble.",
+            "→ Symbols: Phá hủy Symbol (kích hoạt Insurance / Mine) hoặc cướp Rent (Tax-Leech).",
+            "→ Mechs: Gây sát thương, trói chân (Leaper Web) hoặc đẩy lệch vị trí (Beetle)."
+          ],
+          inNotes: [
+            "← Mechs: Bị đẩy lệch hướng bắn, đập vào nhau/Núi ăn Bump DMG, hoặc bị kéo rơi xuống Nước.",
+            "← Symbols: Bị Proximity Mine nổ, EMP hủy chiêu, Holo-Decoy dụ đòn, Anvil chặn hố Emerge.",
+            "← Terrain: Chết ngay khi bị đẩy xuống Water/Chasm; cháy mất 1 HP trên ô Fire."
+          ]
+        },
+        {
+          id: "mech",
+          badge: "L4b",
+          title: "Player Mechs (3 Mech)",
+          sub: "Move + Push / Pull / Swap thống nhất",
+          color: "var(--chart-2)",
+          role: "Cầu nối duy nhất cho phép người chơi thao túng trực tiếp cả chiến đấu lẫn máy Slot trên lưới 8×8.",
+          affects: ["vek", "symbol", "terrain", "overlay"],
+          affectedBy: ["vek", "symbol", "terrain"],
+          outNotes: [
+            "→ Vek: Phá chiêu, gây sát thương trực tiếp, đẩy va chạm (Bump) hoặc đẩy xuống Nước.",
+            "→ Symbols: Đẩy/kéo/hoán đổi Symbol áp sát nhau hoặc sát Apartment để kích nổ combo Payout.",
+            "→ Terrain: Đứng đè chặn hố Emerge; phá vỡ Mountain để rớt Ore Crate."
+          ],
+          inNotes: [
+            "← Symbols: Được Repair Drone hồi máu; tận dụng Bumper Pad nảy thêm ô; nhận buff Relic khi đẩy.",
+            "← Terrain: Bị chặn bởi Mountain/Water (nếu không bay); chịu sát thương trên ô Fire.",
+            "← Vek: Có thể bị Vek đánh, trói chân hoặc đẩy."
+          ]
+        },
+        {
+          id: "symbol",
+          badge: "L4a",
+          title: "Slot Symbols (Drop-Pod)",
+          sub: "8–12 ô/lượt · Synergy 8 hướng · Bẫy",
+          color: "var(--warning)",
+          role: "Động cơ tạo Credits (Rent) từ Deck, đồng thời mang thuộc tính vật lý (LIGHT/HEAVY/HAZARD) tham gia chiến đấu.",
+          affects: ["building", "vek", "mech", "terrain", "overlay"],
+          affectedBy: ["mech", "building", "terrain", "vek"],
+          outNotes: [
+            "→ Buildings: Solar Panel x2 tiền nhà; Repair Drone hồi HP nhà; Tenant ăn thưởng kề nhà.",
+            "→ Vek: Mìn nổ 2 DMG, Turret bắn phụ, EMP hủy chiêu, Anvil Block tăng Bump +2 DMG & chặn Emerge.",
+            "→ Kinh tế: Quét Payout Cascade theo lưới 8×8 sinh Credits trả Rent & mua Relic."
+          ],
+          inNotes: [
+            "← Mechs: Được đẩy/kéo/swap vào cụm synergy mà không làm hỏng Apartment (nếu mang thẻ LIGHT).",
+            "← Terrain: Nhận bonus trên Ore Vein / Solar Pad; chìm mất Payout nếu bị đẩy xuống Water.",
+            "← Vek: Bị phá hủy (hoặc cố tình cho Vek phá Insurance Policy để ăn +14 Cr!)."
+          ]
+        },
+        {
+          id: "building",
+          badge: "L3",
+          title: "Buildings (Apartments)",
+          sub: "Cố định · Power Grid HP + Mỏ neo Rent",
+          color: "var(--success)",
+          role: "Lõi kép của game: mất nhà = vừa mất máu thành phố (Grid Power), vừa mất điểm neo tạo tiền thuê.",
+          affects: ["symbol", "terrain", "overlay"],
+          affectedBy: ["vek", "symbol"],
+          outNotes: [
+            "→ Symbols: Làm tâm hút Drop-Pod (65% ưu tiên rơi gần nhà) & kích hoạt Tenant / Penthouse.",
+            "→ Vật lý: Bất động (IMMOVABLE); Vek bị đẩy đập vào nhà sẽ gây hại nhà (có cảnh báo đỏ).",
+            "→ Kinh tế: Tự sinh +1 Cr nền/lượt và có thể nhân hệ số x2/x4 nhờ Solar Panel + Golden Core."
+          ],
+          inNotes: [
+            "← Vek: Mục tiêu ưu tiên của Vek; vỡ sẽ biến ô nền thành Rubble và trừ 1 Grid Power.",
+            "← Symbols: Được Solar Panel/Golden Core khuếch đại Rent; được Repair Drone sửa chữa."
+          ]
+        },
+        {
+          id: "terrain",
+          badge: "L1-2",
+          title: "Terrain & Tile Status",
+          sub: "Water · Mountain · Ore · Solar · Fire · Emerge",
+          color: "var(--chart-4)",
+          role: "Nền móng tĩnh + trạng thái bề mặt của 64 ô, định hình đường đi, luật đẩy chết ngay và ô thưởng kinh tế.",
+          affects: ["vek", "mech", "symbol", "overlay"],
+          affectedBy: ["building", "mech", "vek", "symbol"],
+          outNotes: [
+            "→ Vek & Symbols: Water/Chasm giết ngay đơn vị không bay; Mountain chặn đường & tạo Bump +1 DMG.",
+            "→ Symbols: Ore Vein (+4 Cr cho Miner Bot) & Solar Pad (+2 Cr cho Urban/Tech) tạo điểm nóng tranh chấp.",
+            "→ Status Emerge: Đánh dấu ô quái sắp trồi lên ở lượt sau để người chơi chủ động chặn."
+          ],
+          inNotes: [
+            "← Buildings: Apartment vỡ sẽ chuyển ô nền thành Rubble.",
+            "← Mechs / Vek: Bắn vỡ Mountain thành Ground (rớt Ore Crate); tạo ô Fire khi nổ."
+          ]
+        }
+      ],
+      arch: [
+        {
+          id: "data",
+          badge: "T1",
+          title: "Data Layer (JSON / .tres)",
+          sub: "symbols · mechs · enemies · relics · districts",
+          color: "var(--chart-4)",
+          role: "Nguồn chân lý tĩnh duy nhất (Single Source of Truth) định nghĩa chỉ số & quy tắc thẻ, dùng chung Web MVP và Godot 4.",
+          affects: ["core"],
+          affectedBy: [],
+          outNotes: [
+            "→ Simulation Core: Cung cấp toàn bộ bảng cấu hình; chỉnh cân bằng game chỉ cần sửa JSON, không sửa code."
+          ],
+          inNotes: [
+            "Chỉ đọc (Read-only) trong lúc chạy game — đảm bảo không bao giờ bị mutate sai lệch."
+          ]
+        },
+        {
+          id: "core",
+          badge: "T2",
+          title: "Pure Simulation Core",
+          sub: "BoardState · Physics · Payout · EnemyAI",
+          color: "var(--chart-2)",
+          role: "Não xử lý 100% thuần logic (Zero UI/DOM/Godot Node), chạy cùng 1 thuật toán cho cả thực thi thật lẫn Live Preview.",
+          affects: ["events", "ui"],
+          affectedBy: ["data", "ui"],
+          outNotes: [
+            "→ Event Queue: Sinh chuỗi SimEvent có thứ tự (Push → Bump → Mine → PayoutTick → Attack).",
+            "→ UI (Preview): Clone BoardState trong bộ nhớ để chạy thử 1 action, trả về Preview tức thì mà không ảnh hưởng trận thật."
+          ],
+          inNotes: [
+            "← Data Layer: Đọc định nghĩa Symbol/Mech/Vek/Relic.",
+            "← Presentation UI: Nhận Player Command (Move, UseWeapon, Nudge, EndTurn, Undo)."
+          ]
+        },
+        {
+          id: "events",
+          badge: "T3",
+          title: "Ordered Event Queue",
+          sub: "SimEvent[] tách Logic khỏi Animation",
+          color: "var(--warning)",
+          role: "Bộ đệm giao tiếp 1 chiều biến kết quả tức thời của Core thành kịch bản hoạt ảnh & âm thanh tuần tự.",
+          affects: ["ui"],
+          affectedBy: ["core"],
+          outNotes: [
+            "→ Presentation UI: Phát từng nhịp animation (Drop-Pod 40ms, Hit-stop 50ms, Payout tăng pitch) mà không lo lỗi đồng bộ logic."
+          ],
+          inNotes: [
+            "← Simulation Core: Ghi nối tiếp sự kiện theo đúng thứ tự vật lý & Payout Cascade (y=0→7, x=0→7)."
+          ]
+        },
+        {
+          id: "ui",
+          badge: "T4",
+          title: "Presentation (Web / Godot 4)",
+          sub: "React + SVG/WebAudio ↔ Godot TileMapLayer",
+          color: "var(--chart-1)",
+          role: "Lớp hiển thị & nhập liệu: chỉ gửi Command xuống Core và phát lại Event Queue — dễ dàng thay vỏ Web bằng Godot 4.",
+          affects: ["core"],
+          affectedBy: ["events", "core"],
+          outNotes: [
+            "→ Simulation Core: Gửi Command người chơi bấm/rê chuột (Hover để Preview, Click để Thực thi)."
+          ],
+          inNotes: [
+            "← Event Queue: Nhận danh sách sự kiện để chạy Tween/CSS Animation & SFX.",
+            "← Simulation Core: Đọc trạng thái BoardState & PayoutSummary để vẽ HUD."
+          ]
+        }
+      ]
+    };
+
+    let mode = "grid";
+    let selectedId = "mech";
+
+    const listEl = document.getElementById("layer-list");
+    const detailEl = document.getElementById("layer-detail");
+    const tabGrid = document.getElementById("tab-grid");
+    const tabArch = document.getElementById("tab-arch");
+
+    function renderTabs() {
+      const activeCls = "bg-[var(--primary)] text-[var(--primary-foreground)]";
+      const idleCls = "text-[var(--muted-foreground)] hover:text-[var(--foreground)]";
+      tabGrid.className = "px-2.5 py-1 rounded font-medium transition-colors cursor-pointer " + (mode === "grid" ? activeCls : idleCls);
+      tabArch.className = "px-2.5 py-1 rounded font-medium transition-colors cursor-pointer " + (mode === "arch" ? activeCls : idleCls);
+    }
+
+    function render() {
+      renderTabs();
+      const items = DATA[mode];
+      const current = items.find((i) => i.id === selectedId) || items[0];
+      selectedId = current.id;
+
+      listEl.innerHTML = items.map((item) => {
+        const isSel = item.id === current.id;
+        const isOut = current.affects.includes(item.id);
+        const isIn = current.affectedBy.includes(item.id);
+
+        let relationTag = "";
+        if (isSel) {
+          relationTag = `<span class="text-xs font-mono px-1.5 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)]">Đang xem</span>`;
+        } else if (isOut && isIn) {
+          relationTag = `<span class="text-xs font-mono px-1.5 py-0.5 rounded border border-[var(--warning)] text-[var(--warning)]">⇄ 2 chiều</span>`;
+        } else if (isOut) {
+          relationTag = `<span class="text-xs font-mono px-1.5 py-0.5 rounded border border-[var(--success)] text-[var(--success)]">→ Bị tác động</span>`;
+        } else if (isIn) {
+          relationTag = `<span class="text-xs font-mono px-1.5 py-0.5 rounded border border-[var(--chart-2)] text-[var(--chart-2)]">← Tác động lên</span>`;
+        }
+
+        const borderStyle = isSel
+          ? "border-[var(--primary)] bg-[var(--card)]"
+          : (isOut || isIn)
+            ? "border-[var(--border)] bg-[var(--card)]/70"
+            : "border-[var(--card-border)] opacity-60 hover:opacity-100";
+
+        return `
+          <button type="button" data-id="${item.id}" class="layer-btn w-full text-left rounded-md border px-2.5 py-1.5 transition-all cursor-pointer flex items-center justify-between gap-2 ${borderStyle}">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="shrink-0 w-2 h-6 rounded-full" style="background:${item.color}"></span>
+              <div class="min-w-0">
+                <div class="text-xs font-semibold truncate">
+                  <span class="font-mono text-[var(--muted-foreground)] mr-1">${item.badge}</span>${item.title}
+                </div>
+                <div class="text-xs text-[var(--muted-foreground)] truncate">${item.sub}</div>
+              </div>
+            </div>
+            <div class="shrink-0">${relationTag}</div>
+          </button>
+        `;
+      }).join("");
+
+      detailEl.innerHTML = `
+        <div class="flex items-center gap-2 pb-2 border-b border-[var(--card-border)]">
+          <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${current.color}"></span>
+          <div class="text-sm font-semibold">${current.badge} · ${current.title}</div>
+        </div>
+        <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${current.role}</p>
+        <div class="space-y-1">
+          <div class="text-xs font-semibold text-[var(--success)]">→ Ảnh hưởng LÊN các lớp khác</div>
+          <ul class="space-y-1 text-xs leading-relaxed list-disc pl-4">
+            ${current.outNotes.map((n) => `<li>${n}</li>`).join("")}
+          </ul>
+        </div>
+        <div class="space-y-1">
+          <div class="text-xs font-semibold text-[var(--chart-2)]">← Chịu ảnh hưởng TỪ các lớp khác</div>
+          <ul class="space-y-1 text-xs leading-relaxed list-disc pl-4">
+            ${current.inNotes.map((n) => `<li>${n}</li>`).join("")}
+          </ul>
+        </div>
+      `;
+
+      listEl.querySelectorAll(".layer-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          selectedId = btn.dataset.id;
+          render();
+        });
+      });
+    }
+
+    tabGrid.addEventListener("click", () => {
+      mode = "grid";
+      selectedId = "mech";
+      render();
+    });
+    tabArch.addEventListener("click", () => {
+      mode = "arch";
+      selectedId = "core";
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>

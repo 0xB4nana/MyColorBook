@@ -1,0 +1,5 @@
+Create a crisp 16-bit pixel art 2.5D side-view elevated diorama battlefield background following the exact layout zones of the reference guide (Kingdom Rush / Loop Hero / medieval pixel diorama style).
+Upper half (y 0..45%): bright airy daylight blue sky with fluffy white pixel clouds, soft sunlit distant green rolling hills along the horizon, and lush layered oak and pine trees on the upper-left and upper-center-right horizon.
+Lower-left (y 45%..94%, x 0..58%): lush 2.5D side-view green medieval battle meadow with subtle worn grassy/dirt siege paths, bordered along the bottom foreground edge by dark shaded grass clumps.
+Lower-right (x 58%..100%, y 45%..94%): a wide clean sunlit grey cobblestone fortress courtyard terrace with a subtle stepped stone embankment edge facing left.
+Strict rules: clean 16-bit pixel art landscape background ONLY, warm sunlight from upper-left, crisp dark-green/olive palette harmony, NO castles, NO walls, NO towers, NO water moat, NO characters, NO UI icons or text.
