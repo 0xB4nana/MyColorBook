@@ -344,7 +344,7 @@ func _draw() -> void:
 	var start_y := pill_over + (avail_h - cab_h) * 0.5
 
 	_cabinet_rect = Rect2(start_x, start_y, cab_w, cab_h)
-	_window_rect = Rect2(start_x + cab_w * 0.1624, start_y + cab_h * 0.1395, cab_w * 0.6559, cab_h * 0.4303)
+	_window_rect = Rect2(start_x + cab_w * 0.1672, start_y + cab_h * 0.1407, cab_w * 0.6624, cab_h * 0.4291)
 	_reels_rect = _window_rect.grow(-6.0)
 	var new_tray := Rect2(start_x + cab_w * 0.1913, start_y + cab_h * 0.7837, cab_w * 0.5852, cab_h * 0.1371)
 	var new_rec := Rect2(start_x + cab_w * 0.0997, start_y + cab_h * 0.6584, cab_w * 0.0804, cab_h * 0.0591)
@@ -356,7 +356,7 @@ func _draw() -> void:
 		emit_signal.call_deferred("lower_tray_rect_changed", _lower_tray_rect)
 		emit_signal.call_deferred("control_rects_changed", _lower_tray_rect, _recipes_btn_rect, _deck_btn_rect)
 
-	var clip_r := Rect2(start_x + cab_w * 0.1495, start_y + cab_h * 0.1324, cab_w * 0.6817, cab_h * 0.4468)
+	var clip_r := Rect2(start_x + cab_w * 0.1543, start_y + cab_h * 0.1312, cab_w * 0.6881, cab_h * 0.4480)
 	if _reels_clip != null:
 		_reels_clip.position = clip_r.position
 		_reels_clip.size = clip_r.size
@@ -365,10 +365,10 @@ func _draw() -> void:
 		_cabinet_overlay.queue_redraw()
 
 	# Layer 1a: Crisp Pale-Sky CRT Glass Screen fitting cleanly BEHIND curved bezel (no muddy edge bars)
-	var crt_bg_r := Rect2(start_x + cab_w * 0.1367, start_y + cab_h * 0.1217, cab_w * 0.7074, cab_h * 0.4657)
-	draw_rect(crt_bg_r, Color("#e4f0f6"), true)
+	var crt_bg_r := Rect2(start_x + cab_w * 0.1399, start_y + cab_h * 0.1217, cab_w * 0.7170, cab_h * 0.4669)
+	_draw_round_box(crt_bg_r, Color("#e4f0f6"), Color(0, 0, 0, 0), 0.0, 16, 0, 0.0)
 	var lower_glass := Rect2(crt_bg_r.position.x, crt_bg_r.position.y + crt_bg_r.size.y * 0.54, crt_bg_r.size.x, crt_bg_r.size.y * 0.46)
-	draw_rect(lower_glass, Color(0.84, 0.91, 0.96, 0.36), true)
+	_draw_round_box(lower_glass, Color(0.84, 0.91, 0.96, 0.34), Color(0, 0, 0, 0), 0.0, 14, 0, 0.0)
 
 	# Layer 1b: Soft airy pocket outlines on the pale-blue CRT glass
 	for i in range(SlotEngine.GRID_SIZE):
