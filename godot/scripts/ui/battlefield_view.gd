@@ -24,7 +24,7 @@ var cam_center: Vector2 = BattleEngine.CITADEL_POS
 var cam_zoom: float = 1.0
 var _cam_yaw: float = PI * 0.25
 var _cam_target_yaw: float = PI * 0.25
-var _cam_pitch: float = 0.67 # ~38.4 deg elevation
+var _cam_pitch: float = 0.610 # 34.95 deg: exact asin(0.573) match to isometric wall tiles!
 var _cam_rot_steps: int = 0
 var _panning: bool = false
 var _orbiting: bool = false
@@ -140,9 +140,10 @@ func _ready() -> void:
 	_cam_pivot = Node3D.new()
 	_subvp.add_child(_cam_pivot)
 	_cam3d = Camera3D.new()
-	_cam3d.fov = 26.0
+	_cam3d.projection = Camera3D.PROJECTION_ORTHOGONAL
+	_cam3d.size = 13.8
 	_cam3d.near = 0.5
-	_cam3d.far = 120.0
+	_cam3d.far = 140.0
 	_cam_pivot.add_child(_cam3d)
 	_update_camera_3d()
 
@@ -161,7 +162,8 @@ func _update_camera_3d() -> void:
 		return
 	var target := Diorama3DBuilder.world2d_to_3d(cam_center, 0.15)
 	_cam_pivot.position = target
-	var dist := 33.2 / _effective_zoom()
+	_cam3d.size = 13.8 / _effective_zoom()
+	var dist := 38.0
 	var cp := cos(_cam_pitch)
 	var sp := sin(_cam_pitch)
 	var offset := Vector3(sin(_cam_yaw) * cp, sp, cos(_cam_yaw) * cp) * dist
@@ -208,7 +210,7 @@ func _make_billboard_sprite(tex: Texture2D, px_sz: float, cast_shadow: bool = tr
 	var sp := Sprite3D.new()
 	sp.texture = tex
 	sp.pixel_size = px_sz
-	sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 	sp.alpha_scissor_threshold = 0.40
 	sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -420,9 +422,11 @@ func _sync_dynamic_scene() -> void:
 				var sc := (1.0 + 0.08 * float(star - 1)) * (1.0 + sin(rec * PI) * 0.10)
 				tnode.scale = Vector3(sc, sc, sc)
 				tnode.modulate = Color("#fde68a") if tid == "t12b_mini_prism" else (Color(1.2, 1.15, 0.95) if is_sel else Color.WHITE)
-				var base_p := Diorama3DBuilder.world2d_to_3d(tp["pos"], 0.98)
-				var cam_fwd := Vector3(sin(_cam_yaw), 0.0, cos(_cam_yaw)) * 0.16
-				tnode.position = base_p + cam_fwd + Vector3(0.0, float(ttex.get_height()) * 0.0115 * sc * 0.44 - sin(rec * PI) * 0.05, 0.0)
+				var base_p := Diorama3DBuilder.world2d_to_3d(tp["pos"], 1.12)
+				var cp_c := cos(_cam_pitch)
+				var sp_c := sin(_cam_pitch)
+				var toward_cam := Vector3(sin(_cam_yaw) * cp_c, sp_c, cos(_cam_yaw) * cp_c) * 0.42
+				tnode.position = base_p + toward_cam + Vector3(0.0, float(ttex.get_height()) * 0.0115 * sc * 0.44 - sin(rec * PI) * 0.05, 0.0)
 
 	# Barracks Plots
 	for bp in battle.barracks_plots:
@@ -503,7 +507,10 @@ func _sync_dynamic_scene() -> void:
 		var ah := float(atex.get_height()) * _ari_sprite.pixel_size * 0.46
 		var a_frame := 3 if ari_atk > 0.12 else (int(floor(_anim_clock * 2.2)) % 2)
 		_apply_sheet_or_single(_ari_sprite, atex, a_frame, float(battle.ari.get("facing_x", 1.0)))
-		var ap := Diorama3DBuilder.tile_center_3d(7, 7, _keep_top_y + ah * 0.34 + ari_hop) + Vector3(sin(_cam_yaw), 0.0, cos(_cam_yaw)) * 0.12
+		var cp_a := cos(_cam_pitch)
+		var sp_a := sin(_cam_pitch)
+		var toward_cam_a := Vector3(sin(_cam_yaw) * cp_a, sp_a, cos(_cam_yaw) * cp_a) * 0.42
+		var ap := Diorama3DBuilder.tile_center_3d(7, 7, _keep_top_y + ah * 0.25 + ari_hop) + toward_cam_a
 		_ari_sprite.position = ap
 		for si in range(_ari_sparkles.size()):
 			var ang := _anim_clock * 1.8 + float(si) * TAU / 5.0
@@ -717,7 +724,7 @@ func _draw_hud_overlay(cv: CanvasItem) -> void:
 		var pid := String(tp["id"])
 		var tw: Dictionary = tp["tower"]
 		var is_sel := (pid == selected_plot_id or pid == _hover_plot_id)
-		var sc := _project(Diorama3DBuilder.world2d_to_3d(tp["pos"], 1.00))
+		var sc := _project(Diorama3DBuilder.world2d_to_3d(tp["pos"], 1.12))
 		if sc.x < 0.0:
 			continue
 		if tw.is_empty():
@@ -730,7 +737,7 @@ func _draw_hud_overlay(cv: CanvasItem) -> void:
 			if int(tw.get("resonance_stacks", 0)) > 0:
 				extra += " R%d" % int(tw["resonance_stacks"])
 			if star > 1 or extra != "" or is_sel:
-				var top_sc := _project(Diorama3DBuilder.world2d_to_3d(tp["pos"], 1.95))
+				var top_sc := _project(Diorama3DBuilder.world2d_to_3d(tp["pos"], 2.05))
 				Fortress25DRenderer._draw_stars_badge(cv, font, top_sc, star, extra, 9)
 			var mp := _get_merge_preview_for(pid) if pid == _hover_plot_id else {}
 			if not mp.is_empty() and bool(mp.get("valid", false)):
@@ -846,8 +853,8 @@ func _hit_plot(spos: Vector2) -> String:
 		return ""
 	var z := _effective_zoom()
 	for tp in run_state.battle.tower_plots:
-		var p_top := _project(Diorama3DBuilder.world2d_to_3d(tp["pos"], 1.45))
-		var p_mid := _project(Diorama3DBuilder.world2d_to_3d(tp["pos"], 1.00))
+		var p_top := _project(Diorama3DBuilder.world2d_to_3d(tp["pos"], 1.55))
+		var p_mid := _project(Diorama3DBuilder.world2d_to_3d(tp["pos"], 1.12))
 		if (p_top.x >= 0.0 and p_top.distance_to(spos) <= 24.0 * z) or (p_mid.x >= 0.0 and p_mid.distance_to(spos) <= 22.0 * z):
 			return String(tp["id"])
 	for bp in run_state.battle.barracks_plots:
@@ -979,7 +986,6 @@ func _gui_input(event: InputEvent) -> void:
 			var d_orb: Vector2 = event.position - _pan_last
 			_cam_target_yaw -= d_orb.x * 0.009
 			_cam_yaw = _cam_target_yaw
-			_cam_pitch = clampf(_cam_pitch + d_orb.y * 0.006, 0.38, 1.15)
 			_pan_last = event.position
 		elif _panning:
 			var delta_p: Vector2 = (event.position - _pan_last) / _effective_zoom()
@@ -1021,7 +1027,7 @@ func _gui_input(event: InputEvent) -> void:
 				if _reset_btn_rect.has_point(event.position):
 					cam_center = BattleEngine.CITADEL_POS
 					cam_zoom = 1.0
-					_cam_pitch = 0.67
+					_cam_pitch = 0.610
 					set_camera_rotation_immediate(0)
 					return
 				var pid := _hit_plot(event.position)

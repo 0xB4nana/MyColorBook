@@ -489,7 +489,7 @@ static func _make_castle_sprite(tex: Texture2D, px_sz: float, mod: Color) -> Spr
 	var sp := Sprite3D.new()
 	sp.texture = tex
 	sp.pixel_size = px_sz
-	sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 	sp.alpha_scissor_threshold = 0.36
 	sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -507,7 +507,7 @@ static func build_citadel_node(battle: BattleEngine) -> Dictionary:
 		"5,5": true, "9,5": true, "9,9": true, "5,9": true,
 		"7,5": true, "9,7": true, "7,9": true, "5,7": true,
 	}
-	var wall_px := 0.0074
+	var wall_px := 0.00752
 	var wall_tile_entries: Array = []
 	var br_tex := _tex("res://assets_zine/env/wall_breach.png")
 
@@ -543,13 +543,14 @@ static func build_citadel_node(battle: BattleEngine) -> Dictionary:
 				continue
 			var sp := _make_castle_sprite(wtex, wall_px, base_mod)
 			var base_p := tile_center_3d(gx, gy, 0.03)
-			sp.position = base_p + Vector3(0.0, float(wtex.get_height()) * wall_px * 0.40, 0.0)
+			# Exact pitch=0.610 rad isometric grounding so y=248 meets the tile front diamond vertex
+			sp.position = base_p + Vector3(0.0, 0.607, 0.0)
 			root.add_child(sp)
 
 			var bsp: Sprite3D = null
 			if not is_slot and br_tex != null:
 				bsp = _make_castle_sprite(br_tex, 0.0086, Color.WHITE)
-				bsp.position = base_p + Vector3(0.0, float(br_tex.get_height()) * 0.0086 * 0.42, 0.0)
+				bsp.position = base_p + Vector3(0.0, 0.42, 0.0)
 				bsp.visible = false
 				root.add_child(bsp)
 
@@ -566,14 +567,13 @@ static func build_citadel_node(battle: BattleEngine) -> Dictionary:
 			})
 
 	# Tall Illustrated Rainbow Central Keep at (7, 7)
-	var keep_top_y := 2.05
+	var keep_top_y := 2.15
 	var ktex := _tex("res://assets_zine/barracks/citadel_keep.png")
 	if ktex != null:
-		var k_px := 1.28 / maxf(1.0, float(ktex.get_width()))
+		var k_px := 1.32 / maxf(1.0, float(ktex.get_width()))
 		var ksp := _make_castle_sprite(ktex, k_px, Color.WHITE)
-		var kh := float(ktex.get_height()) * k_px
-		ksp.position = tile_center_3d(7, 7, 0.03 + kh * 0.44)
+		ksp.position = tile_center_3d(7, 7, 0.03 + 1.18)
 		root.add_child(ksp)
-		keep_top_y = 0.03 + kh * 0.85
+		keep_top_y = 2.15
 
 	return {"root": root, "wall_tile_entries": wall_tile_entries, "keep_top_y": keep_top_y}
