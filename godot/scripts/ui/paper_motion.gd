@@ -79,8 +79,9 @@ static func actor(sp: Sprite3D, kind: String, obj: Dictionary, moving: bool, clo
 		"e02_frog":
 			var leap := fposmod(phase, TAU) / TAU
 			if moving:
-				pose = 1 if leap < 0.24 or leap > 0.89 else 2
-				lift = 0.43 * sin(PI * clampf((leap - 0.24) / 0.65, 0.0, 1.0))
+				pose = 1 if leap < 0.18 or leap > 0.82 else 2
+				var airtime := clampf((leap - 0.18) / 0.64, 0.0, 1.0)
+				lift = 0.14 * sin(PI * airtime)
 			if attack > 0.0:
 				pose = 3
 			anchor.y = 309

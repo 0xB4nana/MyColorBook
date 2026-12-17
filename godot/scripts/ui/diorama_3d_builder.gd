@@ -1,8 +1,12 @@
 class_name Diorama3DBuilder
 extends RefCounted
 
-const WATER_Y := -0.14
-const BASE_BOTTOM_Y := -0.68
+const CITADEL_Y := 0.08
+const LAND_Y := 0.0
+const WATER_Y := -0.30
+const SWAMP_Y := -0.04
+const CLIFF_BOTTOM_Y := -1.15
+const BASE_BOTTOM_Y := -1.15
 
 static var _tex_cache: Dictionary = {}
 
@@ -12,29 +16,43 @@ static func _tex(path: String) -> Texture2D:
 	return _tex_cache[path]
 
 static func tile_center_3d(gx: int, gy: int, y: float = 0.0) -> Vector3:
-	return Vector3(float(gx) + 0.5 - 7.5, y, float(gy) + 0.5 - 7.5)
+	return visual_position(Vector3(float(gx) + 0.5 - 7.5, y, float(gy) + 0.5 - 7.5))
 
 static func world2d_to_3d(wpos: Vector2, y: float = 0.0) -> Vector3:
 	var g := BattleEngine.world_to_grid(wpos)
-	return Vector3(g.x - 7.5, y, g.y - 7.5)
+	return visual_position(Vector3(g.x - 7.5, y, g.y - 7.5))
+
+# Presentation coordinates stay 100% flat & square so grid tiles and plots never sag or warp.
+static func visual_position(p: Vector3) -> Vector3:
+	return p
+
+static func logical_position(p: Vector3) -> Vector3:
+	return p
+
+static func _island_radius(theta: float) -> float:
+	var p := 4.4
+	var sq := pow(pow(absf(cos(theta)), p) + pow(absf(sin(theta)), p), -1.0 / p)
+	return 8.15 * sq + 0.24 * sin(theta * 5.0 + 0.6) + 0.14 * cos(theta * 9.0 - 0.8) + 0.08 * sin(theta * 15.0 + 0.3)
 
 static func terrain_surface_y(grid_tiles: Array, gx: int, gy: int) -> float:
 	if gy < 0 or gy >= grid_tiles.size():
-		return -0.68
+		return CLIFF_BOTTOM_Y
 	var row: Array = grid_tiles[gy]
 	if gx < 0 or gx >= row.size():
-		return -0.68
+		return CLIFF_BOTTOM_Y
 	var t: Dictionary = row[gx]
 	var ter := String(t["terrain"])
-	if ter == "MOUNTAIN":
-		return 0.34
-	if ter == "WATER" or ter == "MOAT" or ter == "SWAMP":
-		return -0.18
+	if ter == "VOID":
+		return CLIFF_BOTTOM_Y
+	if ter == "WATER" or ter == "MOAT":
+		return WATER_Y
+	if ter == "SWAMP":
+		return SWAMP_Y
 	if ter == "BRIDGE":
-		return 0.06
+		return 0.08
 	if ter == "CITADEL" or ter == "CITADEL_WALL":
-		return 0.03
-	return 0.0
+		return CITADEL_Y
+	return LAND_Y
 
 static func surface_y_at_world2d(grid_tiles: Array, wpos: Vector2) -> float:
 	var g := BattleEngine.world_to_grid(wpos)
@@ -142,19 +160,54 @@ static func _add_box_with_ink(st: SurfaceTool, lines: PackedVector3Array, center
 	_add_edge_line(lines, ob2, ob3)
 	_add_edge_line(lines, ob3, ob0)
 
-static func _commit_lines(parent: Node3D, pts: PackedVector3Array, col: Color) -> void:
+static func _commit_ink_silhouette_lines(parent: Node3D, pts: PackedVector3Array, col: Color, half_w: float = 0.022) -> void:
 	if pts.is_empty():
 		return
-	var am := ArrayMesh.new()
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = pts
-	am.add_surface_from_arrays(Mesh.PRIMITIVE_LINES, arrays)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = col
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(0, pts.size() - 1, 2):
+		var a := pts[i]
+		var b := pts[i + 1]
+		var seg := b - a
+		var dir := seg.normalized() if seg.length_squared() > 0.00001 else Vector3.UP
+		st.set_normal(dir)
+		st.set_uv(Vector2(-half_w, 0.0))
+		st.add_vertex(a)
+		st.set_uv(Vector2(half_w, 0.0))
+		st.add_vertex(a)
+		st.set_uv(Vector2(half_w, 1.0))
+		st.add_vertex(b)
+
+		st.set_normal(dir)
+		st.set_uv(Vector2(-half_w, 0.0))
+		st.add_vertex(a)
+		st.set_uv(Vector2(half_w, 1.0))
+		st.add_vertex(b)
+		st.set_uv(Vector2(-half_w, 1.0))
+		st.add_vertex(b)
+	var mat := ShaderMaterial.new()
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode unshaded, depth_draw_opaque, cull_disabled;
+uniform vec4 ink_color : source_color = vec4(0.094, 0.086, 0.078, 1.0);
+void vertex() {
+	vec3 vp = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec2 vdir = (MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xy;
+	float len2 = dot(vdir, vdir);
+	vec2 perp = (len2 > 0.00001) ? normalize(vec2(-vdir.y, vdir.x)) : vec2(1.0, 0.0);
+	vp.xy += perp * UV.x;
+	vp.z += 0.015;
+	POSITION = PROJECTION_MATRIX * vec4(vp, 1.0);
+}
+void fragment() {
+	ALBEDO = ink_color.rgb;
+}
+"""
+	mat.shader = sh
+	mat.set_shader_parameter("ink_color", col)
 	var mi := MeshInstance3D.new()
-	mi.mesh = am
+	mi.mesh = st.commit()
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
@@ -167,287 +220,821 @@ static func _tile_terrain(grid: Array, gx: int, gy: int) -> String:
 		return "VOID"
 	return String(row[gx]["terrain"])
 
-static func _get_terrain_shader() -> Shader:
+static func _is_channel(terrain: String) -> bool:
+	return terrain in ["WATER", "MOAT", "BRIDGE"]
+
+static func _corner_hash(vx: int, vz: int) -> Vector2:
+	var h1 := sin(float(vx) * 12.9898 + float(vz) * 78.233) * 43758.5453
+	var h2 := sin(float(vx) * 39.3468 + float(vz) * 11.135) * 24634.6345
+	return Vector2((h1 - floor(h1)) * 2.0 - 1.0, (h2 - floor(h2)) * 2.0 - 1.0)
+
+static func _grid_corner_xz(grid: Array, vx: int, vz: int) -> Vector2:
+	var base := Vector2(float(vx) - 7.5, float(vz) - 7.5)
+	# Keep central 5x5 Citadel corners razor-square so castle walls sit cleanly
+	if vx >= 5 and vx <= 10 and vz >= 5 and vz <= 10:
+		return base
+	var has_void := false
+	var has_water := false
+	var has_bridge := false
+	for oy in [-1, 0]:
+		for ox in [-1, 0]:
+			var ter := _tile_terrain(grid, vx + ox, vz + oy)
+			if ter == "VOID":
+				has_void = true
+			elif ter == "WATER" or ter == "MOAT":
+				has_water = true
+			elif ter == "BRIDGE":
+				has_bridge = true
+	if has_bridge:
+		return base
+	if has_void or has_water:
+		var mag := 0.10 if has_void else 0.075
+		return base + _corner_hash(vx, vz) * mag
+	return base
+
+static func _is_low_border(ter: String, top_y: float, grid: Array, nx: int, ny: int) -> bool:
+	if nx < 0 or nx >= BattleEngine.GRID_N or ny < 0 or ny >= BattleEngine.GRID_N:
+		return true
+	var nter := _tile_terrain(grid, nx, ny)
+	if nter == "VOID":
+		return true
+	if nter == "WATER" or nter == "MOAT":
+		return top_y > WATER_Y + 0.02
+	return terrain_surface_y(grid, nx, ny) < top_y - 0.02
+
+static func _organic_edge_midpoints(a_xz: Vector2, b_xz: Vector2, outward: Vector2, is_citadel_or_bridge: bool) -> Array[Vector2]:
+	if is_citadel_or_bridge:
+		return [a_xz, b_xz]
+	var m1 := a_xz.lerp(b_xz, 0.3333)
+	var m2 := a_xz.lerp(b_xz, 0.6667)
+	var w1 := sin(m1.x * 2.1 + m1.y * 1.4) * 0.055 + cos(m1.x * 3.7 - m1.y * 2.9) * 0.030
+	var w2 := sin(m2.x * 2.1 + m2.y * 1.4) * 0.055 + cos(m2.x * 3.7 - m2.y * 2.9) * 0.030
+	return [a_xz, m1 + outward * w1, m2 + outward * w2, b_xz]
+
+static func _add_poly_top(st: SurfaceTool, pts_xz: Array[Vector2], pts_fade: Array[float], y: float, col: Color, tag_x: float) -> void:
+	if pts_xz.size() < 3:
+		return
+	var lin := col.srgb_to_linear()
+	var center := Vector2.ZERO
+	var c_fade := 0.0
+	for i in range(pts_xz.size()):
+		center += pts_xz[i]
+		c_fade += pts_fade[i]
+	center /= float(pts_xz.size())
+	c_fade = lerpf(c_fade / float(pts_xz.size()), 1.0, 0.65)
+	var n := pts_xz.size()
+	for i in range(n):
+		var ni := (i + 1) % n
+		var a: Vector2 = pts_xz[i]
+		var b: Vector2 = pts_xz[ni]
+		var fa: float = pts_fade[i]
+		var fb: float = pts_fade[ni]
+		st.set_normal(Vector3.UP)
+		st.set_color(lin)
+		st.set_uv(center + Vector2(7.5, 7.5))
+		st.set_uv2(Vector2(tag_x, c_fade))
+		st.add_vertex(Vector3(center.x, y, center.y))
+		st.set_uv(a + Vector2(7.5, 7.5))
+		st.set_uv2(Vector2(tag_x, fa))
+		st.add_vertex(Vector3(a.x, y, a.y))
+		st.set_uv(b + Vector2(7.5, 7.5))
+		st.set_uv2(Vector2(tag_x, fb))
+		st.add_vertex(Vector3(b.x, y, b.y))
+
+static func _quant_key(pt: Vector2, y_top: float) -> String:
+	return "%d,%d,%d" % [int(round(pt.x * 50.0)), int(round(pt.y * 50.0)), int(round(y_top * 20.0))]
+
+static func _cliff_bot_y(pt: Vector2, bot_y: float, is_outer: bool) -> float:
+	if not is_outer:
+		return bot_y
+	return bot_y + 0.085 * sin(pt.x * 1.9 + pt.y * 1.5) + 0.050 * cos(pt.x * 3.7 - pt.y * 2.9)
+
+static func _add_cliff_strip_continuous(st: SurfaceTool, lines: PackedVector3Array,
+		pts_sub: Array[Vector2], top_y: float, bot_y: float, gx: int, gy: int, is_outer_cliff: bool,
+		corner_graph: Dictionary) -> void:
+	if pts_sub.size() < 2 or top_y <= bot_y + 0.005:
+		return
+	var uv_tile := Vector2(float(gx), float(gy))
+	var first_a: Vector2 = pts_sub[0]
+	var last_b: Vector2 = pts_sub[pts_sub.size() - 1]
+	var chord := last_b - first_a
+	var chord_out := Vector2(chord.y, -chord.x).normalized() if chord.length_squared() > 0.00001 else Vector2(0.0, 1.0)
+	var chord_n3 := Vector3(chord_out.x, 0.0, chord_out.y)
+	if chord.length_squared() > 0.00001:
+		var chord_dir := chord.normalized()
+		var ka := _quant_key(first_a, top_y)
+		var kb := _quant_key(last_b, top_y)
+		if not corner_graph.has(ka):
+			corner_graph[ka] = {"pt": first_a, "top_y": top_y, "bot_y": bot_y, "outer": is_outer_cliff, "in": [], "out": []}
+		if not corner_graph.has(kb):
+			corner_graph[kb] = {"pt": last_b, "top_y": top_y, "bot_y": bot_y, "outer": is_outer_cliff, "in": [], "out": []}
+		corner_graph[ka]["out"].append(chord_dir)
+		corner_graph[kb]["in"].append(chord_dir)
+		corner_graph[ka]["bot_y"] = minf(float(corner_graph[ka]["bot_y"]), bot_y)
+		corner_graph[kb]["bot_y"] = minf(float(corner_graph[kb]["bot_y"]), bot_y)
+
+	for si in range(pts_sub.size() - 1):
+		var a_xz: Vector2 = pts_sub[si]
+		var b_xz: Vector2 = pts_sub[si + 1]
+		var seg := b_xz - a_xz
+		if seg.length() < 0.001:
+			continue
+		var outward := Vector2(seg.y, -seg.x).normalized()
+		var ab_y := _cliff_bot_y(a_xz, bot_y, is_outer_cliff)
+		var bb_y := _cliff_bot_y(b_xz, bot_y, is_outer_cliff)
+		var a_top := Vector3(a_xz.x, top_y, a_xz.y)
+		var b_top := Vector3(b_xz.x, top_y, b_xz.y)
+		var a_bot := Vector3(a_xz.x, ab_y, a_xz.y)
+		var b_bot := Vector3(b_xz.x, bb_y, b_xz.y)
+		# Continuous world-space u coordinate along perimeter (zero per-tile UV reset!)
+		var u0 := a_xz.x + a_xz.y
+		var u1 := b_xz.x + b_xz.y
+
+		if is_outer_cliff and (top_y - minf(ab_y, bb_y)) > 0.65:
+			var a_mid_y := lerpf(top_y, ab_y, 0.52)
+			var b_mid_y := lerpf(top_y, bb_y, 0.52)
+			var ha := sin(a_xz.x * 3.1 + a_xz.y * 4.3)
+			var hb := sin(b_xz.x * 3.1 + b_xz.y * 4.3)
+			var a_mid := Vector3(a_xz.x + outward.x * (0.015 + 0.010 * ha), a_mid_y, a_xz.y + outward.y * (0.015 + 0.010 * ha))
+			var b_mid := Vector3(b_xz.x + outward.x * (0.015 + 0.010 * hb), b_mid_y, b_xz.y + outward.y * (0.015 + 0.010 * hb))
+			_add_cliff_quad(st, a_top, a_mid, b_mid, b_top, chord_n3, 0.0, 0.5, u0, u1, uv_tile)
+			_add_cliff_quad(st, a_mid, a_bot, b_bot, b_mid, chord_n3, 0.5, 1.0, u0, u1, uv_tile)
+			_add_edge_line(lines, a_top, b_top)
+			_add_edge_line(lines, a_bot, b_bot)
+		else:
+			_add_cliff_quad(st, a_top, a_bot, b_bot, b_top, chord_n3, 0.0, 1.0, u0, u1, uv_tile)
+			_add_edge_line(lines, a_top, b_top)
+			_add_edge_line(lines, a_bot, b_bot)
+
+static func _add_cliff_quad(st: SurfaceTool, tl: Vector3, bl: Vector3, br: Vector3, tr: Vector3,
+		normal_v: Vector3, v0: float, v1: float, u0: float, u1: float, tile_xy: Vector2) -> void:
+	st.set_color(Color.WHITE)
+	st.set_normal(normal_v)
+	st.set_uv(Vector2(u0, v0))
+	st.set_uv2(tile_xy)
+	st.add_vertex(tl)
+	st.set_uv(Vector2(u1, v0))
+	st.set_uv2(tile_xy)
+	st.add_vertex(tr)
+	st.set_uv(Vector2(u1, v1))
+	st.set_uv2(tile_xy)
+	st.add_vertex(br)
+
+	st.set_uv(Vector2(u0, v0))
+	st.set_uv2(tile_xy)
+	st.add_vertex(tl)
+	st.set_uv(Vector2(u1, v1))
+	st.set_uv2(tile_xy)
+	st.add_vertex(br)
+	st.set_uv(Vector2(u0, v1))
+	st.set_uv2(tile_xy)
+	st.add_vertex(bl)
+
+static func _make_island_top_shader() -> Shader:
 	var sh := Shader.new()
 	sh.code = """
 shader_type spatial;
-render_mode unshaded, depth_draw_opaque, cull_back;
-uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap;
-uniform float zoom_level = 1.0;
+render_mode unshaded, depth_draw_opaque, cull_disabled;
+uniform sampler2D tile_state_tex : filter_nearest, repeat_disable;
 uniform float bloom_amount : hint_range(0.0, 1.0) = 0.0;
-uniform bool courtyard = false;
-uniform bool grass = false;
-uniform bool cliff = false;
-uniform float ink_weight = 0.4;
-varying vec2 grid_pos;
 
-void vertex() {
-	grid_pos = VERTEX.xz + vec2(7.5);
+varying vec2 v_world_xz;
+varying float v_tag;
+varying float v_edge_fade;
+
+vec3 srgb_to_lin(vec3 c) {
+	return pow(max(c, vec3(0.0)), vec3(2.2));
 }
 
-float paper_hash(vec2 p) {
-	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-	p3 += dot(p3, p3.yzx + 33.33);
-	return fract((p3.x + p3.y) * p3.z);
+float hash21(vec2 p) {
+	p = fract(p * vec2(123.34, 456.21));
+	p += dot(p, p + 45.32);
+	return fract(p.x * p.y);
+}
+
+void vertex() {
+	v_world_xz = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+	v_tag = UV2.x;
+	v_edge_fade = UV2.y;
 }
 
 void fragment() {
-	float detail = smoothstep(0.88, 1.85, zoom_level);
-	vec3 pencil = vec3(0.37, 0.23, 0.15);
-	vec3 paper = vec3(0.995, 0.915, 0.800);
-	vec3 col;
-	if (cliff) {
-		// Negative V marks the narrow paper lip outside the playable grid.
-		if (UV.y < 0.0) {
-			col = mix(paper, pencil, 0.23 * (1.0 - smoothstep(0.0, 0.12, abs(UV.y + 0.55))));
-		} else {
-			float fibers = texture(albedo_tex, UV * vec2(0.48, 0.23)).r;
-			float edge = min(UV.y, 1.0 - UV.y);
-			float seam = abs(UV.y - 0.51 + 0.012 * sin(UV.x * 8.0));
-			float aa = clamp(fwidth(UV.y), 0.025, 0.22);
-			col = mix(vec3(0.99, 0.84, 0.66), pencil, 0.42 * (1.0 - fibers));
-			col *= COLOR.rgb * (1.0 - 0.08 * step(0.51, UV.y));
-			col = mix(col, pencil, 0.70 * (1.0 - smoothstep(0.0, aa, edge)));
-			col = mix(col, pencil, 0.57 * (1.0 - smoothstep(0.0, aa * 0.82, seam)));
-		}
-	} else {
-		vec2 cell = fract(grid_pos);
-		vec2 dist = min(cell, 1.0 - cell) / max(fwidth(grid_pos), vec2(0.001));
-		float line = 1.0 - smoothstep(0.0, 0.86, min(dist.x, dist.y));
-		vec3 source = texture(albedo_tex, UV).rgb;
-		if (courtyard) {
-			col = source * COLOR.rgb;
-		} else {
-			float ink = clamp((0.94 - source.r) * 1.35, 0.0, 1.0);
-			float weight = ink_weight * mix(0.55, 1.0, detail);
-			if (grass) {
-				// Reveal small clusters of tufts first, then the surrounding strokes.
-				float seed = paper_hash(floor(grid_pos));
-				vec2 center = 0.27 + 0.46 * vec2(seed, paper_hash(floor(grid_pos) + 17.0));
-				float tuft = 1.0 - smoothstep(0.11, 0.27, length(cell - center));
-				weight = mix(0.25 * tuft * step(0.59, seed), 0.47, detail);
-				paper *= mix(vec3(1.0), vec3(0.91, 1.0, 0.94), bloom_amount * 0.45);
+	vec2 gxy = clamp(floor(v_world_xz + vec2(7.5)), vec2(0.0), vec2(14.0));
+	vec2 state_uv = (gxy + vec2(0.5)) / 15.0;
+	vec3 st_val = texture(tile_state_tex, state_uv).rgb;
+
+	float is_cit = step(0.85, v_tag);
+	float color_amt = (is_cit > 0.5) ? 1.0 : max(st_val.r, bloom_amount);
+	float blend_t = smoothstep(0.0, 1.0, clamp(color_amt, 0.0, 1.0));
+
+	vec3 paper_lin = srgb_to_lin(vec3(0.996, 0.994, 0.988));
+	vec3 ink_lin = srgb_to_lin(vec3(0.085, 0.080, 0.075));
+
+	vec3 base_col = mix(paper_lin, COLOR.rgb, blend_t);
+	base_col += vec3(0.025, 0.020, 0.012) * sin(blend_t * 3.14159) * 0.45;
+
+	vec2 tile_uv = fract(v_world_xz + vec2(7.5));
+
+	// Procedural Cracked Earth cracks (v_tag ~ 0.33) on clean 2x3 jittered cells
+	if (v_tag > 0.20 && v_tag < 0.50) {
+		float d1 = 9.0;
+		float d2 = 9.0;
+		for (int cy_c = 0; cy_c < 3; cy_c++) {
+			for (int cx_c = 0; cx_c < 2; cx_c++) {
+				vec2 cell_id = vec2(float(cx_c), float(cy_c));
+				vec2 sp = vec2(
+					(float(cx_c) + 0.22 + 0.56 * hash21(gxy + cell_id * 3.1)) / 2.0,
+					(float(cy_c) + 0.22 + 0.56 * hash21(gxy + cell_id * 5.7 + vec2(4.2, 1.9))) / 3.0
+				);
+				float d = length(tile_uv - sp);
+				if (d < d1) { d2 = d1; d1 = d; }
+				else if (d < d2) { d2 = d; }
 			}
-			col = mix(paper, pencil, ink * weight);
-			col += (paper_hash(floor(grid_pos * 32.0)) - 0.5) * 0.017;
 		}
-		col = mix(col, pencil, line * mix(0.19, 0.34, detail));
+		float edge_d = d2 - d1;
+		float crack = 1.0 - smoothstep(0.006, 0.018, edge_d);
+		base_col = mix(base_col, ink_lin, crack * 0.52);
 	}
-	// These are print colors. Directional lighting clips the page in Compatibility.
+	// Continuous organic world-space Ink Swamp puddles (v_tag ~ 0.66, no repeating bullseye circles!)
+	else if (v_tag >= 0.50 && v_tag < 0.85) {
+		float n_sw = sin(v_world_xz.x * 2.6 + cos(v_world_xz.y * 2.3)) * cos(v_world_xz.y * 2.9 - sin(v_world_xz.x * 1.9));
+		float center_d = length(tile_uv - vec2(0.5));
+		float pool_f = clamp(0.62 - center_d * 0.85 + n_sw * 0.22, 0.0, 1.0);
+		float pool_mask = smoothstep(0.18, 0.34, pool_f);
+		float bank_ink = (1.0 - smoothstep(0.0, 0.06, abs(pool_f - 0.24))) * 0.55;
+		vec3 bog_bw = srgb_to_lin(vec3(0.86, 0.855, 0.845));
+		vec3 bog_col = srgb_to_lin(vec3(0.58, 0.64, 0.50));
+		base_col = mix(base_col, mix(bog_bw, bog_col, blend_t), pool_mask * 0.72);
+		float rip = smoothstep(0.92, 0.99, abs(sin((v_world_xz.x + n_sw) * 5.0 + TIME * 0.45))) * pool_mask;
+		base_col = mix(base_col, ink_lin, max(bank_ink, rip * 0.28));
+	}
+
+	// Delicate ~0.75px pen grid lines that smoothly fade before curved cliff edges!
+	vec2 d_edge = min(tile_uv, vec2(1.0) - tile_uv);
+	vec2 fw = max(fwidth(v_world_xz), vec2(0.002));
+	vec2 g_mask = 1.0 - smoothstep(fw * 0.10, fw * 0.75, d_edge);
+	float grid_line = max(g_mask.x, g_mask.y);
+	float fade = smoothstep(0.06, 0.38, v_edge_fade);
+	base_col = mix(base_col, ink_lin, grid_line * fade * (is_cit > 0.5 ? 0.38 : 0.34));
+
+	if (st_val.b > 0.5) {
+		base_col = mix(base_col, srgb_to_lin(vec3(0.45, 0.40, 0.36)), 0.38);
+	}
+	if (st_val.g > 0.5) {
+		base_col = mix(base_col, srgb_to_lin(vec3(0.98, 0.55, 0.20)), 0.36 + 0.14 * sin(TIME * 12.0));
+	}
+
+	ALBEDO = base_col;
+}
+"""
+	return sh
+
+static func _make_cliff_hatch_shader() -> Shader:
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode unshaded, depth_draw_opaque, cull_disabled;
+uniform sampler2D tile_state_tex : filter_nearest, repeat_disable;
+uniform float bloom_amount : hint_range(0.0, 1.0) = 0.0;
+
+varying vec2 v_tile_xy;
+varying vec3 v_world_n;
+varying vec3 v_world_pos;
+varying vec2 v_cuv;
+
+vec3 srgb_to_lin(vec3 c) {
+	return pow(max(c, vec3(0.0)), vec3(2.2));
+}
+
+float hash11(float p) {
+	p = fract(p * 0.1031);
+	p *= p + 33.33;
+	p *= p + p;
+	return fract(p);
+}
+
+void vertex() {
+	v_tile_xy = UV2;
+	v_world_n = NORMAL;
+	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_cuv = UV;
+}
+
+void fragment() {
+	vec2 state_uv = (clamp(v_tile_xy, vec2(0.0), vec2(14.0)) + vec2(0.5)) / 15.0;
+	float col_v = texture(tile_state_tex, state_uv).r;
+	float is_cit = step(5.0, v_tile_xy.x) * step(v_tile_xy.x, 9.0) * step(5.0, v_tile_xy.y) * step(v_tile_xy.y, 9.0);
+	float blend_t = smoothstep(0.0, 1.0, (is_cit > 0.5) ? 1.0 : max(col_v, bloom_amount));
+
+	vec3 view_n = normalize((VIEW_MATRIX * vec4(v_world_n, 0.0)).xyz);
+	float shadow_side = smoothstep(-0.08, 0.22, view_n.x);
+
+	vec3 bw_lit = srgb_to_lin(vec3(0.999, 0.998, 0.995));
+	vec3 bw_sh = srgb_to_lin(vec3(0.980, 0.978, 0.972));
+	vec3 col_lit = srgb_to_lin(vec3(0.920, 0.850, 0.730));
+	vec3 col_sh = srgb_to_lin(vec3(0.790, 0.700, 0.570));
+	vec3 rock_col = mix(mix(bw_lit, bw_sh, shadow_side), mix(col_lit, col_sh, shadow_side), blend_t);
+
+	// World-anchored continuous screen-horizontal coordinate (ZERO jumps across curves, ZERO pan slide, ZERO wood-grain moire!)
+	vec2 cam_r = normalize(vec2(INV_VIEW_MATRIX[0].x, INV_VIEW_MATRIX[0].z));
+	float u_scr = dot(v_world_pos.xz, cam_r);
+
+	// 1. Sparse organic wavy vertical rock cracks (matching Image 3 fissures on both faces)
+	float u_crack = u_scr + sin(v_cuv.y * 5.2 + u_scr * 2.1) * 0.042 + cos(v_cuv.y * 8.7 - u_scr * 3.4) * 0.014;
+	float c_freq = 1.45;
+	float cp = u_crack * c_freq;
+	float cid = floor(cp);
+	float cf = fract(cp);
+	float cr = hash11(cid * 3.7 + 7.1);
+	float cpos = 0.22 + 0.56 * cr;
+	float cdist = abs(cf - cpos);
+	float cfw = max(fwidth(cp), 0.012);
+	float crack_w = 0.018 + 0.010 * cr * (1.0 - v_cuv.y * 0.35);
+	float c_top_in = 0.03 + 0.16 * hash11(cid + 1.9);
+	float crack_v = smoothstep(c_top_in, c_top_in + 0.09, v_cuv.y) * smoothstep(0.02, 0.14, 1.0 - v_cuv.y * (0.20 + 0.55 * cr));
+	float crack_line = (1.0 - smoothstep(crack_w - cfw, crack_w + cfw, cdist)) * crack_v;
+
+	// 2. Lit face (left): >80% crisp clean white paper with ONLY sparse cracks & clustered bottom-rim pen ticks
+	float lp = u_scr * 16.0;
+	float lid = floor(lp);
+	float lf = fract(lp);
+	float lr = hash11(lid * 2.1 + 3.1);
+	float lfw = max(fwidth(lp), 0.045);
+	float lit_stroke = (1.0 - smoothstep(0.11 - lfw, 0.11 + lfw, abs(lf - (0.36 + 0.28 * lr)))) * clamp(1.0 - lfw * 0.55, 0.35, 1.0);
+	float lit_cluster = smoothstep(0.28, 0.72, sin(u_scr * 2.7 + 0.6) * 0.5 + 0.5);
+	float lit_ticks = lit_stroke * smoothstep(0.62 + 0.18 * lr, 0.84 + 0.10 * lr, v_cuv.y) * lit_cluster * 0.78;
+	float crack_hug_ticks = lit_stroke * (1.0 - smoothstep(0.015, 0.10, cdist)) * smoothstep(0.28, 0.58, v_cuv.y) * 0.52;
+	lit_ticks = max(lit_ticks, crack_hug_ticks);
+
+	// 3. Shadow face (right): straight, fine parallel slanted-vertical (/) pen hatching with analytic fwidth AA
+	float u_hat = u_scr + v_cuv.y * 0.23 + sin(v_cuv.y * 3.1 + u_scr * 1.4) * 0.008;
+	float h_freq = 14.5;
+	float hp = u_hat * h_freq;
+	float hid = floor(hp);
+	float hf = fract(hp);
+	float hr = hash11(hid * 1.73 + 0.31);
+	float hpos = 0.36 + 0.28 * hr;
+	float hdist = abs(hf - hpos);
+	float hfw = max(fwidth(hp), 0.045);
+	float hw = 0.14 + 0.04 * hr;
+	float h_aa = clamp(1.0 - hfw * 0.55, 0.32, 1.0);
+	float h_stroke = (1.0 - smoothstep(hw - hfw, hw + hfw, hdist)) * h_aa;
+	float h_v_mask = smoothstep(0.01 + 0.08 * hr, 0.09 + 0.12 * hr, v_cuv.y)
+		* smoothstep(0.0, 0.08 + 0.12 * hash11(hid + 5.7), 1.0 - v_cuv.y);
+	float ridge_hi = 0.62 + 0.38 * smoothstep(0.12, 0.80, sin(u_scr * 2.4 - 0.5) * 0.5 + 0.5);
+	float shadow_hatch = h_stroke * max(h_v_mask * ridge_hi, 0.36);
+	float crevice_dark = (1.0 - smoothstep(0.01, 0.09, cdist)) * smoothstep(0.15, 0.85, v_cuv.y) * 0.45;
+	shadow_hatch = max(shadow_hatch, crevice_dark);
+
+	float hatch_amt = max(crack_line * 0.92, max(lit_ticks * (1.0 - shadow_side * 0.65), shadow_hatch * shadow_side * 0.78));
+
+	vec3 ink_lin = srgb_to_lin(vec3(0.075, 0.070, 0.065));
+	ALBEDO = mix(rock_col, ink_lin, clamp(hatch_amt, 0.0, 0.88));
+}
+"""
+	return sh
+
+static func _make_ink_water_shader() -> Shader:
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode unshaded, depth_draw_opaque, cull_disabled;
+uniform sampler2D tile_state_tex : filter_nearest, repeat_disable;
+uniform float bloom_amount : hint_range(0.0, 1.0) = 0.0;
+uniform float zoom_level = 1.0;
+
+varying vec2 v_world_xz;
+
+vec3 srgb_to_lin(vec3 c) {
+	return pow(max(c, vec3(0.0)), vec3(2.2));
+}
+
+void vertex() {
+	v_world_xz = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+}
+
+void fragment() {
+	vec2 gxy = clamp(floor(v_world_xz + vec2(7.5)), vec2(0.0), vec2(14.0));
+	vec2 state_uv = (gxy + vec2(0.5)) / 15.0;
+	float col_v = texture(tile_state_tex, state_uv).r;
+	float blend_t = smoothstep(0.0, 1.0, max(col_v, bloom_amount));
+
+	vec3 water_bw = srgb_to_lin(vec3(0.968, 0.972, 0.976));
+	vec3 water_col = srgb_to_lin(vec3(0.525, 0.805, 0.905));
+	vec3 base = mix(water_bw, water_col, blend_t);
+
+	// Long graceful calligraphic flowing ink ribbons + visible continuous surface shimmer (NO polka dots!)
+	float stream_u = (v_world_xz.x + v_world_xz.y * 0.65) * 2.3 + sin(v_world_xz.y * 1.9 - v_world_xz.x * 1.1) * 0.85;
+	float s1 = sin(stream_u * 2.1 + TIME * 1.75);
+	float r1 = smoothstep(0.76, 0.96, abs(s1));
+	float stream_v = (v_world_xz.y - v_world_xz.x * 0.45) * 2.1 + cos(v_world_xz.x * 1.7 + v_world_xz.y * 1.3) * 0.75;
+	float r2 = smoothstep(0.82, 0.97, abs(sin(stream_v * 2.4 - TIME * 1.35)));
+	float ribbon = max(r1, r2 * 0.70);
+	float detail = smoothstep(0.85, 1.75, zoom_level);
+
+	vec3 ink_rip = srgb_to_lin(vec3(0.18, 0.17, 0.16));
+	vec3 foam_rip = srgb_to_lin(vec3(0.92, 0.98, 1.00));
+	vec3 rip_col = mix(ink_rip, foam_rip, blend_t);
+	vec3 water_out = mix(base, rip_col, ribbon * mix(0.38, 0.52, detail));
+	water_out += mix(vec3(-0.042), vec3(-0.025, 0.012, 0.038), blend_t) * s1;
+	ALBEDO = water_out;
+}
+"""
+	return sh
+
+static func _make_ink_prop_shader() -> Shader:
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode unshaded, depth_draw_opaque, cull_disabled;
+uniform sampler2D art : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D tile_state_tex : filter_nearest, repeat_disable;
+uniform float bloom_amount : hint_range(0.0, 1.0) = 0.0;
+uniform float is_tall_grass = 0.0;
+
+varying vec3 v_tile_state;
+varying vec2 v_gxy;
+
+vec3 srgb_to_lin(vec3 c) {
+	return pow(max(c, vec3(0.0)), vec3(2.2));
+}
+
+void vertex() {
+	vec2 gxy = clamp(floor(MODEL_MATRIX[3].xz + vec2(7.5)), vec2(0.0), vec2(14.0));
+	v_gxy = gxy;
+	v_tile_state = texture(tile_state_tex, (gxy + vec2(0.5)) / 15.0).rgb;
+	mat4 facing = mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+	facing[0].xyz *= length(MODEL_MATRIX[0].xyz);
+	facing[1].xyz *= length(MODEL_MATRIX[1].xyz);
+	MODELVIEW_MATRIX = VIEW_MATRIX * facing;
+}
+
+void fragment() {
+	vec2 uv = UV;
+	if (is_tall_grass > 0.5 && v_tile_state.b < 0.5 && uv.y < 0.85) {
+		float sway_amt = clamp((0.85 - uv.y) * 1.4, 0.0, 1.0);
+		uv.x += sin(TIME * 2.3 + v_gxy.x * 1.7 + v_gxy.y * 2.3) * 0.014 * sway_amt;
+	}
+	vec4 tex = texture(art, uv, -0.65);
+	if (tex.a < 0.34) {
+		discard;
+	}
+
+	// GL Compatibility samples source_color directly in sRGB (no double pow(1/2.2) washout!)
+	vec3 rgb = tex.rgb;
+	float lum = dot(rgb, vec3(0.299, 0.587, 0.114));
+	float c_max = max(rgb.r, max(rgb.g, rgb.b));
+	float c_min = min(rgb.r, min(rgb.g, rgb.b));
+	float sat = c_max - c_min;
+
+	// 5-tap 1-texel dark-ink preservation keeps thin pen outlines & cross-hatching solid when zoomed out
+	vec2 px = vec2(1.0 / 256.0);
+	vec4 tL = texture(art, uv - vec2(px.x, 0.0), -0.65);
+	vec4 tR = texture(art, uv + vec2(px.x, 0.0), -0.65);
+	vec4 tU = texture(art, uv - vec2(0.0, px.y), -0.65);
+	vec4 tD = texture(art, uv + vec2(0.0, px.y), -0.65);
+	float lum_min = lum;
+	if (tL.a > 0.34) lum_min = min(lum_min, dot(tL.rgb, vec3(0.299, 0.587, 0.114)));
+	if (tR.a > 0.34) lum_min = min(lum_min, dot(tR.rgb, vec3(0.299, 0.587, 0.114)));
+	if (tU.a > 0.34) lum_min = min(lum_min, dot(tU.rgb, vec3(0.299, 0.587, 0.114)));
+	if (tD.a > 0.34) lum_min = min(lum_min, dot(tD.rgb, vec3(0.299, 0.587, 0.114)));
+
+	float ink_val = mix(lum, lum_min, 0.54);
+	float fill_lift = sat * 0.85 * smoothstep(0.34, 0.56, lum);
+	float sketch_v = clamp(ink_val + fill_lift, 0.0, 1.0);
+	vec3 ink_col = vec3(0.055, 0.050, 0.045);
+	vec3 paper_col = vec3(0.996, 0.994, 0.988);
+	float t_sk = smoothstep(0.26, 0.72, sketch_v);
+	vec3 sketch_lin = mix(ink_col, paper_col, t_sk);
+
+	float color_amt = max(v_tile_state.r, bloom_amount);
+	float blend_t = smoothstep(0.0, 1.0, clamp(color_amt, 0.0, 1.0));
+	vec3 col = mix(sketch_lin, tex.rgb, blend_t);
+
+	if (is_tall_grass > 0.5 && v_tile_state.b > 0.5) {
+		col = mix(col, srgb_to_lin(vec3(0.32, 0.27, 0.23)), 0.58);
+	}
+	if (v_tile_state.g > 0.5) {
+		col = mix(col, srgb_to_lin(vec3(0.98, 0.55, 0.20)), 0.45 + 0.15 * sin(TIME * 12.0));
+	}
 	ALBEDO = col;
 }
 """
 	return sh
 
-# Add a decorative border without moving any of the tile corners or centers.
-static func _add_paper_edge(st: SurfaceTool, lines: PackedVector3Array, a: Vector3, b: Vector3, shade: float) -> void:
-	var outward := (b - a).cross(Vector3.UP)
-	var start := a
-	var phase := a.x * 3.7 + a.z * 1.9
-	for i in range(1, 9):
-		var t := float(i) / 8.0
-		var width := (0.135 + 0.055 * sin(phase + t * 4.0)) * sin(PI * t)
-		var finish := a.lerp(b, t) + outward * width
-		var u := t - 0.125
-		_add_quad(st, a.lerp(b, u), start, finish, a.lerp(b, t),
-			Vector2(u, -1), Vector2(u, -0.01), Vector2(t, -0.01), Vector2(t, -1))
-		_add_quad(st, start, Vector3(start.x, BASE_BOTTOM_Y, start.z),
-			Vector3(finish.x, BASE_BOTTOM_Y, finish.z), finish,
-			Vector2(u, 0), Vector2(u, 1), Vector2(t, 1), Vector2(t, 0), Color(shade, shade, shade))
-		_add_edge_line(lines, start, finish)
-		start = finish
+static func sync_tile_state_texture(battle: BattleEngine, img: Image, tex: ImageTexture) -> void:
+	if battle == null or img == null or tex == null:
+		return
+	for gy in range(BattleEngine.GRID_N):
+		for gx in range(BattleEngine.GRID_N):
+			var tile: Dictionary = battle.grid_tiles[gy][gx]
+			var r := clampf(float(tile.get("color_val", 0.0)), 0.0, 1.0)
+			var g := 1.0 if battle.burning_tiles.has("%d,%d" % [gx, gy]) else 0.0
+			var b := 1.0 if bool(tile.get("burned_clear", false)) else 0.0
+			img.set_pixel(gx, gy, Color(r, g, b, 1.0))
+	tex.update(img)
 
-static func _is_channel(terrain: String) -> bool:
-	return terrain in ["WATER", "MOAT", "BRIDGE"]
-
-static func _has_bank(grid: Array, x: int, y: int, swamp: bool) -> float:
-	var neighbor := _tile_terrain(grid, x, y)
-	var connected := neighbor == "SWAMP" if swamp else _is_channel(neighbor)
-	return 0.0 if connected else 1.0
+static func _tile_top_color(ter: String, gx: int, gy: int) -> Color:
+	if ter == "CITADEL" or ter == "CITADEL_WALL":
+		return _citadel_rainbow_tint(gx, gy)
+	if ter == "CRACKED":
+		return Color("#e5ba82")
+	if ter == "SWAMP":
+		return Color("#8f987c")
+	if ter == "TALL_GRASS":
+		return Color("#cde4ab")
+	if ter == "FOREST":
+		return Color("#cbe2ae")
+	if ter == "MOUNTAIN":
+		return Color("#e6dcc6")
+	if ter == "RUINS":
+		return Color("#e9e3d2")
+	if ter == "BRIDGE":
+		return Color("#f2ede2")
+	return Color("#d9ecc2")
 
 static func build_terrain_node(battle: BattleEngine) -> Dictionary:
 	var root := Node3D.new()
 	root.name = "TerrainDiorama"
 
-	# Soft shadow of the paper stack on the page, underneath the playable grid.
+	var tile_state_img := Image.create(BattleEngine.GRID_N, BattleEngine.GRID_N, false, Image.FORMAT_RGB8)
+	var tile_state_tex := ImageTexture.create_from_image(tile_state_img)
+	sync_tile_state_texture(battle, tile_state_img, tile_state_tex)
+
 	var shadow := MeshInstance3D.new()
+	shadow.name = "PageShadow"
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(18, 18)
 	shadow.mesh = plane
-	shadow.position = Vector3(0.15, BASE_BOTTOM_Y - 0.05, 0.06)
+	shadow.position = Vector3(0.18, CLIFF_BOTTOM_Y - 0.05, 0.08)
 	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var material := ShaderMaterial.new()
-	material.shader = Shader.new()
-	material.shader.code = """
+	var s_mat := ShaderMaterial.new()
+	s_mat.shader = Shader.new()
+	s_mat.shader.code = """
 shader_type spatial;
 render_mode unshaded, depth_draw_never;
 void fragment() {
-	vec2 edge = abs((UV - 0.5) * 18.0) - vec2(7.14);
-	float dist = length(max(edge, vec2(0.0)));
-	ALBEDO = vec3(0.28, 0.13, 0.05);
-	ALPHA = (1.0 - smoothstep(0.22, 1.12, dist)) * 0.32;
+	vec2 edge = abs((UV - 0.5) * 18.0);
+	float dist = length(max(edge - vec2(7.35), 0.0));
+	ALBEDO = vec3(0.24, 0.14, 0.07);
+	ALPHA = (1.0 - smoothstep(0.15, 1.15, dist)) * 0.24;
 }
 """
-	shadow.material_override = material
+	shadow.material_override = s_mat
 	root.add_child(shadow)
 
-	var groups: Dictionary = {}
+	var top_st := SurfaceTool.new()
+	top_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var cliff_st := SurfaceTool.new()
 	cliff_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var water_st := SurfaceTool.new()
 	water_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var island_lines := PackedVector3Array()
+
 	var bridge_st := SurfaceTool.new()
 	bridge_st.begin(Mesh.PRIMITIVE_TRIANGLES)
-
-	var bold_lines := PackedVector3Array()
 	var bridge_lines := PackedVector3Array()
+	var has_bridge := false
+	var has_water := false
+	var has_cliff := false
 
 	var grid := battle.grid_tiles
-	var has_cliff := false
-	var has_water := false
-	var has_bridge := false
+	var dir_offsets: Array[Vector2i] = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
+	var corner_graph: Dictionary = {}
 
 	for gy in range(BattleEngine.GRID_N):
 		for gx in range(BattleEngine.GRID_N):
 			var ter := String(grid[gy][gx]["terrain"])
-			var is_cit := (ter == "CITADEL" or ter == "CITADEL_WALL")
-			var is_water_bed := _is_channel(ter)
-			var sy := terrain_surface_y(grid, gx, gy)
-			var x0 := float(gx) - 7.5
-			var x1 := x0 + 1.0
-			var z0 := float(gy) - 7.5
-			var z1 := z0 + 1.0
+			if ter == "VOID":
+				continue
 
-			if is_water_bed or ter == "SWAMP":
-				var swamp := ter == "SWAMP"
-				var moat := ter == "MOAT" or (ter == "BRIDGE" and gx >= 4 and gx <= 10 and gy >= 4 and gy <= 10)
-				var level := sy if swamp else WATER_Y
-				# Encode the four exposed edges separately from the water type.
-				var banks := Color(
-					_has_bank(grid, gx - 1, gy, swamp), _has_bank(grid, gx, gy - 1, swamp),
-					_has_bank(grid, gx + 1, gy, swamp), _has_bank(grid, gx, gy + 1, swamp))
-				water_st.set_uv2(Vector2(1.0 if moat else 0.0, 1.0 if swamp else 0.0))
-				_add_quad(water_st, Vector3(x0, level, z0), Vector3(x0, level, z1),
-					Vector3(x1, level, z1), Vector3(x1, level, z0),
-					Vector2.ZERO, Vector2.DOWN, Vector2.ONE, Vector2.RIGHT, banks)
+			var p00 := _grid_corner_xz(grid, gx, gy)
+			var p10 := _grid_corner_xz(grid, gx + 1, gy)
+			var p11 := _grid_corner_xz(grid, gx + 1, gy + 1)
+			var p01 := _grid_corner_xz(grid, gx, gy + 1)
+
+			if ter == "WATER" or ter == "MOAT" or ter == "BRIDGE":
 				has_water = true
+				# Pad water corners slightly behind adjacent solid land banks so curved overhanging cliffs leave zero gaps
+				var pad_w := -0.10 if _tile_terrain(grid, gx - 1, gy) not in ["VOID", "WATER", "MOAT"] else 0.0
+				var pad_e := 0.10 if _tile_terrain(grid, gx + 1, gy) not in ["VOID", "WATER", "MOAT"] else 0.0
+				var pad_n := -0.10 if _tile_terrain(grid, gx, gy - 1) not in ["VOID", "WATER", "MOAT"] else 0.0
+				var pad_s := 0.10 if _tile_terrain(grid, gx, gy + 1) not in ["VOID", "WATER", "MOAT"] else 0.0
+				var wp00 := p00 + Vector2(pad_w, pad_n)
+				var wp10 := p10 + Vector2(pad_e, pad_n)
+				var wp11 := p11 + Vector2(pad_e, pad_s)
+				var wp01 := p01 + Vector2(pad_w, pad_s)
+				_add_poly_top(water_st, [wp00, wp10, wp11, wp01], [1.0, 1.0, 1.0, 1.0], WATER_Y, Color.WHITE, 0.0)
+				var c_pts: Array[Vector2] = [p00, p10, p11, p01]
+				for ei in range(4):
+					var d_off: Vector2i = dir_offsets[ei]
+					var nter := _tile_terrain(grid, gx + d_off.x, gy + d_off.y)
+					if nter == "VOID":
+						has_cliff = true
+						var ca_w: Vector2 = c_pts[ei]
+						var cb_w: Vector2 = c_pts[(ei + 1) % 4]
+						var w_out := Vector2((cb_w - ca_w).y, -(cb_w - ca_w).x).normalized()
+						var w_sub := _organic_edge_midpoints(ca_w, cb_w, w_out, false)
+						_add_cliff_strip_continuous(cliff_st, island_lines, w_sub, WATER_Y, CLIFF_BOTTOM_Y, gx, gy, true, corner_graph)
+			else:
+				var top_y := terrain_surface_y(grid, gx, gy)
+				var is_cit := (ter == "CITADEL" or ter == "CITADEL_WALL")
+				var tag_x := 1.0 if is_cit else (0.33 if ter == "CRACKED" else (0.66 if ter == "SWAMP" else 0.0))
+				var base_corners: Array[Vector2] = [p00, p10, p11, p01]
+				var low_e: Array[bool] = [
+					_is_low_border(ter, top_y, grid, gx, gy - 1),
+					_is_low_border(ter, top_y, grid, gx + 1, gy),
+					_is_low_border(ter, top_y, grid, gx, gy + 1),
+					_is_low_border(ter, top_y, grid, gx - 1, gy),
+				]
+				var n_y_e: Array[float] = [
+					terrain_surface_y(grid, gx, gy - 1),
+					terrain_surface_y(grid, gx + 1, gy),
+					terrain_surface_y(grid, gx, gy + 1),
+					terrain_surface_y(grid, gx - 1, gy),
+				]
+				var diag_low: Array[bool] = [
+					_is_low_border(ter, top_y, grid, gx - 1, gy - 1),
+					_is_low_border(ter, top_y, grid, gx + 1, gy - 1),
+					_is_low_border(ter, top_y, grid, gx + 1, gy + 1),
+					_is_low_border(ter, top_y, grid, gx - 1, gy + 1),
+				]
+
+				# Chamfer protruding outer corners + subdivide exposed borders into organic coastline curves
+				var poly_raw: Array[Vector2] = []
+				var seg_ny: Array[float] = []
+				var seg_low: Array[bool] = []
+				var seg_void: Array[bool] = []
+				for ci in range(4):
+					var prev_e := (ci + 3) % 4
+					var next_e := ci
+					var prev_pt: Vector2 = base_corners[(ci + 3) % 4]
+					var cur_pt: Vector2 = base_corners[ci]
+					var next_pt: Vector2 = base_corners[(ci + 1) % 4]
+					var can_chamfer := (not is_cit) and low_e[prev_e] and low_e[next_e] and diag_low[ci]
+					if can_chamfer:
+						var ca := cur_pt.lerp(prev_pt, 0.36)
+						var cb := cur_pt.lerp(next_pt, 0.36)
+						poly_raw.append(ca)
+						seg_low.append(true)
+						seg_ny.append(minf(n_y_e[prev_e], n_y_e[next_e]))
+						seg_void.append(n_y_e[prev_e] <= CLIFF_BOTTOM_Y + 0.05 or n_y_e[next_e] <= CLIFF_BOTTOM_Y + 0.05)
+						poly_raw.append(cb)
+						seg_low.append(low_e[next_e])
+						seg_ny.append(n_y_e[next_e])
+						seg_void.append(n_y_e[next_e] <= CLIFF_BOTTOM_Y + 0.05)
+					else:
+						poly_raw.append(cur_pt)
+						seg_low.append(low_e[next_e])
+						seg_ny.append(n_y_e[next_e])
+						seg_void.append(n_y_e[next_e] <= CLIFF_BOTTOM_Y + 0.05)
+
+				var poly_sub: Array[Vector2] = []
+				var poly_fade: Array[float] = []
+				var edge_sub_lists: Array = []
+				for si in range(poly_raw.size()):
+					var a_xz: Vector2 = poly_raw[si]
+					var b_xz: Vector2 = poly_raw[(si + 1) % poly_raw.size()]
+					var a_is_low: bool = seg_low[si] or seg_low[(si + poly_raw.size() - 1) % poly_raw.size()]
+					if seg_low[si]:
+						var seg_v := b_xz - a_xz
+						var out_v := Vector2(seg_v.y, -seg_v.x).normalized() if seg_v.length_squared() > 0.0001 else Vector2.ZERO
+						var sub_pts := _organic_edge_midpoints(a_xz, b_xz, out_v, is_cit)
+						edge_sub_lists.append(sub_pts)
+						for pi in range(sub_pts.size() - 1):
+							poly_sub.append(sub_pts[pi])
+							poly_fade.append(0.0)
+					else:
+						edge_sub_lists.append([])
+						poly_sub.append(a_xz)
+						poly_fade.append(0.0 if a_is_low else 1.0)
+
+				_add_poly_top(top_st, poly_sub, poly_fade, top_y, _tile_top_color(ter, gx, gy), tag_x)
+				for si in range(poly_raw.size()):
+					if seg_low[si]:
+						has_cliff = true
+						var sub_e: Array[Vector2] = edge_sub_lists[si]
+						_add_cliff_strip_continuous(cliff_st, island_lines, sub_e, top_y, seg_ny[si], gx, gy, seg_void[si], corner_graph)
 
 			if ter == "BRIDGE":
-				# Span across the channel, perpendicular to the neighboring water.
+				# Span smoothly across the recessed 1x1 channel from LAND_Y (0.0) up to CITADEL_Y (0.08) where attached
 				var w_ns := int(_is_channel(_tile_terrain(grid, gx, gy - 1))) + int(_is_channel(_tile_terrain(grid, gx, gy + 1)))
 				var w_ew := int(_is_channel(_tile_terrain(grid, gx - 1, gy))) + int(_is_channel(_tile_terrain(grid, gx + 1, gy)))
 				var along := Vector3.RIGHT if w_ns > w_ew else Vector3.BACK
 				var across := Vector3.BACK if w_ns > w_ew else Vector3.RIGHT
-				var bc := tile_center_3d(gx, gy, 0.0)
-				var deck_col := Color("#ead1a6")
-				var rail_col := Color("#dbb381")
-				_add_box_with_ink(bridge_st, bridge_lines, bc, along * 1.08 + across * 0.77 + Vector3.UP * 0.12, deck_col)
-				for side in [-1.0, 1.0]:
-					var rail := bc + across * (float(side) * 0.33)
-					_add_box_with_ink(bridge_st, bridge_lines, rail + Vector3.UP * 0.125,
-						along * 0.86 + across * 0.11 + Vector3.UP * 0.13, rail_col)
-					for end in [-1.0, 1.0]:
-						_add_box_with_ink(bridge_st, bridge_lines, rail + along * (float(end) * 0.47) + Vector3.UP * 0.10,
-							Vector3(0.15, 0.33, 0.15), deck_col)
+				var dx_a := 1 if w_ns > w_ew else 0
+				var dy_a := 0 if w_ns > w_ew else 1
+				var start_y := maxf(0.0, terrain_surface_y(grid, gx - dx_a, gy - dy_a))
+				var end_y := maxf(0.0, terrain_surface_y(grid, gx + dx_a, gy + dy_a))
+				var bc := Vector3(float(gx) - 7.0, 0.0, float(gy) - 7.0)
+				var deck_col := Color("#fcfbf7")
+				var rail_col := Color("#efede6")
+				var skirt_col := Color("#dcd8ce")
+				var half_len := 0.58
+				var deck_hw := 0.34
+				var rail_hw := 0.085
+				var segs := 10
+				for segment in range(segs):
+					var t0 := float(segment) / float(segs)
+					var t1 := float(segment + 1) / float(segs)
+					var y0 := lerpf(start_y, end_y, t0) + sin(t0 * PI) * 0.22
+					var y1 := lerpf(start_y, end_y, t1) + sin(t1 * PI) * 0.22
+					var p0 := bc + along * ((t0 - 0.5) * 2.0 * half_len) + Vector3.UP * y0
+					var p1 := bc + along * ((t1 - 0.5) * 2.0 * half_len) + Vector3.UP * y1
+					_add_quad(bridge_st, p0 - across * deck_hw, p0 + across * deck_hw,
+						p1 + across * deck_hw, p1 - across * deck_hw,
+						Vector2.ZERO, Vector2.DOWN, Vector2.ONE, Vector2.RIGHT, deck_col)
+					var s0 := Vector3(p0.x, minf(y0 - 0.14, -0.06), p0.z)
+					var s1 := Vector3(p1.x, minf(y1 - 0.14, -0.06), p1.z)
+					_add_quad(bridge_st, p0 + across * (deck_hw + rail_hw), s0 + across * (deck_hw + rail_hw),
+						s1 + across * (deck_hw + rail_hw), p1 + across * (deck_hw + rail_hw),
+						Vector2.ZERO, Vector2.DOWN, Vector2.ONE, Vector2.RIGHT, skirt_col)
+					_add_quad(bridge_st, p1 - across * (deck_hw + rail_hw), s1 - across * (deck_hw + rail_hw),
+						s0 - across * (deck_hw + rail_hw), p0 - across * (deck_hw + rail_hw),
+						Vector2.ZERO, Vector2.DOWN, Vector2.ONE, Vector2.RIGHT, skirt_col)
+					for side_s in [-1.0, 1.0]:
+						var fs := float(side_s)
+						var rc0 := p0 + across * (fs * (deck_hw + rail_hw * 0.5))
+						var rc1 := p1 + across * (fs * (deck_hw + rail_hw * 0.5))
+						var rw := across * (rail_hw * 0.5)
+						var rh := Vector3.UP * 0.15
+						_add_quad(bridge_st, rc0 + rh - rw, rc0 + rh + rw, rc1 + rh + rw, rc1 + rh - rw,
+							Vector2.ZERO, Vector2.DOWN, Vector2.ONE, Vector2.RIGHT, rail_col)
+						_add_quad(bridge_st, rc0 + rh + rw, rc0 + rw, rc1 + rw, rc1 + rh + rw,
+							Vector2.ZERO, Vector2.DOWN, Vector2.ONE, Vector2.RIGHT, rail_col.darkened(0.08))
+						_add_quad(bridge_st, rc1 + rh - rw, rc1 - rw, rc0 - rw, rc0 + rh - rw,
+							Vector2.ZERO, Vector2.DOWN, Vector2.ONE, Vector2.RIGHT, rail_col.darkened(0.12))
+						_add_edge_line(bridge_lines, rc0 + rh + rw, rc1 + rh + rw)
+						_add_edge_line(bridge_lines, rc0 + rh - rw, rc1 + rh - rw)
+						_add_edge_line(bridge_lines, p0 + across * (fs * deck_hw), p1 + across * (fs * deck_hw))
+				for side_s in [-1.0, 1.0]:
+					var fs := float(side_s)
+					for end_s in [-1.0, 1.0]:
+						var fe := float(end_s)
+						var end_base_y := start_y if fe < 0.0 else end_y
+						var post_p := bc + along * (fe * (half_len + 0.02)) + across * (fs * (deck_hw + rail_hw * 0.5)) + Vector3.UP * (end_base_y + 0.11)
+						_add_box_with_ink(bridge_st, bridge_lines, post_p, Vector3(0.14, 0.24, 0.14), rail_col)
 				has_bridge = true
 
-			if not is_water_bed and ter != "SWAMP":
-				var tex_key := "tile_grass_b" if ((gx * 3 + gy * 5) % 3 == 0) else "tile_grass_a"
-				if ter == "FOREST": tex_key = "tile_forest_floor"
-				elif ter == "MOUNTAIN": tex_key = "tile_mountain_base"
-				elif ter == "RUINS": tex_key = "tile_ruins_base"
-				elif ter == "CRACKED": tex_key = "tile_cracked"
-				elif is_cit: tex_key = "tile_courtyard"
+	# Emit vertical ink lines ONLY on genuine sharp corners (angle > ~38 deg), eliminating 1-tile fence posts!
+	for vkey in corner_graph.keys():
+		var node_info: Dictionary = corner_graph[vkey]
+		var in_list: Array = node_info["in"]
+		var out_list: Array = node_info["out"]
+		var is_corner := false
+		if in_list.is_empty() or out_list.is_empty():
+			is_corner = true
+		else:
+			for d_in: Vector2 in in_list:
+				for d_out: Vector2 in out_list:
+					if d_in.dot(d_out) < 0.78:
+						is_corner = true
+						break
+		if is_corner:
+			var pt2: Vector2 = node_info["pt"]
+			var ty: float = float(node_info["top_y"])
+			var by: float = _cliff_bot_y(pt2, float(node_info["bot_y"]), bool(node_info["outer"]))
+			_add_edge_line(island_lines, Vector3(pt2.x, ty, pt2.y), Vector3(pt2.x, by, pt2.y))
 
-				if not groups.has(tex_key):
-					var st := SurfaceTool.new()
-					st.begin(Mesh.PRIMITIVE_TRIANGLES)
-					groups[tex_key] = st
-				var grp_st: SurfaceTool = groups[tex_key]
-				var vcol := _citadel_rainbow_tint(gx, gy) if is_cit else Color.WHITE
-				var u0 := Vector2(0, 0)
-				var u1 := Vector2(0, 1)
-				var u2 := Vector2(1, 1)
-				var u3 := Vector2(1, 0)
-				if ter == "GRASS" or ter == "FOREST":
-					var ug := 0.56
-					u0 = Vector2(float(gx), float(gy)) * ug
-					u1 = Vector2(float(gx), float(gy + 1)) * ug
-					u2 = Vector2(float(gx + 1), float(gy + 1)) * ug
-					u3 = Vector2(float(gx + 1), float(gy)) * ug
-				_add_quad(
-					grp_st,
-					Vector3(x0, sy, z0), Vector3(x0, sy, z1),
-					Vector3(x1, sy, z1), Vector3(x1, sy, z0),
-					u0, u1, u2, u3, vcol
-				)
-
-			# 3D extruded cliff / riverbank / island-slab faces against lower neighbors
-			var top_y := WATER_Y if is_water_bed else sy
-			var nb_specs := [
-				[0, 1, Vector3(x0, top_y, z1), Vector3(x1, top_y, z1), 1.0],
-				[1, 0, Vector3(x1, top_y, z1), Vector3(x1, top_y, z0), 0.88],
-				[0, -1, Vector3(x1, top_y, z0), Vector3(x0, top_y, z0), 0.82],
-				[-1, 0, Vector3(x0, top_y, z0), Vector3(x0, top_y, z1), 0.94],
-			]
-			for sp in nb_specs:
-				var nx: int = gx + int(sp[0])
-				var ny: int = gy + int(sp[1])
-				var nter := _tile_terrain(grid, nx, ny)
-				var ny_h := BASE_BOTTOM_Y
-				if nter != "VOID":
-					var n_wat := _is_channel(nter)
-					ny_h = WATER_Y if n_wat else terrain_surface_y(grid, nx, ny)
-				if top_y > ny_h + 0.01:
-					var tl: Vector3 = sp[2]
-					var tr: Vector3 = sp[3]
-					if nter == "VOID":
-						_add_paper_edge(cliff_st, bold_lines, tl, tr, float(sp[4]))
-						has_cliff = true
-						continue
-					var bl := Vector3(tl.x, ny_h, tl.z)
-					var br := Vector3(tr.x, ny_h, tr.z)
-					var shade := float(sp[4])
-					var face_col := Color(shade, shade, shade, 1.0)
-					var cu := float((gx + gy) % 3) * 0.30
-					_add_quad(
-						cliff_st, tl, bl, br, tr,
-						Vector2(cu, 0.02), Vector2(cu, 0.98), Vector2(cu + 0.5, 0.98), Vector2(cu + 0.5, 0.02),
-						face_col
-					)
-					has_cliff = true
-					_add_edge_line(bold_lines, tl, tr)
-
-	var ter_shader := _get_terrain_shader()
 	var terrain_mats: Array[ShaderMaterial] = []
-	for tex_key in groups.keys():
-		var st: SurfaceTool = groups[tex_key]
-		var smat := ShaderMaterial.new()
-		smat.shader = ter_shader
-		smat.set_shader_parameter("albedo_tex", _tex("res://assets_zine/env/%s.png" % String(tex_key)))
-		smat.set_shader_parameter("zoom_level", 1.0)
-		smat.set_shader_parameter("bloom_amount", battle.page_color_progress)
-		smat.set_shader_parameter("courtyard", tex_key == "tile_courtyard")
-		smat.set_shader_parameter("grass", String(tex_key).begins_with("tile_grass"))
-		smat.set_shader_parameter("ink_weight", 0.87 if tex_key == "tile_cracked" else 0.42)
-		var mi := MeshInstance3D.new()
-		mi.mesh = st.commit()
-		mi.material_override = smat
-		root.add_child(mi)
-		terrain_mats.append(smat)
+
+	var top_mat := ShaderMaterial.new()
+	top_mat.shader = _make_island_top_shader()
+	top_mat.set_shader_parameter("tile_state_tex", tile_state_tex)
+	top_mat.set_shader_parameter("bloom_amount", battle.page_color_progress)
+	terrain_mats.append(top_mat)
+	var top_mi := MeshInstance3D.new()
+	top_mi.mesh = top_st.commit()
+	top_mi.material_override = top_mat
+	top_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(top_mi)
 
 	if has_cliff:
-		var cmat := ShaderMaterial.new()
-		cmat.shader = ter_shader
-		cmat.set_shader_parameter("albedo_tex", _tex("res://assets_zine/env/tile_cliff_side.png"))
-		cmat.set_shader_parameter("zoom_level", 1.0)
-		cmat.set_shader_parameter("bloom_amount", 0.0)
-		cmat.set_shader_parameter("cliff", true)
-		var cmi := MeshInstance3D.new()
-		cmi.mesh = cliff_st.commit()
-		cmi.material_override = cmat
-		root.add_child(cmi)
-		terrain_mats.append(cmat)
+		var cliff_mat := ShaderMaterial.new()
+		cliff_mat.shader = _make_cliff_hatch_shader()
+		cliff_mat.set_shader_parameter("tile_state_tex", tile_state_tex)
+		cliff_mat.set_shader_parameter("bloom_amount", battle.page_color_progress)
+		terrain_mats.append(cliff_mat)
+		var cliff_mi := MeshInstance3D.new()
+		cliff_mi.mesh = cliff_st.commit()
+		cliff_mi.material_override = cliff_mat
+		cliff_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(cliff_mi)
+
+	var water_mat := ShaderMaterial.new()
+	water_mat.shader = _make_ink_water_shader()
+	water_mat.set_shader_parameter("tile_state_tex", tile_state_tex)
+	water_mat.set_shader_parameter("bloom_amount", battle.page_color_progress)
+	water_mat.set_shader_parameter("zoom_level", 1.0)
+	terrain_mats.append(water_mat)
+	if has_water:
+		var water_mi := MeshInstance3D.new()
+		water_mi.mesh = water_st.commit()
+		water_mi.material_override = water_mat
+		water_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(water_mi)
+
+	_commit_ink_silhouette_lines(root, island_lines, Color("#181614"), 0.024)
 
 	if has_bridge:
 		var bmat := StandardMaterial3D.new()
@@ -457,67 +1044,86 @@ void fragment() {
 		bmi.mesh = bridge_st.commit()
 		bmi.material_override = bmat
 		root.add_child(bmi)
-		_commit_lines(root, bridge_lines, Color("#65452e"))
+		_commit_ink_silhouette_lines(root, bridge_lines, Color("#181614"), 0.016)
 
-	var water_mat: ShaderMaterial = null
-	if has_water:
-		var sh := Shader.new()
-		sh.code = """
-shader_type spatial;
-render_mode unshaded, depth_draw_opaque, cull_back;
-uniform sampler2D water_tex : source_color, repeat_enable, filter_linear_mipmap;
-uniform sampler2D moat_tex : source_color, repeat_enable, filter_linear_mipmap;
-uniform sampler2D swamp_tex : source_color, repeat_enable, filter_linear_mipmap;
-uniform float bloom_amount : hint_range(0.0, 1.0) = 0.0;
-uniform float zoom_level = 1.0;
-varying vec2 pos;
+	# Crisp hand-inked Props (trees with brown trunks + green leaves, tall grass thickets, boulders, columns)
+	var prop_sh := _make_ink_prop_shader()
+	var prop_mats: Dictionary = {}
+	var _get_prop_mat := func(path: String, is_tg: bool) -> ShaderMaterial:
+		var pkey := "%s|%s" % [path, str(is_tg)]
+		if prop_mats.has(pkey):
+			return prop_mats[pkey]
+		var pm := ShaderMaterial.new()
+		pm.shader = prop_sh
+		pm.set_shader_parameter("art", _tex(path))
+		pm.set_shader_parameter("tile_state_tex", tile_state_tex)
+		pm.set_shader_parameter("bloom_amount", battle.page_color_progress)
+		pm.set_shader_parameter("is_tall_grass", 1.0 if is_tg else 0.0)
+		prop_mats[pkey] = pm
+		terrain_mats.append(pm)
+		return pm
 
-void vertex() {
-	pos = VERTEX.xz;
-}
+	var forest_sprites: Dictionary = {}
+	for gy in range(BattleEngine.GRID_N):
+		for gx in range(BattleEngine.GRID_N):
+			var ter := String(grid[gy][gx]["terrain"])
+			var prop_path := ""
+			var prop_px := 0.0052
+			var is_tg := false
+			var off_xz := Vector2.ZERO
+			var h := absi(gx * 17 + gy * 31 + (gx ^ gy) * 11)
 
-void fragment() {
-	float detail = smoothstep(0.9, 1.8, zoom_level);
-	float moat = UV2.x;
-	float swamp = UV2.y;
-	vec2 drift = vec2(0.016, 0.023) * TIME;
-	vec3 wash = mix(vec3(0.61, 0.62, 0.62), vec3(0.72, 0.72, 0.70), moat);
-	wash = mix(wash, vec3(0.28, 0.23, 0.22), swamp);
-	float ripple = mix(texture(water_tex, pos * 0.42 + drift).r,
-		texture(moat_tex, pos * 0.49 - drift).r, moat);
-	ripple = mix(ripple, texture(swamp_tex, pos * 0.67 + drift * 0.18).r, swamp);
-	vec3 col = wash + (ripple - 0.65) * mix(0.37, 0.65, detail);
-	col += vec3(-0.035, 0.0, 0.018) * bloom_amount * (1.0 - swamp);
+			if ter == "FOREST":
+				var choices := ["ink_prop_pine_1", "ink_prop_pine_2", "ink_prop_pine_3", "ink_prop_pine_4"]
+				prop_path = "res://assets_zine/env/%s.png" % String(choices[h % choices.size()])
+				prop_px = 0.0066
+				off_xz = Vector2(float((h % 5) - 2) * 0.04, float(((h / 5) % 5) - 2) * 0.04)
+			elif ter == "TALL_GRASS":
+				prop_path = "res://assets_zine/env/ink_prop_tall_grass_%d.png" % ((h % 3) + 1)
+				prop_px = 0.0052
+				is_tg = true
+			elif ter == "MOUNTAIN":
+				prop_path = "res://assets_zine/env/ink_prop_boulder_%d.png" % ((h % 3) + 1)
+				prop_px = 0.0058
+			elif ter == "RUINS":
+				prop_path = "res://assets_zine/env/ink_prop_pillar_%d.png" % ((h % 3) + 1)
+				prop_px = 0.0064
+			elif ter == "GRASS" and (h % 6) == 0:
+				# Sparse minimalist grass tuft (~16% of open meadow tiles) so page breathes cleanly like Image 1
+				prop_path = "res://assets_zine/env/ink_prop_tuft_1.png"
+				prop_px = 0.0040
+				off_xz = Vector2(float((h % 7) - 3) * 0.05, float(((h / 7) % 7) - 3) * 0.05)
 
-	// Only exterior banks receive a contour. Soften the join at exposed corners.
-	vec4 sides = mix(vec4(2.0), vec4(UV, 1.0 - UV), COLOR);
-	vec2 d = min(sides.xy, sides.zw);
-	float bank = min(d.x, d.y) - 0.09 * pow(max(0.0, 1.0 - abs(d.x - d.y) / 0.34), 2.0);
-	bank += 0.018 * sin(dot(pos, vec2(8.1, 5.3))) + 0.009 * sin(dot(pos, vec2(12.1, -16.3)));
-	float aa = clamp(fwidth(bank), 0.01, 0.06);
-	float rim = mix(0.052, 0.115, swamp);
-	col *= mix(0.69, 1.0, smoothstep(rim, rim + 0.14, bank));
-	col = mix(col, vec3(0.98, 0.92, 0.79), 0.68 * (1.0 - smoothstep(0.0, aa + 0.014, abs(bank - rim - 0.045))));
-	col = mix(col, vec3(0.39, 0.27, 0.20), 1.0 - smoothstep(rim - aa, rim + aa, bank));
-	col = mix(col, vec3(0.94, 0.84, 0.70), 1.0 - smoothstep(rim - 0.043 - aa, rim - 0.043 + aa, bank));
-	ALBEDO = col;
-}
-"""
-		water_mat = ShaderMaterial.new()
-		water_mat.shader = sh
-		water_mat.set_shader_parameter("water_tex", _tex("res://assets_zine/env/tile_water.png"))
-		water_mat.set_shader_parameter("moat_tex", _tex("res://assets_zine/env/tile_moat.png"))
-		water_mat.set_shader_parameter("swamp_tex", _tex("res://assets_zine/env/tile_swamp.png"))
-		water_mat.set_shader_parameter("bloom_amount", battle.page_color_progress)
-		water_mat.set_shader_parameter("zoom_level", 1.0)
-		var wmi := MeshInstance3D.new()
-		wmi.mesh = water_st.commit()
-		wmi.material_override = water_mat
-		root.add_child(wmi)
+			if prop_path != "":
+				var ptex := _tex(prop_path)
+				if ptex != null:
+					var sp := Sprite3D.new()
+					sp.texture = ptex
+					sp.pixel_size = prop_px
+					sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+					sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+					sp.alpha_scissor_threshold = 0.38
+					sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+					sp.shaded = false
+					sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					sp.centered = true
+					sp.offset = Vector2(0.0, 108.0) # Foot row 236 out of 256px
+					var base_pos := tile_center_3d(gx, gy, LAND_Y)
+					sp.position = base_pos + Vector3(clampf(off_xz.x, -0.25, 0.25), 0.0, clampf(off_xz.y, -0.25, 0.25))
+					sp.material_override = _get_prop_mat.call(prop_path, is_tg)
+					root.add_child(sp)
+					if ter == "FOREST":
+						sp.set_meta("forest_cells", [Vector2i(gx, gy)])
+						forest_sprites["%d,%d" % [gx, gy]] = sp
 
-	_commit_lines(root, bold_lines, Color("#83593b"))
-
-	return {"root": root, "water_mat": water_mat, "terrain_mats": terrain_mats}
+	return {
+		"root": root,
+		"water_mat": water_mat,
+		"terrain_mats": terrain_mats,
+		"forest_sprites": forest_sprites,
+		"tile_state_img": tile_state_img,
+		"tile_state_tex": tile_state_tex,
+	}
 
 static func _wall_idx_for_tile(gx: int, gy: int) -> int:
 	if gy == 5 and gx >= 5 and gx < 9: return 0
@@ -582,7 +1188,7 @@ static func build_citadel_node(battle: BattleEngine) -> Dictionary:
 			if wtex == null:
 				continue
 			var sp := _make_castle_sprite(wtex, wall_px, base_mod)
-			var base_p := tile_center_3d(gx, gy, 0.03)
+			var base_p := tile_center_3d(gx, gy, CITADEL_Y)
 			# Exact pitch=0.610 rad isometric grounding so y=248 meets the tile front diamond vertex
 			sp.position = base_p + Vector3(0.0, 0.607, 0.0)
 			root.add_child(sp)
@@ -612,7 +1218,7 @@ static func build_citadel_node(battle: BattleEngine) -> Dictionary:
 	if ktex != null:
 		var k_px := 1.32 / maxf(1.0, float(ktex.get_width()))
 		var ksp := _make_castle_sprite(ktex, k_px, Color.WHITE)
-		ksp.position = tile_center_3d(7, 7, 0.03 + 1.18)
+		ksp.position = tile_center_3d(7, 7, CITADEL_Y + 1.18)
 		root.add_child(ksp)
 		keep_top_y = 2.15
 

@@ -12,6 +12,9 @@ func _check(ok: bool, message: String) -> void:
 		push_error(message)
 
 func _check_ui() -> void:
+	for point in [Vector3(7, 0, 7), Vector3(-7, 0, 6), Vector3(5, 0, -7), Vector3(0, 0, 0)]:
+		_check(Diorama3DBuilder.logical_position(Diorama3DBuilder.visual_position(point)).distance_to(point) < 0.03,
+			"Curved terrain cursor does not map back to its logical tile")
 	var ui: MainUI = load("res://scenes/main.tscn").instantiate()
 	root.add_child(ui)
 	var run := RunState.new(504)
@@ -73,6 +76,17 @@ func _check_ui() -> void:
 	_check(view._unit_sprites.nami.region_rect.position.y > 900, "Nami did not switch to action pose")
 	_check(before == battle.enemies, "Animation wrote back to the simulation")
 	_check(view._unit_sprites.size() >= battle.enemies.size() + 1, "Missing unit sprites")
+	battle.enemies.clear()
+	battle.place_tower("P2", "t05_white", {})
+	battle._spawn_enemy("e02_frog")
+	battle.enemies[0]["pos"] = battle.tile_center_world(2, 12)
+	view._sync_dynamic_scene()
+	var bow: ShaderMaterial = view._tower_nodes.P2.material_override
+	var aim_south := float(bow.get_shader_parameter("aim_angle"))
+	battle.enemies[0]["pos"] = battle.tile_center_world(12, 2)
+	view._sync_dynamic_scene()
+	_check(absf(wrapf(float(bow.get_shader_parameter("aim_angle")) - aim_south, -PI, PI)) > 0.25,
+		"White bow did not turn toward its target")
 	ui._pause_btn.pressed.emit()
 	var frame: Rect2 = view._unit_sprites.nami.region_rect
 	view._process(0.25)

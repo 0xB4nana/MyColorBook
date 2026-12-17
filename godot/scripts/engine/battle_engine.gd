@@ -19,10 +19,11 @@ const TILE_HW := 40.0
 const TILE_HH := 23.2
 
 const TERRAIN_INFO := {
-	"GRASS": {"name": "Sketch Meadow", "walkable": true, "desc": "Open B&W storybook meadow. Ground units march freely."},
+	"GRASS": {"name": "Sketch Meadow", "walkable": true, "desc": "Open storybook meadow. Ground units march freely."},
+	"TALL_GRASS": {"name": "Tall Sketch Grass", "walkable": true, "desc": "Camouflages ground enemies (+20% dodge). Ignites rapidly from Red/Orange fire and burns clear for the wave!"},
 	"CITADEL_WALL": {"name": "Citadel Wall Ring", "walkable": true, "desc": "1-tile fortified rainbow wall ring guarding the inner 3x3 courtyard."},
 	"CITADEL": {"name": "Ari & Nami Citadel", "walkable": true, "desc": "Vibrant inner courtyard & central keep protecting the storybook page."},
-	"FOREST": {"name": "Pine Woods", "walkable": true, "desc": "Slows ground speed -25%, grants +25% dodge. Ignites from Red/Orange fire!"},
+	"FOREST": {"name": "Pine Woods", "walkable": true, "desc": "Slows ground speed -30%. Smolders with heavy fire damage when ignited by Red/Orange attacks!"},
 	"WATER": {"name": "Ink River & Lake", "walkable": false, "desc": "Only Aquatic (Frog) and Flying (Crow) monsters cross directly; others use stone bridges."},
 	"MOAT": {"name": "Castle Moat", "walkable": true, "desc": "Sunken moat circling the fortress: slows passing monsters -35%."},
 	"BRIDGE": {"name": "Stone Arch Bridge", "walkable": true, "desc": "Arched bridge funneling units smoothly across river and moat."},
@@ -30,6 +31,7 @@ const TERRAIN_INFO := {
 	"RUINS": {"name": "Ancient Ruins", "walkable": false, "desc": "Impassable stone columns & fallen archways. Ground units must detour around."},
 	"SWAMP": {"name": "Dark Ink Swamp", "walkable": true, "desc": "Bubbling tar bog: slows -35% and can swallow/kill non-boss enemies (6%/s)."},
 	"CRACKED": {"name": "Cracked Paper", "walkable": true, "desc": "Cracked ground: enemies standing here take +15% armor shred."},
+	"VOID": {"name": "Storybook Margin", "walkable": false, "desc": "Chasm beyond the sculpted island cliff."},
 }
 
 var wave: int = 1
@@ -41,6 +43,7 @@ var _victory_blooming: bool = false
 
 var grid_tiles: Array = []
 var burning_tiles: Dictionary = {} # "gx,gy" -> remaining fire seconds
+var tile_color_dirty: bool = true
 var _citadel_flow: Array = []
 var _citadel_flow_aquatic: Array = []
 var tower_plots: Array = [] # 8 combat tower slots
@@ -126,7 +129,8 @@ func _setup_map() -> void:
 			elif (gx == 4 and gy >= 4 and gy <= 10) or (gx == 10 and gy >= 4 and gy <= 10) or (gy == 4 and gx >= 4 and gx <= 10) or (gy == 10 and gx >= 4 and gx <= 10):
 				terrain = "MOAT"
 				elev = 0
-			row.append({"gx": gx, "gy": gy, "terrain": terrain, "elev": elev})
+			var col_v := 1.0 if (terrain == "CITADEL" or terrain == "CITADEL_WALL") else 0.0
+			row.append({"gx": gx, "gy": gy, "terrain": terrain, "elev": elev, "color_val": col_v, "burned_clear": false})
 		grid_tiles.append(row)
 
 	# Moat bridges: always keep SW Gate bridge at (7, 10) + 2 random moat crossings
@@ -142,6 +146,72 @@ func _setup_map() -> void:
 		var mb: Vector2i = extra_moat_bridges[i]
 		grid_tiles[mb.y][mb.x]["terrain"] = "BRIDGE"
 		grid_tiles[mb.y][mb.x]["elev"] = 1
+
+	# Organic cohesive island cutouts (VOID) at corners & 2-tile-wide coastal bays (no ugly 1-tile slits)
+	var _is_protected_corridor := func(gx: int, gy: int) -> bool:
+		if gx >= 2 and gx <= 12 and gy >= 2 and gy <= 12:
+			return true
+		if gx >= 6 and gx <= 8:
+			return true
+		if gy >= 6 and gy <= 8:
+			return true
+		return false
+
+	var _carve_void := func(gx: int, gy: int) -> void:
+		if gx < 0 or gx >= GRID_N or gy < 0 or gy >= GRID_N:
+			return
+		if _is_protected_corridor.call(gx, gy):
+			return
+		grid_tiles[gy][gx]["terrain"] = "VOID"
+		grid_tiles[gy][gx]["elev"] = -1
+		grid_tiles[gy][gx]["color_val"] = 0.0
+
+	var corners: Array[Vector2i] = [Vector2i(0, 0), Vector2i(GRID_N - 1, 0), Vector2i(0, GRID_N - 1), Vector2i(GRID_N - 1, GRID_N - 1)]
+	for c_pt: Vector2i in corners:
+		var sx: int = 1 if c_pt.x == 0 else -1
+		var sy: int = 1 if c_pt.y == 0 else -1
+		# Cohesive corner shelf shapes (always contiguous, never checkerboarded)
+		var shape_kind: int = map_rng.randi_range(0, 2)
+		_carve_void.call(c_pt.x, c_pt.y)
+		_carve_void.call(c_pt.x + sx, c_pt.y)
+		_carve_void.call(c_pt.x, c_pt.y + sy)
+		if shape_kind >= 1:
+			_carve_void.call(c_pt.x + sx, c_pt.y + sy)
+		if shape_kind == 2:
+			_carve_void.call(c_pt.x + sx * 2, c_pt.y)
+			_carve_void.call(c_pt.x, c_pt.y + sy * 2)
+
+	# 1-2 cohesive 2-tile-wide outer bays outside cardinal lanes
+	var bay_pairs := [
+		[Vector2i(3, 0), Vector2i(4, 0)],
+		[Vector2i(10, 0), Vector2i(11, 0)],
+		[Vector2i(3, GRID_N - 1), Vector2i(4, GRID_N - 1)],
+		[Vector2i(10, GRID_N - 1), Vector2i(11, GRID_N - 1)],
+		[Vector2i(0, 3), Vector2i(0, 4)],
+		[Vector2i(0, 10), Vector2i(0, 11)],
+		[Vector2i(GRID_N - 1, 3), Vector2i(GRID_N - 1, 4)],
+		[Vector2i(GRID_N - 1, 10), Vector2i(GRID_N - 1, 11)],
+	]
+	var bay_count: int = map_rng.randi_range(1, 2)
+	for _bi in range(bay_count):
+		var pair_i: int = map_rng.randi_range(0, bay_pairs.size() - 1)
+		var bp: Array = bay_pairs[pair_i]
+		for cell: Vector2i in bp:
+			_carve_void.call(cell.x, cell.y)
+
+	# Fill any isolated 1-tile VOID slit sandwiched between land on opposite sides
+	for _clean in range(2):
+		for cy_v in range(GRID_N):
+			for cx_v in range(GRID_N):
+				if String(grid_tiles[cy_v][cx_v]["terrain"]) != "VOID":
+					continue
+				var land_w := (cx_v > 0 and String(grid_tiles[cy_v][cx_v - 1]["terrain"]) != "VOID")
+				var land_e := (cx_v < GRID_N - 1 and String(grid_tiles[cy_v][cx_v + 1]["terrain"]) != "VOID")
+				var land_n := (cy_v > 0 and String(grid_tiles[cy_v - 1][cx_v]["terrain"]) != "VOID")
+				var land_s := (cy_v < GRID_N - 1 and String(grid_tiles[cy_v + 1][cx_v]["terrain"]) != "VOID")
+				if (land_w and land_e) or (land_n and land_s):
+					grid_tiles[cy_v][cx_v]["terrain"] = "GRASS"
+					grid_tiles[cy_v][cx_v]["elev"] = 1
 
 	var _is_outer_grass := func(gx: int, gy: int) -> bool:
 		if gx < 0 or gx >= GRID_N or gy < 0 or gy >= GRID_N:
@@ -165,32 +235,32 @@ func _setup_map() -> void:
 	var river_cells: Array[Vector2i] = []
 	var candidate_bridges: Array[Vector2i] = []
 	if river_layout == 0:
-		# West + South L-bend river
+		# West + South L-bend river extending cleanly to island edge
 		var rx := 2
-		for gy in range(1, 13):
+		for gy in range(0, 13):
 			if gy in [4, 9]:
 				rx = clampi(rx + map_rng.randi_range(-1, 1), 1, 2)
 			river_cells.append(Vector2i(rx, gy))
 			if gy == 6 or gy == 7:
 				candidate_bridges.append(Vector2i(rx, 7))
 		var ry := 12
-		for gx in range(rx + 1, 13):
+		for gx in range(rx + 1, GRID_N):
 			if gx in [6, 10]:
 				ry = clampi(ry + map_rng.randi_range(-1, 1), 12, 13)
 			river_cells.append(Vector2i(gx, ry))
 			if gx == 7:
 				candidate_bridges.append(Vector2i(7, ry))
 	elif river_layout == 1:
-		# North + East L-bend river
+		# North + East L-bend river extending cleanly to island edge
 		var ry := 2
-		for gx in range(1, 13):
+		for gx in range(0, 13):
 			if gx in [4, 9]:
 				ry = clampi(ry + map_rng.randi_range(-1, 1), 1, 2)
 			river_cells.append(Vector2i(gx, ry))
 			if gx == 7:
 				candidate_bridges.append(Vector2i(7, ry))
 		var rx := 12
-		for gy in range(ry + 1, 13):
+		for gy in range(ry + 1, GRID_N):
 			if gy in [6, 10]:
 				rx = clampi(rx + map_rng.randi_range(-1, 1), 12, 13)
 			river_cells.append(Vector2i(rx, gy))
@@ -226,11 +296,12 @@ func _setup_map() -> void:
 			grid_tiles[rc.y][rc.x]["terrain"] = "WATER"
 			grid_tiles[rc.y][rc.x]["elev"] = 0
 
-	# Ensure bridges across straight river channels
+	# Ensure bridges across straight river channels, spaced cleanly (>= 3 Manhattan tiles apart)
 	for cb: Vector2i in candidate_bridges:
 		if cb.x > 0 and cb.x < GRID_N - 1 and cb.y > 0 and cb.y < GRID_N - 1:
-			grid_tiles[cb.y][cb.x]["terrain"] = "BRIDGE"
-			grid_tiles[cb.y][cb.x]["elev"] = 1
+			if String(grid_tiles[cb.y][cb.x]["terrain"]) != "VOID" and not _near_bridge.call(cb.x, cb.y, 2):
+				grid_tiles[cb.y][cb.x]["terrain"] = "BRIDGE"
+				grid_tiles[cb.y][cb.x]["elev"] = 1
 
 	var _place_cluster := func(t_name: String, t_elev: int, target_size: int, edge_bias: bool) -> void:
 		var starts: Array[Vector2i] = []
@@ -260,22 +331,28 @@ func _setup_map() -> void:
 			grid_tiles[cc.y][cc.x]["terrain"] = t_name
 			grid_tiles[cc.y][cc.x]["elev"] = t_elev
 
-	# Rocky Cliffs (MOUNTAIN, elev 2): 2-3 edge-biased clusters
-	for _mi in range(map_rng.randi_range(2, 3)):
-		_place_cluster.call("MOUNTAIN", 2, map_rng.randi_range(2, 4), true)
+	# Rocky Cliffs (MOUNTAIN, elev 2): 1-2 substantial edge-biased clusters
+	for _mi in range(map_rng.randi_range(1, 2)):
+		_place_cluster.call("MOUNTAIN", 2, map_rng.randi_range(3, 5), true)
 
-	# Dark Ink Swamp (SWAMP, elev 0): 1-2 clusters
-	for _si in range(map_rng.randi_range(1, 2)):
-		_place_cluster.call("SWAMP", 0, map_rng.randi_range(3, 4), false)
+	# Dark Ink Swamp (SWAMP, elev 0): 1 organic ink puddle cluster
+	_place_cluster.call("SWAMP", 0, map_rng.randi_range(3, 4), false)
 
-	# Pine Woods (FOREST, elev 1): 3-4 organic groves
-	for _fi in range(map_rng.randi_range(3, 4)):
+	# Pine Woods (FOREST, elev 1): 2-3 cohesive groves
+	for _fi in range(map_rng.randi_range(2, 3)):
 		_place_cluster.call("FOREST", 1, map_rng.randi_range(3, 5), false)
 
-	# Ancient Ruins (RUINS, impassable): 3-4 spaced ruins away from bridges & outer spawn ring
+	# Tall Sketch Grass (TALL_GRASS, elev 1): 3-4 natural grassy hideout clusters
+	for _tgi in range(map_rng.randi_range(3, 4)):
+		_place_cluster.call("TALL_GRASS", 1, map_rng.randi_range(2, 4), false)
+
+	tile_color_dirty = true
+
+	# Ancient Ruins (RUINS, impassable): 1-2 spaced archway ruins away from bridges & outer spawn ring
+	var ruins_target := map_rng.randi_range(1, 2)
 	var ruins_placed := 0
 	for _attempt in range(50):
-		if ruins_placed >= 4:
+		if ruins_placed >= ruins_target:
 			break
 		var rgx := map_rng.randi_range(1, GRID_N - 2)
 		var rgy := map_rng.randi_range(1, GRID_N - 2)
@@ -380,18 +457,33 @@ func _setup_map() -> void:
 	_build_citadel_flow()
 	_ensure_outer_edge_paths()
 
+func _is_island_perimeter(gx: int, gy: int) -> bool:
+	if gx == 0 or gx == GRID_N - 1 or gy == 0 or gy == GRID_N - 1:
+		return String(grid_tiles[gy][gx]["terrain"]) != "VOID"
+	if String(grid_tiles[gy][gx]["terrain"]) == "VOID":
+		return false
+	for d: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		var nx: int = gx + d.x
+		var ny: int = gy + d.y
+		if nx >= 0 and nx < GRID_N and ny >= 0 and ny < GRID_N:
+			if String(grid_tiles[ny][nx]["terrain"]) == "VOID":
+				return true
+	return false
+
 func _ensure_outer_edge_paths() -> void:
-	for _pass in range(6):
+	for _pass in range(16):
 		var fixed_any := false
 		for gy in range(GRID_N):
+			if fixed_any:
+				break
 			for gx in range(GRID_N):
-				if gx != 0 and gx != GRID_N - 1 and gy != 0 and gy != GRID_N - 1:
+				if not _is_island_perimeter(gx, gy):
 					continue
 				if not is_tile_walkable(gx, gy, false):
 					continue
 				if _citadel_flow[gy][gx] != Vector2i(gx, gy):
 					continue
-				# March inward from isolated perimeter tile and bridge/clear first blocker
+				# March inward from isolated perimeter tile and bridge/clear first blocker, then immediately rebuild flow
 				var cx := gx
 				var cy := gy
 				for _step in range(GRID_N):
@@ -408,14 +500,18 @@ func _ensure_outer_edge_paths() -> void:
 						grid_tiles[ny][nx]["terrain"] = "BRIDGE"
 						grid_tiles[ny][nx]["elev"] = 1
 						fixed_any = true
-					elif nter == "RUINS":
+						break
+					elif nter == "RUINS" or nter == "VOID":
 						grid_tiles[ny][nx]["terrain"] = "GRASS"
 						grid_tiles[ny][nx]["elev"] = 1
 						fixed_any = true
+						break
 					cx = nx
 					cy = ny
 					if _citadel_flow[cy][cx] != Vector2i(cx, cy):
 						break
+				if fixed_any:
+					break
 		if not fixed_any:
 			break
 		_build_citadel_flow()
@@ -424,7 +520,7 @@ func is_tile_walkable(gx: int, gy: int, can_swim: bool = false) -> bool:
 	if gx < 0 or gx >= GRID_N or gy < 0 or gy >= GRID_N:
 		return false
 	var ter := String(grid_tiles[gy][gx]["terrain"])
-	if ter == "RUINS":
+	if ter == "VOID" or ter == "RUINS":
 		return false
 	if ter == "WATER":
 		return can_swim
@@ -628,10 +724,79 @@ func repair_wall(seg_idx: int, pct: float) -> void:
 func trigger_victory_color_bloom() -> void:
 	_victory_blooming = true
 	page_color_progress = maxf(0.01, page_color_progress)
+	tile_color_dirty = true
 
 func step_victory_bloom(delta: float) -> void:
 	if _victory_blooming:
 		page_color_progress = minf(1.0, page_color_progress + delta * 0.45)
+		var bloom_r := page_color_progress * 11.5
+		for gy in range(GRID_N):
+			for gx in range(GRID_N):
+				var tile: Dictionary = grid_tiles[gy][gx]
+				var dist := Vector2(float(gx) - 7.0, float(gy) - 7.0).length()
+				if dist <= bloom_r:
+					var cur := float(tile.get("color_val", 0.0))
+					if cur < 1.0:
+						tile["color_val"] = minf(1.0, cur + delta * 1.8)
+		tile_color_dirty = true
+
+func restore_color_at_world(wpos: Vector2, amount: float, splash_neighbors: float = 0.0) -> void:
+	if amount <= 0.0 and splash_neighbors <= 0.0:
+		return
+	var gv := world_to_grid(wpos)
+	var cx := clampi(int(floor(gv.x)), 0, GRID_N - 1)
+	var cy := clampi(int(floor(gv.y)), 0, GRID_N - 1)
+	var center_t: Dictionary = grid_tiles[cy][cx]
+	var ter := String(center_t["terrain"])
+	if ter != "CITADEL" and ter != "CITADEL_WALL" and ter != "VOID":
+		var prev := float(center_t.get("color_val", 0.0))
+		var next_v := clampf(prev + amount, 0.0, 1.0)
+		if next_v > prev:
+			center_t["color_val"] = next_v
+			tile_color_dirty = true
+	if splash_neighbors > 0.0:
+		for step_d: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var nx: int = cx + step_d.x
+			var ny: int = cy + step_d.y
+			if nx < 0 or nx >= GRID_N or ny < 0 or ny >= GRID_N:
+				continue
+			var nt: Dictionary = grid_tiles[ny][nx]
+			var nter := String(nt["terrain"])
+			if nter != "CITADEL" and nter != "CITADEL_WALL" and nter != "VOID":
+				var prev_n := float(nt.get("color_val", 0.0))
+				var next_n := clampf(prev_n + splash_neighbors, 0.0, 1.0)
+				if next_n > prev_n:
+					nt["color_val"] = next_n
+					tile_color_dirty = true
+
+func drain_color_at_world(wpos: Vector2, amount: float) -> void:
+	if _victory_blooming or amount <= 0.0:
+		return
+	var gv := world_to_grid(wpos)
+	var cx := clampi(int(floor(gv.x)), 0, GRID_N - 1)
+	var cy := clampi(int(floor(gv.y)), 0, GRID_N - 1)
+	var tile: Dictionary = grid_tiles[cy][cx]
+	var ter := String(tile["terrain"])
+	if ter == "CITADEL" or ter == "CITADEL_WALL" or ter == "VOID":
+		return
+	var prev := float(tile.get("color_val", 0.0))
+	if prev > 0.0:
+		tile["color_val"] = maxf(0.0, prev - amount)
+		tile_color_dirty = true
+
+func get_restored_color_ratio() -> float:
+	if _victory_blooming and page_color_progress >= 0.99:
+		return 1.0
+	var total := 0.0
+	var count := 0
+	for gy in range(GRID_N):
+		for gx in range(GRID_N):
+			var tile: Dictionary = grid_tiles[gy][gx]
+			var ter := String(tile["terrain"])
+			if ter != "CITADEL" and ter != "CITADEL_WALL" and ter != "VOID":
+				total += float(tile.get("color_val", 0.0))
+				count += 1
+	return (total / float(count)) if count > 0 else 0.0
 
 func setup_wave(wave_num: int, wave_buffs: Dictionary, ari_colors: Array[String], relics: Array[String], tax_cycle: int) -> void:
 	wave = wave_num
@@ -648,6 +813,10 @@ func setup_wave(wave_num: int, wave_buffs: Dictionary, ari_colors: Array[String]
 	black_pending_credit = 0
 	white_pending_credit = 0
 	burning_tiles.clear()
+	for gy in range(GRID_N):
+		for gx in range(GRID_N):
+			grid_tiles[gy][gx]["burned_clear"] = false
+	tile_color_dirty = true
 	recovered_pigments_wave.clear()
 	city_dmg_accum = 0
 	projectiles.clear()
@@ -776,24 +945,23 @@ func _spawn_enemy(kind: String) -> void:
 	var edef: Dictionary = GameData.ENEMIES[kind]
 	var scale := 1.0 + float(wave - 1) * 0.14
 	var can_swim := bool(edef.get("aquatic", false))
-	var sgx := 0
-	var sgy := 0
-	for _attempt in range(12):
-		var edge := _rng.randi_range(0, 3)
-		if edge == 0:
-			sgx = _rng.randi_range(1, GRID_N - 2)
-			sgy = 0
-		elif edge == 1:
-			sgx = GRID_N - 1
-			sgy = _rng.randi_range(1, GRID_N - 2)
-		elif edge == 2:
-			sgx = _rng.randi_range(1, GRID_N - 2)
-			sgy = GRID_N - 1
-		else:
-			sgx = 0
-			sgy = _rng.randi_range(1, GRID_N - 2)
-		if bool(edef["flying"]) or is_tile_walkable(sgx, sgy, can_swim):
-			break
+	var is_fly := bool(edef["flying"])
+	var candidates: Array[Vector2i] = []
+	var flow_ref: Array = _citadel_flow_aquatic if can_swim else _citadel_flow
+	for py in range(GRID_N):
+		for px in range(GRID_N):
+			if not _is_island_perimeter(px, py):
+				continue
+			if is_fly:
+				candidates.append(Vector2i(px, py))
+			elif is_tile_walkable(px, py, can_swim):
+				if flow_ref.size() == GRID_N and flow_ref[py][px] != Vector2i(px, py):
+					candidates.append(Vector2i(px, py))
+	var spawn_cell := Vector2i(7, 0)
+	if not candidates.is_empty():
+		spawn_cell = candidates[_rng.randi_range(0, candidates.size() - 1)]
+	var sgx: int = spawn_cell.x
+	var sgy: int = spawn_cell.y
 	var sp := tile_center_world(sgx, sgy)
 
 	var is_thief := bool(edef["is_thief"])
@@ -856,9 +1024,33 @@ func _step_burning_tiles(delta: float) -> void:
 		return
 	var keys := burning_tiles.keys()
 	for k in keys:
-		var rem: float = float(burning_tiles[k]) - delta
+		var prev_rem: float = float(burning_tiles[k])
+		var rem: float = prev_rem - delta
+		var parts := String(k).split(",")
+		if parts.size() == 2 and prev_rem > 2.4 and rem <= 2.4:
+			var gx := int(parts[0])
+			var gy := int(parts[1])
+			if gx >= 0 and gx < GRID_N and gy >= 0 and gy < GRID_N:
+				var src_ter := String(grid_tiles[gy][gx]["terrain"])
+				if src_ter == "TALL_GRASS":
+					for step_d: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+						var nx: int = gx + step_d.x
+						var ny: int = gy + step_d.y
+						if nx < 0 or nx >= GRID_N or ny < 0 or ny >= GRID_N:
+							continue
+						var nkey := "%d,%d" % [nx, ny]
+						var ntile: Dictionary = grid_tiles[ny][nx]
+						var nter := String(ntile["terrain"])
+						if nter == "TALL_GRASS" and not bool(ntile.get("burned_clear", false)) and not burning_tiles.has(nkey):
+							burning_tiles[nkey] = 3.2
+							ntile["burned_clear"] = true
+							tile_color_dirty = true
+						elif nter == "FOREST" and not burning_tiles.has(nkey):
+							burning_tiles[nkey] = 5.5
+							tile_color_dirty = true
 		if rem <= 0.0:
 			burning_tiles.erase(k)
+			tile_color_dirty = true
 		else:
 			burning_tiles[k] = rem
 
@@ -1119,7 +1311,7 @@ func _terrain_at_pos(wpos: Vector2) -> Dictionary:
 	var gy := clampi(int(floor(gv.y)), 0, GRID_N - 1)
 	return {"gx": gx, "gy": gy, "terrain": String(grid_tiles[gy][gx]["terrain"]), "key": "%d,%d" % [gx, gy]}
 
-func _ignite_forest_near(wpos: Vector2) -> void:
+func _ignite_flammable_near(wpos: Vector2) -> void:
 	var gv := world_to_grid(wpos)
 	var cx := clampi(int(floor(gv.x)), 0, GRID_N - 1)
 	var cy := clampi(int(floor(gv.y)), 0, GRID_N - 1)
@@ -1128,8 +1320,16 @@ func _ignite_forest_near(wpos: Vector2) -> void:
 			var nx := cx + dx
 			var ny := cy + dy
 			if nx >= 0 and nx < GRID_N and ny >= 0 and ny < GRID_N:
-				if String(grid_tiles[ny][nx]["terrain"]) == "FOREST":
-					burning_tiles["%d,%d" % [nx, ny]] = 5.5
+				var ntile: Dictionary = grid_tiles[ny][nx]
+				var nter := String(ntile["terrain"])
+				var nkey := "%d,%d" % [nx, ny]
+				if nter == "FOREST":
+					burning_tiles[nkey] = maxf(float(burning_tiles.get(nkey, 0.0)), 5.5)
+					tile_color_dirty = true
+				elif nter == "TALL_GRASS" and not bool(ntile.get("burned_clear", false)):
+					burning_tiles[nkey] = maxf(float(burning_tiles.get(nkey, 0.0)), 3.2)
+					ntile["burned_clear"] = true
+					tile_color_dirty = true
 
 func _on_projectile_hit(p: Dictionary, tgt: Dictionary) -> void:
 	var dmg := float(p["dmg"])
@@ -1139,14 +1339,15 @@ func _on_projectile_hit(p: Dictionary, tgt: Dictionary) -> void:
 	var res_mult := 1.0 + float(res) * (0.25 if _relics.has("r27") else 0.15)
 	var is_true := false
 
-	# Fire colors can ignite Forest tiles near target even on dodge
+	# Fire colors ignite Forest and Tall Grass tiles near target even on dodge
 	if primary == "red" or primary == "orange" or primary == "magenta" or sec == "red" or sec == "orange":
-		_ignite_forest_near(Vector2(tgt["pos"]))
+		_ignite_flammable_near(Vector2(tgt["pos"]))
 
-	# Unburned Pine Woods grant +25% evasion against projectiles
+	# Unburned Tall Sketch Grass grants +20% evasion against projectiles
 	var t_info := _terrain_at_pos(Vector2(tgt["pos"]))
-	if not bool(tgt.get("flying", false)) and String(t_info["terrain"]) == "FOREST" and not burning_tiles.has(String(t_info["key"])):
-		if _rng.randf() < 0.25:
+	var tg_tile: Dictionary = grid_tiles[int(t_info["gy"])][int(t_info["gx"])]
+	if not bool(tgt.get("flying", false)) and String(t_info["terrain"]) == "TALL_GRASS" and not burning_tiles.has(String(t_info["key"])) and not bool(tg_tile.get("burned_clear", false)):
+		if _rng.randf() < 0.20:
 			effects.append({
 				"kind": "dmg_num",
 				"pos": Vector2(tgt["pos"]) + Vector2(0.0, -22.0),
@@ -1282,6 +1483,8 @@ func _damage_enemy(e: Dictionary, raw_dmg: float, is_true: bool, source_tag: Str
 	var final_dmg := maxf(1.0, raw_dmg * mult)
 	e["hp"] = float(e["hp"]) - final_dmg
 	e["hit_flash"] = 0.14
+	if (source_tag == "tower" or source_tag == "ari" or source_tag == "nami" or source_tag == "soldier") and raw_dmg > 0.0:
+		restore_color_at_world(Vector2(e["pos"]), 0.38, 0.0)
 	effects.append({
 		"kind": "dmg_num",
 		"pos": Vector2(e["pos"]) + Vector2(_rng.randf_range(-8.0, 8.0), -18.0),
@@ -1294,6 +1497,7 @@ func _damage_enemy(e: Dictionary, raw_dmg: float, is_true: bool, source_tag: Str
 		_on_enemy_killed(e, source_tag)
 
 func _on_enemy_killed(e: Dictionary, source_tag: String) -> void:
+	restore_color_at_world(Vector2(e["pos"]), 1.0, 0.55)
 	effects.append({
 		"kind": "poof",
 		"pos": Vector2(e["pos"]),
@@ -1420,11 +1624,16 @@ func _step_enemies(delta: float) -> void:
 				spd *= 0.60
 			elif ter == "FOREST":
 				if burning_tiles.has(t_key):
-					_damage_enemy(e, 14.0 * delta, true, "fire")
+					_damage_enemy(e, 22.0 * delta, true, "fire")
 					if float(e["hp"]) <= 0.0:
 						continue
 				else:
-					spd *= 0.75
+					spd *= 0.70
+			elif ter == "TALL_GRASS":
+				if burning_tiles.has(t_key):
+					_damage_enemy(e, 14.0 * delta, true, "fire")
+					if float(e["hp"]) <= 0.0:
+						continue
 			elif ter == "SWAMP":
 				spd *= 0.65
 				var kind_s := String(e["kind"])
@@ -1491,6 +1700,7 @@ func _step_enemies(delta: float) -> void:
 					e["walk_phase"] = float(e.get("walk_phase", 0.0)) + delta * 10.0
 					e["facing_x"] = -1.0 if next_e.x < ep.x else 1.0
 				e["pos"] = next_e
+		drain_color_at_world(Vector2(e["pos"]), 0.42 * delta)
 		kept.append(e)
 	enemies = kept
 

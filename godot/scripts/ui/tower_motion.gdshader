@@ -4,6 +4,7 @@ render_mode unshaded, cull_disabled;
 uniform sampler2D art : source_color, filter_linear_mipmap, repeat_disable;
 uniform int kind;
 uniform float recoil;
+uniform float aim_angle;
 uniform vec4 pigment : source_color;
 
 void vertex() {
@@ -26,7 +27,7 @@ void fragment() {
 			smoothstep(-0.04, 0.05, d.y) * (1.0 - smoothstep(0.16, 0.22, d.y));
 		uv.x -= sin(recoil * TAU) * mask * 0.076;
 		glow *= mask;
-	} else if (kind == 4 || kind == 6 || kind == 9 || kind == 5) {
+	} else if (kind == 4 || kind == 6 || kind == 9) {
 		// Only the top mechanism slides in its housing.
 		float dir = kind == 4 ? 1.0 : -1.0;
 		float mount = 1.0 - smoothstep(0.23, 0.40, uv.y);
@@ -41,6 +42,20 @@ void fragment() {
 		glow = pulse * (1.0 - smoothstep(0.045, 0.14, distance(uv, vec2(0.52, 0.49))));
 	}
 	vec4 tex = texture(art, uv);
+	if (kind == 5) {
+		// Turn the crossbow about its turret while keeping the stone shaft fixed.
+		vec2 pivot = vec2(0.50, 0.29);
+		vec2 d = uv - pivot;
+		float cs = cos(aim_angle);
+		float sn = sin(aim_angle);
+		vec2 source = pivot + vec2(cs * d.x + sn * d.y, -sn * d.x + cs * d.y);
+		vec4 bow = texture(art, source);
+		float bow_region = 1.0 - smoothstep(0.245, 0.30, source.y);
+		float fixed_region = smoothstep(0.245, 0.30, uv.y);
+		tex.a *= fixed_region;
+		tex = mix(tex, bow, bow.a * bow_region);
+		tex.rgb += pigment.rgb * glow * bow_region * 0.12;
+	}
 	ALBEDO = tex.rgb * COLOR.rgb + (pigment.rgb + vec3(0.24)) * glow * 0.58;
 	ALPHA = tex.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.40;

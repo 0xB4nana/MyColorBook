@@ -4,6 +4,7 @@ extends Control
 const RENDER_MODE := "3D_POPUP_DIORAMA"
 const PaperMotion := preload("res://scripts/ui/paper_motion.gd")
 const TowerMotion := preload("res://scripts/ui/tower_motion.gdshader")
+const EnvironmentInk := preload("res://scripts/ui/environment_ink.gdshader")
 
 signal plot_clicked(plot_id: String)
 signal wall_clicked(seg_idx: int)
@@ -56,12 +57,16 @@ var _hud_overlay: Control
 var _map_sig: String = ""
 var _water_mat: ShaderMaterial = null
 var _terrain_mats: Array[ShaderMaterial] = []
+var _tile_state_img: Image = null
+var _tile_state_tex: ImageTexture = null
+var _hover_tile: Vector2i = Vector2i(-1, -1)
 var _wall_tile_entries: Array = []
 var _keep_top_y: float = 2.05
 var _forest_sprites: Dictionary = {}
 var _tower_socket_nodes: Dictionary = {}
 var _barracks_socket_nodes: Dictionary = {}
 var _tower_nodes: Dictionary = {}
+var _tower_aim: Dictionary = {}
 var _barracks_nodes: Dictionary = {}
 var _unit_sprites: Dictionary = {}
 var _ari_sprite: Sprite3D = null
@@ -148,7 +153,7 @@ func _ready() -> void:
 	_subvp.add_child(_cam_pivot)
 	_cam3d = Camera3D.new()
 	_cam3d.projection = Camera3D.PROJECTION_ORTHOGONAL
-	_cam3d.size = 13.8
+	_cam3d.size = 13.6
 	_cam3d.near = 0.5
 	_cam3d.far = 140.0
 	_cam_pivot.add_child(_cam3d)
@@ -169,7 +174,7 @@ func _update_camera_3d() -> void:
 		return
 	var target := Diorama3DBuilder.world2d_to_3d(cam_center, 0.15)
 	_cam_pivot.position = target
-	_cam3d.size = maxf(13.8, 22.5 * size.y / maxf(size.x, 1.0)) / _effective_zoom()
+	_cam3d.size = maxf(13.6, 21.4 * size.y / maxf(size.x, 1.0)) / _effective_zoom()
 	var dist := 38.0
 	var cp := cos(_cam_pitch)
 	var sp := sin(_cam_pitch)
@@ -228,6 +233,56 @@ func _make_billboard_sprite(tex: Texture2D, px_sz: float, cast_shadow: bool = tr
 	sp.centered = true
 	return sp
 
+func _apply_environment_ink(sp: Sprite3D) -> void:
+	var mat := ShaderMaterial.new()
+	mat.shader = EnvironmentInk
+	mat.set_shader_parameter("art", sp.texture)
+	sp.material_override = mat
+	sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func _environment_clusters(grid: Array, terrain: String) -> Dictionary:
+	var seen := {}
+	var clusters := {}
+	for row in grid:
+		for tile in row:
+			var start := Vector2i(tile.gx, tile.gy)
+			if String(tile.terrain) != terrain or seen.has(start):
+				continue
+			var cells: Array[Vector2i] = [start]
+			seen[start] = true
+			var index := 0
+			while index < cells.size():
+				var cell := cells[index]
+				index += 1
+				for step in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+					var next: Vector2i = cell + step
+					if next.x < 0 or next.y < 0 or next.x >= grid.size() or next.y >= grid.size() or seen.has(next):
+						continue
+					if String(grid[next.y][next.x].terrain) == terrain:
+						seen[next] = true
+						cells.append(next)
+			var center := Vector2.ZERO
+			for cell in cells:
+				center += Vector2(cell)
+			center /= float(cells.size())
+			clusters[start] = {"center": center, "cells": cells}
+	return clusters
+
+func _plant_environment(sp: Sprite3D, foot: Vector3) -> void:
+	# Derive the foot from the visible silhouette, excluding transparent padding.
+	var image := sp.texture.get_image()
+	var bottom := image.get_height() - 1
+	while bottom > 0:
+		var count := 0
+		for x in range(image.get_width()):
+			if image.get_pixel(x, bottom).a > 0.6:
+				count += 1
+		if count > image.get_width() / 12:
+			break
+		bottom -= 1
+	sp.offset.y = float(bottom) - float(image.get_height()) * 0.5 - 2.0
+	sp.position = foot + Vector3.UP * 0.006
+
 func pulse_brush() -> void:
 	_ink_pulse = 0.58
 
@@ -269,9 +324,13 @@ func _ensure_map_built() -> void:
 	_clear_children(_barracks_holder)
 	_clear_children(_units_holder)
 	_forest_sprites.clear()
+	_tile_state_img = null
+	_tile_state_tex = null
+	_hover_tile = Vector2i(-1, -1)
 	_tower_socket_nodes.clear()
 	_barracks_socket_nodes.clear()
 	_tower_nodes.clear()
+	_tower_aim.clear()
 	_barracks_nodes.clear()
 	_unit_sprites.clear()
 	_ari_sprite = null
@@ -281,42 +340,20 @@ func _ensure_map_built() -> void:
 	_terrain_holder.add_child(tinfo["root"])
 	_water_mat = tinfo["water_mat"]
 	_terrain_mats = tinfo["terrain_mats"]
+	_forest_sprites = tinfo.get("forest_sprites", {})
+	_tile_state_img = tinfo.get("tile_state_img", null)
+	_tile_state_tex = tinfo.get("tile_state_tex", null)
+	Diorama3DBuilder.sync_tile_state_texture(battle, _tile_state_img, _tile_state_tex)
 
 	var cinfo := Diorama3DBuilder.build_citadel_node(battle)
 	_citadel_holder.add_child(cinfo["root"])
 	_wall_tile_entries = cinfo["wall_tile_entries"]
 	_keep_top_y = float(cinfo.get("keep_top_y", 2.05))
 
-	# Pop-up 3D B&W Props
-	for row in battle.grid_tiles:
-		for tile in row:
-			var ter := String(tile["terrain"])
-			var gx := int(tile["gx"])
-			var gy := int(tile["gy"])
-			var sy := Diorama3DBuilder.terrain_surface_y(battle.grid_tiles, gx, gy)
-			var base_p := Diorama3DBuilder.tile_center_3d(gx, gy, sy)
-			if ter == "FOREST":
-				var ptex := _get_tex("res://assets_zine/env/paper_pines.png")
-				var height := 1.08 + 0.18 * ((gx * 3 + gy * 5) % 4)
-				var sp := _make_billboard_sprite(ptex, height / ptex.get_height())
-				sp.position = base_p
-				sp.offset.y = ptex.get_height() * 0.46
-				_props_holder.add_child(sp)
-				_contact(_props_holder, base_p, 1.85)
-				_forest_sprites["%d,%d" % [gx, gy]] = sp
-			elif ter == "MOUNTAIN" or ter == "RUINS":
-				var prop := "prop_cliff" if ter == "MOUNTAIN" else ("prop_ruins_2" if (gx + gy) % 2 else "prop_ruins")
-				var tex := _get_tex("res://assets_zine/env/%s.png" % prop)
-				var sp := _make_billboard_sprite(tex, 0.012 if ter == "MOUNTAIN" else 0.014)
-				sp.position = base_p
-				sp.offset.y = tex.get_height() * 0.46
-				_props_holder.add_child(sp)
-				_contact(_props_holder, base_p, 1.85)
-
 	var chtex := _get_tex("res://assets_zine/barracks/collector_house.png")
 	if chtex != null:
 		var ch_sp := _make_billboard_sprite(chtex, 0.0105)
-		ch_sp.position = Diorama3DBuilder.world2d_to_3d(battle.collector_house_pos, 0.03 + float(chtex.get_height()) * 0.0105 * 0.42)
+		ch_sp.position = Diorama3DBuilder.world2d_to_3d(battle.collector_house_pos, Diorama3DBuilder.CITADEL_Y + float(chtex.get_height()) * 0.0105 * 0.42)
 		_props_holder.add_child(ch_sp)
 
 	# Courtyard Stone Socket Decals (Bastions already have painted stone parapet floors)
@@ -329,7 +366,7 @@ func _ensure_map_built() -> void:
 		sp.axis = Vector3.AXIS_Y
 		sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 		sp.alpha_scissor_threshold = 0.25
-		sp.position = Diorama3DBuilder.world2d_to_3d(bp["pos"], 0.042)
+		sp.position = Diorama3DBuilder.world2d_to_3d(bp["pos"], Diorama3DBuilder.CITADEL_Y + 0.012)
 		_sockets_holder.add_child(sp)
 		_barracks_socket_nodes[bid] = sp
 
@@ -365,10 +402,42 @@ func _face_cast(sp: Sprite3D, actor: Dictionary) -> void:
 			sp.flip_h = world_to_screen(effect.pos).x < world_to_screen(actor.pos).x
 			return
 
+func _white_tower_aim(tp: Dictionary, battle: BattleEngine) -> float:
+	var origin := Vector2(tp["pos"])
+	var target := Vector2.ZERO
+	for i in range(battle.projectiles.size() - 1, -1, -1):
+		var shot: Dictionary = battle.projectiles[i]
+		if Vector2(shot["origin"]).distance_squared_to(origin) < 0.01 and shot.get("soldier", null) == null:
+			target = Vector2(shot["last_pos"])
+			break
+	if target == Vector2.ZERO:
+		var nearest := INF
+		for enemy in battle.enemies:
+			if float(enemy["hp"]) <= 0.0:
+				continue
+			var distance := origin.distance_squared_to(Vector2(enemy["pos"]))
+			if distance < nearest:
+				nearest = distance
+				target = Vector2(enemy["pos"])
+	if target == Vector2.ZERO:
+		return float(_tower_aim.get(String(tp["id"]), 0.0))
+	var from_screen := _project(Diorama3DBuilder.world2d_to_3d(origin, 1.5))
+	var to_screen := _project(Diorama3DBuilder.world2d_to_3d(target, 0.1))
+	var direction := to_screen - from_screen
+	if direction.length_squared() < 1.0:
+		return float(_tower_aim.get(String(tp["id"]), 0.0))
+	# The painted bow points toward the upper right at rest.
+	var angle := wrapf(direction.angle() + PI * 0.25, -PI, PI)
+	_tower_aim[String(tp["id"])] = angle
+	return angle
+
 func _sync_dynamic_scene() -> void:
 	var battle := run_state.battle
 	var bloom := battle.page_color_progress
 	var cur_zoom := _effective_zoom()
+	if battle.tile_color_dirty or battle.wave_active or not battle.burning_tiles.is_empty() or battle._victory_blooming:
+		Diorama3DBuilder.sync_tile_state_texture(battle, _tile_state_img, _tile_state_tex)
+		battle.tile_color_dirty = false
 	if _water_mat != null:
 		_water_mat.set_shader_parameter("bloom_amount", bloom)
 		_water_mat.set_shader_parameter("zoom_level", cur_zoom)
@@ -437,6 +506,9 @@ func _sync_dynamic_scene() -> void:
 				var star := int(tw.get("star", 1))
 				var rec := clampf(float(tp.get("recoil", 0.0)) / 0.18, 0.0, 1.0)
 				(tnode.material_override as ShaderMaterial).set_shader_parameter("recoil", rec)
+				if tid == "t05_white":
+					var aim := _white_tower_aim(tp, battle)
+					(tnode.material_override as ShaderMaterial).set_shader_parameter("aim_angle", aim)
 				var sc := 1.0 + 0.08 * float(star - 1)
 				tnode.scale = Vector3.ONE * sc
 				tnode.modulate = Color("#fde68a") if tid == "t12b_mini_prism" else (Color(1.2, 1.15, 0.95) if is_sel else Color.WHITE)
@@ -470,16 +542,15 @@ func _sync_dynamic_scene() -> void:
 				bnode.texture = btex
 				bnode.visible = true
 				bnode.modulate = Color(1.18, 1.15, 0.96) if is_sel_b else Color.WHITE
-				bnode.position = Diorama3DBuilder.world2d_to_3d(bp["pos"], 0.03 + float(btex.get_height()) * 0.0105 * 0.44)
+				bnode.position = Diorama3DBuilder.world2d_to_3d(bp["pos"], Diorama3DBuilder.CITADEL_Y + float(btex.get_height()) * 0.0105 * 0.44)
 
-	# Burning pine tree tint + 3D flickering flames
+	# Forest silhouette subtle zoom breathing (burning tint & color restoration come from tile_state_tex shader)
 	for fkey in _forest_sprites.keys():
 		var fsp: Sprite3D = _forest_sprites[fkey]
-		var burning := battle.burning_tiles.has(fkey)
 		var detail := smoothstep(0.60, 1.18, cur_zoom)
-		var scale_factor := lerpf(0.72, 1.0, detail)
+		var scale_factor := lerpf(0.95, 1.0, detail)
 		fsp.scale = Vector3.ONE * scale_factor
-		fsp.modulate = Color("#fb923c") if burning else Color.WHITE.lerp(Color("#86efac"), bloom * 0.55)
+		fsp.modulate = Color.WHITE
 
 	var fi_idx := 0
 	for bkey in battle.burning_tiles.keys():
@@ -749,6 +820,13 @@ func _draw_tower_accent(cv: CanvasItem, tp: Dictionary, pixels: float) -> void:
 	var color := Color(GameData.get_color_hex(tp.tower.primary_color), sqrt(recoil))
 	var progress := 1.0 - recoil
 	match tp.tower.tower_id:
+		"t05_white":
+			var direction := Vector2.from_angle(float(_tower_aim.get(String(tp["id"]), 0.0)) - PI * 0.25)
+			var muzzle := origin + Vector2(0.0, -h * 0.35)
+			var tip := muzzle + direction * h * (0.28 + progress * 0.24)
+			cv.draw_line(muzzle, tip, Color("#fff8e6"), 2.4 * recoil, true)
+			cv.draw_line(tip, tip - direction.rotated(0.4) * h * 0.08, Color("#604839"), 1.5, true)
+			cv.draw_line(tip, tip - direction.rotated(-0.4) * h * 0.08, Color("#604839"), 1.5, true)
 		"t02_yellow":
 			for side in [-1, 1]:
 				var angle := 0.0 if side == 1 else PI
@@ -772,6 +850,22 @@ func _draw_hud_overlay(cv: CanvasItem) -> void:
 
 	var pixels := size.y / _cam3d.size
 	_draw_brush(cv, pixels)
+
+	# Subtle hover highlight on 15x15 ground tile
+	if _hover_tile.x >= 0 and _hover_tile.y >= 0 and not _panning and _dragging_plot_id == "":
+		var hy := Diorama3DBuilder.terrain_surface_y(battle.grid_tiles, _hover_tile.x, _hover_tile.y) + 0.02
+		var hx0 := float(_hover_tile.x) - 7.5
+		var hz0 := float(_hover_tile.y) - 7.5
+		var pts := PackedVector2Array([
+			_project(Diorama3DBuilder.visual_position(Vector3(hx0, hy, hz0))),
+			_project(Diorama3DBuilder.visual_position(Vector3(hx0 + 1.0, hy, hz0))),
+			_project(Diorama3DBuilder.visual_position(Vector3(hx0 + 1.0, hy, hz0 + 1.0))),
+			_project(Diorama3DBuilder.visual_position(Vector3(hx0, hy, hz0 + 1.0))),
+		])
+		if pts[0].x >= 0.0 and pts[1].x >= 0.0 and pts[2].x >= 0.0 and pts[3].x >= 0.0:
+			cv.draw_colored_polygon(pts, Color(0.98, 0.90, 0.58, 0.18))
+			pts.append(pts[0])
+			cv.draw_polyline(pts, Color(0.22, 0.16, 0.11, 0.45), 1.6, true)
 
 	# Wall HP & Sky-Blue Shield Bars at wall midpoints
 	var wall_mids := [Vector2i(7, 5), Vector2i(9, 7), Vector2i(7, 9), Vector2i(5, 7)]
@@ -919,16 +1013,32 @@ func _draw_hud_overlay(cv: CanvasItem) -> void:
 		cv.draw_string(font, tip_pos + Vector2(8, 36), String(active_preview.get("desc", "")), HORIZONTAL_ALIGNMENT_LEFT, 214, 9, UITheme.COL_INK_SOFT)
 
 	# Corner 3D Diorama Camera Controls
-	_rot_btn_rect = Rect2(size.x - 146, 8, 44, 26)
-	_zoom_out_rect = Rect2(size.x - 98, 8, 26, 26)
-	_zoom_in_rect = Rect2(size.x - 68, 8, 26, 26)
-	_reset_btn_rect = Rect2(size.x - 38, 8, 30, 26)
+	_rot_btn_rect = Rect2(size.x - 150, 14, 44, 26)
+	_zoom_out_rect = Rect2(size.x - 102, 14, 26, 26)
+	_zoom_in_rect = Rect2(size.x - 72, 14, 26, 26)
+	_reset_btn_rect = Rect2(size.x - 42, 14, 30, 26)
 	for btn_info in [[_rot_btn_rect, "90°"], [_zoom_out_rect, "-"], [_zoom_in_rect, "+"], [_reset_btn_rect, "0"]]:
 		var r: Rect2 = btn_info[0]
 		cv.draw_rect(Rect2(r.position + Vector2(1.5, 2.0), r.size), UITheme.COL_SHADOW, true)
 		cv.draw_rect(r, UITheme.COL_CARD, true)
 		cv.draw_rect(r, UITheme.COL_INK, false, 1.8)
-		cv.draw_string(font, r.get_center() + Vector2(-8, 4), String(btn_info[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, UITheme.COL_INK)
+		var label := String(btn_info[1])
+		var tw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+		cv.draw_string(font, r.get_center() + Vector2(-tw * 0.5, 4), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, UITheme.COL_INK)
+
+	# Compact Page Color Restoration pill below camera controls
+	var color_ratio := battle.get_restored_color_ratio()
+	var pill_r := Rect2(size.x - 150, 46, 138, 22)
+	cv.draw_rect(Rect2(pill_r.position + Vector2(1.5, 2.0), pill_r.size), UITheme.COL_SHADOW, true)
+	cv.draw_rect(pill_r, UITheme.COL_CARD, true)
+	cv.draw_rect(pill_r, UITheme.COL_INK, false, 1.6)
+	var bar_w := clampf(color_ratio, 0.0, 1.0) * (pill_r.size.x - 6.0)
+	if bar_w > 0.5:
+		var bar_r := Rect2(pill_r.position.x + 3.0, pill_r.position.y + pill_r.size.y - 5.0, bar_w, 3.0)
+		cv.draw_rect(bar_r, Color("#65a30d").lerp(Color("#0ea5e9"), color_ratio), true)
+	var pct_txt := "Page Color: %d%%" % int(round(color_ratio * 100.0))
+	var ptw := font.get_string_size(pct_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+	cv.draw_string(font, Vector2(pill_r.get_center().x - ptw * 0.5, pill_r.position.y + 13.5), pct_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, UITheme.COL_INK)
 
 func _placement_kind() -> String:
 	if drag_bench_idx >= 0 and drag_bench_idx < run_state.bench.size():
@@ -1044,20 +1154,48 @@ func _build_inspect_info(spos: Vector2) -> Dictionary:
 			"desc": "Blocks ground enemies. Repair with White ink when no enemy stands inside breach radius.",
 		}
 
-	# Raycast cursor onto 3D ground plane y = 0.0
+	var gt := _pick_ground_tile(spos)
+	if gt.x >= 0:
+		var tile: Dictionary = run_state.battle.grid_tiles[gt.y][gt.x]
+		var ter := String(tile["terrain"])
+		var tinfo: Dictionary = BattleEngine.TERRAIN_INFO.get(ter, {})
+		var meta_parts: Array[String] = ["Walkable" if bool(tinfo.get("walkable", true)) else "Blocked (Ground)"]
+		if ter == "CITADEL" or ter == "CITADEL_WALL":
+			meta_parts.append("Ari & Nami Citadel")
+		else:
+			var col_v := float(tile.get("color_val", 0.0))
+			if col_v >= 0.05:
+				meta_parts.append("Color Restored (%d%%)" % int(round(col_v * 100.0)))
+			else:
+				meta_parts.append("Colorless Sketch")
+		var tkey := "%d,%d" % [gt.x, gt.y]
+		if run_state.battle.burning_tiles.has(tkey):
+			meta_parts.append("Burning!")
+		elif bool(tile.get("burned_clear", false)):
+			meta_parts.append("Burned Clear")
+		return {
+			"icon": "",
+			"title": "%s (%d, %d)" % [String(tinfo.get("name", ter)), gt.x, gt.y],
+			"meta": " · ".join(meta_parts),
+			"desc": String(tinfo.get("desc", "")),
+		}
+	return {}
+
+func _pick_ground_tile(spos: Vector2) -> Vector2i:
+	if run_state == null or _cam3d == null:
+		return Vector2i(-1, -1)
 	var ray_o := _cam3d.project_ray_origin(spos)
 	var ray_d := _cam3d.project_ray_normal(spos)
 	if absf(ray_d.y) > 0.001:
 		var t_hit := -ray_o.y / ray_d.y
 		if t_hit > 0.0:
-			var hit := ray_o + ray_d * t_hit
+			var hit := Diorama3DBuilder.logical_position(ray_o + ray_d * t_hit)
 			var gx := int(floor(hit.x + 7.5))
 			var gy := int(floor(hit.z + 7.5))
 			if gx >= 0 and gx < BattleEngine.GRID_N and gy >= 0 and gy < BattleEngine.GRID_N:
-				var ter := String(run_state.battle.grid_tiles[gy][gx]["terrain"])
-				var tinfo: Dictionary = BattleEngine.TERRAIN_INFO.get(ter, {})
-				return {"icon": "", "title": "%s (%d, %d)" % [String(tinfo.get("name", ter)), gx, gy], "meta": "Walkable" if bool(tinfo.get("walkable", true)) else "Blocked (Ground)", "desc": String(tinfo.get("desc", ""))}
-	return {}
+				if String(run_state.battle.grid_tiles[gy][gx]["terrain"]) != "VOID":
+					return Vector2i(gx, gy)
+	return Vector2i(-1, -1)
 
 func _get_merge_preview_for(plot_id: String) -> Dictionary:
 	if run_state == null or plot_id == "":
@@ -1095,6 +1233,7 @@ func _gui_input(event: InputEvent) -> void:
 			cam_center -= right_2d * (delta_p.x * 1.15)
 			_pan_last = event.position
 		_hover_plot_id = _hit_plot(event.position)
+		_hover_tile = Vector2i(-1, -1) if _panning else _pick_ground_tile(event.position)
 	elif event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
 			cam_zoom = clampf(_effective_zoom() * 1.10, 0.60, 2.0)
