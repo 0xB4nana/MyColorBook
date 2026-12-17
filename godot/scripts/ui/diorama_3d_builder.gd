@@ -1,7 +1,6 @@
 class_name Diorama3DBuilder
 extends RefCounted
 
-const INK_COL := Color("#211c18")
 const WATER_Y := -0.14
 const BASE_BOTTOM_Y := -0.68
 
@@ -172,74 +171,125 @@ static func _get_terrain_shader() -> Shader:
 	var sh := Shader.new()
 	sh.code = """
 shader_type spatial;
-render_mode blend_mix, depth_draw_opaque, cull_back;
+render_mode unshaded, depth_draw_opaque, cull_back;
 uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap;
 uniform float zoom_level = 1.0;
 uniform float bloom_amount : hint_range(0.0, 1.0) = 0.0;
-uniform float use_vertex_color = 0.0;
-uniform float border_strength = 0.72;
-uniform float is_cliff = 0.0;
-varying vec3 v_world_pos;
-varying vec3 v_color;
-varying vec2 v_uv;
+uniform bool courtyard = false;
+uniform bool grass = false;
+uniform bool cliff = false;
+uniform float ink_weight = 0.4;
+varying vec2 grid_pos;
 
 void vertex() {
-	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	v_color = COLOR.rgb;
-	v_uv = UV;
+	grid_pos = VERTEX.xz + vec2(7.5);
+}
+
+float paper_hash(vec2 p) {
+	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
 }
 
 void fragment() {
-	// Zoom-adaptive ink line thickening: ~3x bolder when zoomed out, crisp fine pen when zoomed in
-	float zoom_inv = clamp(1.30 / max(zoom_level, 0.45), 0.55, 2.8);
-	float spread = clamp((zoom_inv - 0.50) * 0.0068, 0.0, 0.015);
-	vec3 c0 = texture(albedo_tex, v_uv).rgb;
-	vec3 eroded = c0;
-	if (spread > 0.0004) {
-		eroded = min(eroded, texture(albedo_tex, v_uv + vec2(spread, 0.0)).rgb);
-		eroded = min(eroded, texture(albedo_tex, v_uv + vec2(-spread, 0.0)).rgb);
-		eroded = min(eroded, texture(albedo_tex, v_uv + vec2(0.0, spread)).rgb);
-		eroded = min(eroded, texture(albedo_tex, v_uv + vec2(0.0, -spread)).rgb);
-		float ds = spread * 0.72;
-		eroded = min(eroded, texture(albedo_tex, v_uv + vec2(ds, ds)).rgb);
-		eroded = min(eroded, texture(albedo_tex, v_uv + vec2(-ds, ds)).rgb);
-		eroded = min(eroded, texture(albedo_tex, v_uv + vec2(ds, -ds)).rgb);
-		eroded = min(eroded, texture(albedo_tex, v_uv + vec2(-ds, -ds)).rgb);
-	}
-	float bold_amt = clamp((1.65 - zoom_level) / 0.80, 0.0, 1.0);
-	vec3 col = mix(c0, eroded, bold_amt * 0.88);
-
-	if (use_vertex_color > 0.5) {
-		col *= v_color;
-	} else if (is_cliff < 0.5 && bloom_amount > 0.001) {
-		col = mix(col, col * vec3(0.88, 0.99, 0.90), bloom_amount * 0.48);
-	} else if (is_cliff > 0.5) {
-		col *= v_color;
-	}
-
-	if (is_cliff < 0.5) {
-		vec2 cell = fract(v_world_pos.xz + vec2(7.5));
-		float ed = min(min(cell.x, 1.0 - cell.x), min(cell.y, 1.0 - cell.y));
-		float bw = clamp(0.036 / max(zoom_level, 0.45), 0.011, 0.075);
-		float line_mask = smoothstep(bw, bw * 0.40, ed) * border_strength;
-		col = mix(col, vec3(0.13, 0.11, 0.09), line_mask);
+	float detail = smoothstep(0.88, 1.85, zoom_level);
+	vec3 pencil = vec3(0.37, 0.23, 0.15);
+	vec3 paper = vec3(0.995, 0.915, 0.800);
+	vec3 col;
+	if (cliff) {
+		// Negative V marks the narrow paper lip outside the playable grid.
+		if (UV.y < 0.0) {
+			col = mix(paper, pencil, 0.23 * (1.0 - smoothstep(0.0, 0.12, abs(UV.y + 0.55))));
+		} else {
+			float fibers = texture(albedo_tex, UV * vec2(0.48, 0.23)).r;
+			float edge = min(UV.y, 1.0 - UV.y);
+			float seam = abs(UV.y - 0.51 + 0.012 * sin(UV.x * 8.0));
+			float aa = clamp(fwidth(UV.y), 0.025, 0.22);
+			col = mix(vec3(0.99, 0.84, 0.66), pencil, 0.42 * (1.0 - fibers));
+			col *= COLOR.rgb * (1.0 - 0.08 * step(0.51, UV.y));
+			col = mix(col, pencil, 0.70 * (1.0 - smoothstep(0.0, aa, edge)));
+			col = mix(col, pencil, 0.57 * (1.0 - smoothstep(0.0, aa * 0.82, seam)));
+		}
 	} else {
-		float cy_edge = min(v_uv.y, 1.0 - v_uv.y);
-		float bw_c = clamp(0.042 / max(zoom_level, 0.45), 0.014, 0.088);
-		float cline = smoothstep(bw_c, bw_c * 0.40, cy_edge) * 0.75;
-		col = mix(col, vec3(0.13, 0.11, 0.09), cline);
+		vec2 cell = fract(grid_pos);
+		vec2 dist = min(cell, 1.0 - cell) / max(fwidth(grid_pos), vec2(0.001));
+		float line = 1.0 - smoothstep(0.0, 0.86, min(dist.x, dist.y));
+		vec3 source = texture(albedo_tex, UV).rgb;
+		if (courtyard) {
+			col = source * COLOR.rgb;
+		} else {
+			float ink = clamp((0.94 - source.r) * 1.35, 0.0, 1.0);
+			float weight = ink_weight * mix(0.55, 1.0, detail);
+			if (grass) {
+				// Reveal small clusters of tufts first, then the surrounding strokes.
+				float seed = paper_hash(floor(grid_pos));
+				vec2 center = 0.27 + 0.46 * vec2(seed, paper_hash(floor(grid_pos) + 17.0));
+				float tuft = 1.0 - smoothstep(0.11, 0.27, length(cell - center));
+				weight = mix(0.25 * tuft * step(0.59, seed), 0.47, detail);
+				paper *= mix(vec3(1.0), vec3(0.91, 1.0, 0.94), bloom_amount * 0.45);
+			}
+			col = mix(paper, pencil, ink * weight);
+			col += (paper_hash(floor(grid_pos * 32.0)) - 0.5) * 0.017;
+		}
+		col = mix(col, pencil, line * mix(0.19, 0.34, detail));
 	}
-
+	// These are print colors. Directional lighting clips the page in Compatibility.
 	ALBEDO = col;
-	ROUGHNESS = 0.96;
-	SPECULAR = 0.0;
 }
 """
 	return sh
 
+# Add a decorative border without moving any of the tile corners or centers.
+static func _add_paper_edge(st: SurfaceTool, lines: PackedVector3Array, a: Vector3, b: Vector3, shade: float) -> void:
+	var outward := (b - a).cross(Vector3.UP)
+	var start := a
+	var phase := a.x * 3.7 + a.z * 1.9
+	for i in range(1, 9):
+		var t := float(i) / 8.0
+		var width := (0.135 + 0.055 * sin(phase + t * 4.0)) * sin(PI * t)
+		var finish := a.lerp(b, t) + outward * width
+		var u := t - 0.125
+		_add_quad(st, a.lerp(b, u), start, finish, a.lerp(b, t),
+			Vector2(u, -1), Vector2(u, -0.01), Vector2(t, -0.01), Vector2(t, -1))
+		_add_quad(st, start, Vector3(start.x, BASE_BOTTOM_Y, start.z),
+			Vector3(finish.x, BASE_BOTTOM_Y, finish.z), finish,
+			Vector2(u, 0), Vector2(u, 1), Vector2(t, 1), Vector2(t, 0), Color(shade, shade, shade))
+		_add_edge_line(lines, start, finish)
+		start = finish
+
+static func _is_channel(terrain: String) -> bool:
+	return terrain in ["WATER", "MOAT", "BRIDGE"]
+
+static func _has_bank(grid: Array, x: int, y: int, swamp: bool) -> float:
+	var neighbor := _tile_terrain(grid, x, y)
+	var connected := neighbor == "SWAMP" if swamp else _is_channel(neighbor)
+	return 0.0 if connected else 1.0
+
 static func build_terrain_node(battle: BattleEngine) -> Dictionary:
 	var root := Node3D.new()
 	root.name = "TerrainDiorama"
+
+	# Soft shadow of the paper stack on the page, underneath the playable grid.
+	var shadow := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(18, 18)
+	shadow.mesh = plane
+	shadow.position = Vector3(0.15, BASE_BOTTOM_Y - 0.05, 0.06)
+	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var material := ShaderMaterial.new()
+	material.shader = Shader.new()
+	material.shader.code = """
+shader_type spatial;
+render_mode unshaded, depth_draw_never;
+void fragment() {
+	vec2 edge = abs((UV - 0.5) * 18.0) - vec2(7.14);
+	float dist = length(max(edge, vec2(0.0)));
+	ALBEDO = vec3(0.28, 0.13, 0.05);
+	ALPHA = (1.0 - smoothstep(0.22, 1.12, dist)) * 0.32;
+}
+"""
+	shadow.material_override = material
+	root.add_child(shadow)
 
 	var groups: Dictionary = {}
 	var cliff_st := SurfaceTool.new()
@@ -261,53 +311,49 @@ static func build_terrain_node(battle: BattleEngine) -> Dictionary:
 		for gx in range(BattleEngine.GRID_N):
 			var ter := String(grid[gy][gx]["terrain"])
 			var is_cit := (ter == "CITADEL" or ter == "CITADEL_WALL")
-			var is_water_bed := (ter == "WATER" or ter == "MOAT" or ter == "BRIDGE")
+			var is_water_bed := _is_channel(ter)
 			var sy := terrain_surface_y(grid, gx, gy)
 			var x0 := float(gx) - 7.5
 			var x1 := x0 + 1.0
 			var z0 := float(gy) - 7.5
 			var z1 := z0 + 1.0
 
-			if is_water_bed:
-				var is_moat_val := 1.0 if (ter == "MOAT" or (ter == "BRIDGE" and gx >= 4 and gx <= 10 and gy >= 4 and gy <= 10)) else 0.0
-				var wcol := Color(is_moat_val, 0.0, 0.0, 1.0)
-				for sz in range(2):
-					for sx in range(2):
-						var sx0 := x0 + float(sx) * 0.5
-						var sx1 := sx0 + 0.5
-						var sz0 := z0 + float(sz) * 0.5
-						var sz1 := sz0 + 0.5
-						_add_quad(
-							water_st,
-							Vector3(sx0, WATER_Y, sz0), Vector3(sx0, WATER_Y, sz1),
-							Vector3(sx1, WATER_Y, sz1), Vector3(sx1, WATER_Y, sz0),
-							Vector2(sx0, sz0) * 0.45, Vector2(sx0, sz1) * 0.45,
-							Vector2(sx1, sz1) * 0.45, Vector2(sx1, sz0) * 0.45,
-							wcol
-						)
+			if is_water_bed or ter == "SWAMP":
+				var swamp := ter == "SWAMP"
+				var moat := ter == "MOAT" or (ter == "BRIDGE" and gx >= 4 and gx <= 10 and gy >= 4 and gy <= 10)
+				var level := sy if swamp else WATER_Y
+				# Encode the four exposed edges separately from the water type.
+				var banks := Color(
+					_has_bank(grid, gx - 1, gy, swamp), _has_bank(grid, gx, gy - 1, swamp),
+					_has_bank(grid, gx + 1, gy, swamp), _has_bank(grid, gx, gy + 1, swamp))
+				water_st.set_uv2(Vector2(1.0 if moat else 0.0, 1.0 if swamp else 0.0))
+				_add_quad(water_st, Vector3(x0, level, z0), Vector3(x0, level, z1),
+					Vector3(x1, level, z1), Vector3(x1, level, z0),
+					Vector2.ZERO, Vector2.DOWN, Vector2.ONE, Vector2.RIGHT, banks)
 				has_water = true
 
 			if ter == "BRIDGE":
-				var w_ns := (_tile_terrain(grid, gx, gy - 1) in ["WATER", "MOAT"]) or (_tile_terrain(grid, gx, gy + 1) in ["WATER", "MOAT"])
-				var w_ew := (_tile_terrain(grid, gx - 1, gy) in ["WATER", "MOAT"]) or (_tile_terrain(grid, gx + 1, gy) in ["WATER", "MOAT"])
-				var spans_x := (not w_ns) and w_ew
-				var bc := Vector3((x0 + x1) * 0.5, 0.02, (z0 + z1) * 0.5)
-				var deck_col := Color("#ede6d8")
-				var rail_col := Color("#ded5c4")
-				if spans_x:
-					_add_box_with_ink(bridge_st, bridge_lines, bc, Vector3(1.04, 0.12, 0.68), deck_col)
-					_add_box_with_ink(bridge_st, bridge_lines, bc + Vector3(0.0, 0.11, -0.28), Vector3(1.04, 0.12, 0.12), rail_col)
-					_add_box_with_ink(bridge_st, bridge_lines, bc + Vector3(0.0, 0.11, 0.28), Vector3(1.04, 0.12, 0.12), rail_col)
-				else:
-					_add_box_with_ink(bridge_st, bridge_lines, bc, Vector3(0.68, 0.12, 1.04), deck_col)
-					_add_box_with_ink(bridge_st, bridge_lines, bc + Vector3(-0.28, 0.11, 0.0), Vector3(0.12, 0.12, 1.04), rail_col)
-					_add_box_with_ink(bridge_st, bridge_lines, bc + Vector3(0.28, 0.11, 0.0), Vector3(0.12, 0.12, 1.04), rail_col)
+				# Span across the channel, perpendicular to the neighboring water.
+				var w_ns := int(_is_channel(_tile_terrain(grid, gx, gy - 1))) + int(_is_channel(_tile_terrain(grid, gx, gy + 1)))
+				var w_ew := int(_is_channel(_tile_terrain(grid, gx - 1, gy))) + int(_is_channel(_tile_terrain(grid, gx + 1, gy)))
+				var along := Vector3.RIGHT if w_ns > w_ew else Vector3.BACK
+				var across := Vector3.BACK if w_ns > w_ew else Vector3.RIGHT
+				var bc := tile_center_3d(gx, gy, 0.0)
+				var deck_col := Color("#ead1a6")
+				var rail_col := Color("#dbb381")
+				_add_box_with_ink(bridge_st, bridge_lines, bc, along * 1.08 + across * 0.77 + Vector3.UP * 0.12, deck_col)
+				for side in [-1.0, 1.0]:
+					var rail := bc + across * (float(side) * 0.33)
+					_add_box_with_ink(bridge_st, bridge_lines, rail + Vector3.UP * 0.125,
+						along * 0.86 + across * 0.11 + Vector3.UP * 0.13, rail_col)
+					for end in [-1.0, 1.0]:
+						_add_box_with_ink(bridge_st, bridge_lines, rail + along * (float(end) * 0.47) + Vector3.UP * 0.10,
+							Vector3(0.15, 0.33, 0.15), deck_col)
 				has_bridge = true
 
-			if not is_water_bed:
+			if not is_water_bed and ter != "SWAMP":
 				var tex_key := "tile_grass_b" if ((gx * 3 + gy * 5) % 3 == 0) else "tile_grass_a"
 				if ter == "FOREST": tex_key = "tile_forest_floor"
-				elif ter == "SWAMP": tex_key = "tile_swamp"
 				elif ter == "MOUNTAIN": tex_key = "tile_mountain_base"
 				elif ter == "RUINS": tex_key = "tile_ruins_base"
 				elif ter == "CRACKED": tex_key = "tile_cracked"
@@ -350,11 +396,15 @@ static func build_terrain_node(battle: BattleEngine) -> Dictionary:
 				var nter := _tile_terrain(grid, nx, ny)
 				var ny_h := BASE_BOTTOM_Y
 				if nter != "VOID":
-					var n_wat := (nter == "WATER" or nter == "MOAT" or nter == "BRIDGE")
+					var n_wat := _is_channel(nter)
 					ny_h = WATER_Y if n_wat else terrain_surface_y(grid, nx, ny)
 				if top_y > ny_h + 0.01:
 					var tl: Vector3 = sp[2]
 					var tr: Vector3 = sp[3]
+					if nter == "VOID":
+						_add_paper_edge(cliff_st, bold_lines, tl, tr, float(sp[4]))
+						has_cliff = true
+						continue
 					var bl := Vector3(tl.x, ny_h, tl.z)
 					var br := Vector3(tr.x, ny_h, tr.z)
 					var shade := float(sp[4])
@@ -366,8 +416,7 @@ static func build_terrain_node(battle: BattleEngine) -> Dictionary:
 						face_col
 					)
 					has_cliff = true
-					_add_edge_line(bold_lines, tl, bl)
-					_add_edge_line(bold_lines, tr, br)
+					_add_edge_line(bold_lines, tl, tr)
 
 	var ter_shader := _get_terrain_shader()
 	var terrain_mats: Array[ShaderMaterial] = []
@@ -378,9 +427,9 @@ static func build_terrain_node(battle: BattleEngine) -> Dictionary:
 		smat.set_shader_parameter("albedo_tex", _tex("res://assets_zine/env/%s.png" % String(tex_key)))
 		smat.set_shader_parameter("zoom_level", 1.0)
 		smat.set_shader_parameter("bloom_amount", battle.page_color_progress)
-		smat.set_shader_parameter("use_vertex_color", 1.0 if String(tex_key) == "tile_courtyard" else 0.0)
-		smat.set_shader_parameter("border_strength", 0.32 if String(tex_key) == "tile_swamp" else 0.72)
-		smat.set_shader_parameter("is_cliff", 0.0)
+		smat.set_shader_parameter("courtyard", tex_key == "tile_courtyard")
+		smat.set_shader_parameter("grass", String(tex_key).begins_with("tile_grass"))
+		smat.set_shader_parameter("ink_weight", 0.87 if tex_key == "tile_cracked" else 0.42)
 		var mi := MeshInstance3D.new()
 		mi.mesh = st.commit()
 		mi.material_override = smat
@@ -393,9 +442,7 @@ static func build_terrain_node(battle: BattleEngine) -> Dictionary:
 		cmat.set_shader_parameter("albedo_tex", _tex("res://assets_zine/env/tile_cliff_side.png"))
 		cmat.set_shader_parameter("zoom_level", 1.0)
 		cmat.set_shader_parameter("bloom_amount", 0.0)
-		cmat.set_shader_parameter("use_vertex_color", 1.0)
-		cmat.set_shader_parameter("border_strength", 0.75)
-		cmat.set_shader_parameter("is_cliff", 1.0)
+		cmat.set_shader_parameter("cliff", true)
 		var cmi := MeshInstance3D.new()
 		cmi.mesh = cliff_st.commit()
 		cmi.material_override = cmat
@@ -404,70 +451,63 @@ static func build_terrain_node(battle: BattleEngine) -> Dictionary:
 
 	if has_bridge:
 		var bmat := StandardMaterial3D.new()
-		bmat.albedo_texture = _tex("res://assets_zine/env/tile_ruins_base.png")
 		bmat.vertex_color_use_as_albedo = true
-		bmat.roughness = 0.94
-		bmat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		var bmi := MeshInstance3D.new()
 		bmi.mesh = bridge_st.commit()
 		bmi.material_override = bmat
 		root.add_child(bmi)
-		_commit_lines(root, bridge_lines, INK_COL)
+		_commit_lines(root, bridge_lines, Color("#65452e"))
 
 	var water_mat: ShaderMaterial = null
 	if has_water:
 		var sh := Shader.new()
 		sh.code = """
 shader_type spatial;
-render_mode blend_mix, depth_draw_opaque, cull_back;
+render_mode unshaded, depth_draw_opaque, cull_back;
 uniform sampler2D water_tex : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D moat_tex : source_color, repeat_enable, filter_linear_mipmap;
-uniform sampler2D foam_tex : source_color, repeat_enable, filter_linear_mipmap;
+uniform sampler2D swamp_tex : source_color, repeat_enable, filter_linear_mipmap;
 uniform float bloom_amount : hint_range(0.0, 1.0) = 0.0;
 uniform float zoom_level = 1.0;
-varying vec3 v_world_pos;
-varying float v_is_moat;
+varying vec2 pos;
+
 void vertex() {
-	v_is_moat = COLOR.r;
-	VERTEX.y += sin(TIME * 2.3 + VERTEX.x * 2.1 + VERTEX.z * 1.7) * 0.015;
-	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	pos = VERTEX.xz;
 }
+
 void fragment() {
-	vec2 xz = v_world_pos.xz;
-	vec2 uv1 = xz * 0.42 + vec2(TIME * 0.095, TIME * 0.068 + sin(TIME * 1.1 + xz.y * 0.5) * 0.018);
-	vec2 muv1 = uv1 * 1.12;
-	float sp = clamp((1.35 / max(zoom_level, 0.45) - 0.50) * 0.0065, 0.0, 0.014);
-	float bamt = clamp((1.65 - zoom_level) / 0.80, 0.0, 1.0);
-	vec3 wt0 = texture(water_tex, uv1).rgb;
-	vec3 mt0 = texture(moat_tex, muv1).rgb;
-	if (sp > 0.0004) {
-		vec3 w_er = min(wt0, min(
-			min(texture(water_tex, uv1 + vec2(sp, 0.0)).rgb, texture(water_tex, uv1 - vec2(sp, 0.0)).rgb),
-			min(texture(water_tex, uv1 + vec2(0.0, sp)).rgb, texture(water_tex, uv1 - vec2(0.0, sp)).rgb)
-		));
-		vec3 m_er = min(mt0, min(
-			min(texture(moat_tex, muv1 + vec2(sp, 0.0)).rgb, texture(moat_tex, muv1 - vec2(sp, 0.0)).rgb),
-			min(texture(moat_tex, muv1 + vec2(0.0, sp)).rgb, texture(moat_tex, muv1 - vec2(0.0, sp)).rgb)
-		));
-		wt0 = mix(wt0, w_er, bamt * 0.85);
-		mt0 = mix(mt0, m_er, bamt * 0.85);
-	}
-	vec3 base_bw = mix(wt0, mt0, v_is_moat);
-	vec2 uv2 = xz * 0.65 + vec2(-TIME * 0.065, TIME * 0.11);
-	vec4 foam = texture(foam_tex, uv2);
-	float shimmer = 0.55 + 0.25 * sin(TIME * 2.5 + xz.x * 1.4 + xz.y * 1.1);
-	vec3 col = mix(base_bw, vec3(0.98, 0.97, 0.94), foam.a * shimmer * 0.72);
-	vec3 bloom_col = mix(col, col * vec3(0.75, 0.92, 1.03) + vec3(0.02, 0.08, 0.14), bloom_amount * 0.70);
-	ALBEDO = bloom_col;
-	ROUGHNESS = 0.28;
-	SPECULAR = 0.50;
+	float detail = smoothstep(0.9, 1.8, zoom_level);
+	float moat = UV2.x;
+	float swamp = UV2.y;
+	vec2 drift = vec2(0.016, 0.023) * TIME;
+	vec3 wash = mix(vec3(0.61, 0.62, 0.62), vec3(0.72, 0.72, 0.70), moat);
+	wash = mix(wash, vec3(0.28, 0.23, 0.22), swamp);
+	float ripple = mix(texture(water_tex, pos * 0.42 + drift).r,
+		texture(moat_tex, pos * 0.49 - drift).r, moat);
+	ripple = mix(ripple, texture(swamp_tex, pos * 0.67 + drift * 0.18).r, swamp);
+	vec3 col = wash + (ripple - 0.65) * mix(0.37, 0.65, detail);
+	col += vec3(-0.035, 0.0, 0.018) * bloom_amount * (1.0 - swamp);
+
+	// Only exterior banks receive a contour. Soften the join at exposed corners.
+	vec4 sides = mix(vec4(2.0), vec4(UV, 1.0 - UV), COLOR);
+	vec2 d = min(sides.xy, sides.zw);
+	float bank = min(d.x, d.y) - 0.09 * pow(max(0.0, 1.0 - abs(d.x - d.y) / 0.34), 2.0);
+	bank += 0.018 * sin(dot(pos, vec2(8.1, 5.3))) + 0.009 * sin(dot(pos, vec2(12.1, -16.3)));
+	float aa = clamp(fwidth(bank), 0.01, 0.06);
+	float rim = mix(0.052, 0.115, swamp);
+	col *= mix(0.69, 1.0, smoothstep(rim, rim + 0.14, bank));
+	col = mix(col, vec3(0.98, 0.92, 0.79), 0.68 * (1.0 - smoothstep(0.0, aa + 0.014, abs(bank - rim - 0.045))));
+	col = mix(col, vec3(0.39, 0.27, 0.20), 1.0 - smoothstep(rim - aa, rim + aa, bank));
+	col = mix(col, vec3(0.94, 0.84, 0.70), 1.0 - smoothstep(rim - 0.043 - aa, rim - 0.043 + aa, bank));
+	ALBEDO = col;
 }
 """
 		water_mat = ShaderMaterial.new()
 		water_mat.shader = sh
 		water_mat.set_shader_parameter("water_tex", _tex("res://assets_zine/env/tile_water.png"))
 		water_mat.set_shader_parameter("moat_tex", _tex("res://assets_zine/env/tile_moat.png"))
-		water_mat.set_shader_parameter("foam_tex", _tex("res://assets_zine/env/tile_water_foam.png"))
+		water_mat.set_shader_parameter("swamp_tex", _tex("res://assets_zine/env/tile_swamp.png"))
 		water_mat.set_shader_parameter("bloom_amount", battle.page_color_progress)
 		water_mat.set_shader_parameter("zoom_level", 1.0)
 		var wmi := MeshInstance3D.new()
@@ -475,7 +515,7 @@ void fragment() {
 		wmi.material_override = water_mat
 		root.add_child(wmi)
 
-	_commit_lines(root, bold_lines, INK_COL)
+	_commit_lines(root, bold_lines, Color("#83593b"))
 
 	return {"root": root, "water_mat": water_mat, "terrain_mats": terrain_mats}
 

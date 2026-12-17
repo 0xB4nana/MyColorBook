@@ -732,7 +732,11 @@ func _build_ui() -> void:
 	_reel_board.cell_selected.connect(_on_slot_cell_clicked)
 	_reel_board.cell_tooltip_show.connect(_on_slot_cell_tooltip_show)
 	_reel_board.cell_tooltip_hide.connect(_hide_hold_tooltip)
-	_reel_board.spin_animation_finished.connect(_refresh_all)
+	_reel_board.spin_animation_finished.connect(func() -> void:
+		_refresh_all()
+		if not run.last_spin_result.get("ari_colors", []).is_empty():
+			_battlefield.pulse_brush()
+	)
 	_reel_board.control_rects_changed.connect(_on_console_rects_changed)
 	left_stage.add_child(_reel_board)
 
@@ -896,6 +900,7 @@ func _build_ui() -> void:
 	UITheme.style_image_button(_pause_btn)
 	_pause_btn.pressed.connect(func() -> void:
 		paused = not paused
+		_battlefield.motion_paused = paused
 		var ip := "res://assets_zine/ui/ui_icon_play.png" if paused else "res://assets_zine/ui/ui_icon_pause.png"
 		if ResourceLoader.exists(ip):
 			_pause_btn.icon = load(ip) as Texture2D
@@ -1042,6 +1047,7 @@ func _build_ui() -> void:
 	deck_close.pressed.connect(func() -> void:
 		_deck_open = false
 		_rebuild_deck_dialog()
+		_reel_board.props_visible = not _draft_overlay.visible
 	)
 	deck_top_h.add_child(deck_close)
 	var deck_sc := ScrollContainer.new()
@@ -1425,7 +1431,10 @@ func _refresh_all() -> void:
 	_reel_board.deck_symbol_ids = d_ids
 	_reel_board.pinned_uid = run.pinned_uid
 	_reel_board.crayon_box_color = run.crayon_box_color
+	_reel_board.tray_empty = run.relics.is_empty() if left_tab == "item" else run.recipes.is_empty()
 	if not _reel_board.is_spinning:
+		_reel_board.ari_samples = run.current_ari_colors.duplicate()
+		_battlefield.brush_colors = _reel_board.ari_samples
 		_reel_board.set_result(run.last_spin_result, false)
 
 	if _btn_recipes != null:
@@ -1442,6 +1451,7 @@ func _refresh_all() -> void:
 	_rebuild_left_tab()
 	_rebuild_draft_overlay()
 	_rebuild_deck_dialog()
+	_reel_board.props_visible = not (_draft_overlay.visible or _deck_dialog.visible)
 	_rebuild_bench()
 	_rebuild_inspector()
 
@@ -1500,7 +1510,7 @@ func _animate_draft_cards(cards: Array[Control], header: Control, footer: Contro
 		return
 	_draft_overlay.modulate.a = 0.0
 	var tw_ov := _draft_overlay.create_tween()
-	tw_ov.tween_property(_draft_overlay, "modulate:a", 1.0, 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw_ov.tween_property(_draft_overlay, "modulate:a", 1.0, 0.30).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	if header != null:
 		header.modulate.a = 0.0
 		var tw_h := header.create_tween()

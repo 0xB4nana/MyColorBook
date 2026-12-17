@@ -25,6 +25,16 @@ var spin_cost_bw: int = 1
 var deck_count: int = 9
 var deck_symbol_ids: Array[String] = []
 var crayon_box_color: String = "red"
+var props_visible := true:
+	set(value):
+		if props_visible != value:
+			props_visible = value
+			_cabinet_overlay.queue_redraw()
+var tray_empty := false
+var ari_samples: Array[String] = []
+var _ink_progress := 1.0
+var _shadow_oval := PackedVector2Array()
+var _fresh_sample := false
 
 var is_spinning: bool = false
 var _spin_elapsed: float = 0.0
@@ -88,6 +98,8 @@ func _ready() -> void:
 	clip_contents = false
 	custom_minimum_size = Vector2(360, 320)
 	_rng.seed = 4040
+	for j in range(24):
+		_shadow_oval.append(Vector2.from_angle(j * TAU / 24.0) * Vector2(0.52, 0.098))
 	var layer := _ReelsClipLayer.new()
 	layer.owner_board = self
 	layer.clip_contents = true
@@ -131,6 +143,10 @@ func set_result(res: Dictionary, animate: bool = false) -> void:
 
 func _process(delta: float) -> void:
 	var dirty := false
+	if _ink_progress < 1.0:
+		_ink_progress = minf(1.0, _ink_progress + delta / 0.26)
+		_reels_clip.queue_redraw()
+		_cabinet_overlay.queue_redraw()
 	if _lever_anim_t >= 0.0:
 		_lever_anim_t += delta
 		if _lever_anim_t <= 0.22:
@@ -173,6 +189,8 @@ func _process(delta: float) -> void:
 			grid_cards = _pending_result.get("grid", [])
 			cell_outputs = _pending_result.get("cell_outputs", [])
 			links = _pending_result.get("links", [])
+			_fresh_sample = not _pending_result.get("ari_colors", []).is_empty()
+			_ink_progress = 0.0
 			reels_stopped.emit()
 			if _pending_finish_emit:
 				_pending_finish_emit = false
@@ -332,16 +350,18 @@ func _draw() -> void:
 		return
 
 	var cab_tex := _get_ui_tex("slot_cabinet_bg")
-	var pill_over := 14.0
+	# Leave room above the beam for the crow and below the cabinet for the books.
+	var top_space := h * 0.092
+	var base_space := h * 0.042
 	var cab_aspect := float(cab_tex.get_width()) / maxf(1.0, float(cab_tex.get_height())) if cab_tex != null else (529.0 / 720.0)
 	var right_frac := 0.068
 	var avail_w := w - 2.0
-	var avail_h := h - pill_over - 2.0
+	var avail_h := h - top_space - base_space
 	var cab_h := minf(avail_h, avail_w / (cab_aspect * (1.0 + right_frac)))
 	var cab_w := cab_h * cab_aspect
 	var total_w := cab_w * (1.0 + right_frac)
 	var start_x := maxf(2.0, (w - total_w) * 0.28)
-	var start_y := pill_over + (avail_h - cab_h) * 0.5
+	var start_y := top_space + (avail_h - cab_h) * 0.5
 
 	_cabinet_rect = Rect2(start_x, start_y, cab_w, cab_h)
 	_window_rect = Rect2(start_x + cab_w * 0.1672, start_y + cab_h * 0.1407, cab_w * 0.6624, cab_h * 0.4291)
@@ -465,6 +485,9 @@ func _draw_cabinet_overlay(cv: CanvasItem) -> void:
 		sb.set_corner_radius_all(12)
 		cv.draw_style_box(sb, _cabinet_rect)
 
+	if props_visible:
+		_draw_paper_props(cv)
+
 	# Yellow Spin Cost Pill (-1 / -1) straddling the top beam cleanly over cabinet overlay
 	var pill_tex := _get_ui_tex("ui_spin_cost_pill")
 	var pill_w := cab_w * 0.48
@@ -483,6 +506,112 @@ func _draw_cabinet_overlay(cv: CanvasItem) -> void:
 		psb.set_corner_radius_all(14)
 		cv.draw_style_box(psb, pill_r)
 	_draw_spin_cost_contents_on(cv, pill_r)
+
+func _draw_paper_props(cv: CanvasItem) -> void:
+	# Work in the painted cabinet's native coordinates. All props share its scale,
+	# while the controls and the clipping rectangle remain in board coordinates.
+	var basis := Transform2D(0.0, _cabinet_rect.position).scaled_local(_cabinet_rect.size / Vector2(529, 720))
+	var nod := sin(PI * clampf(_lever_anim_t / 0.52, 0.0, 1.0))
+	cv.draw_set_transform_matrix(basis.translated_local(Vector2(89, 41)).rotated_local(nod * 0.13))
+	_draw_cutout(cv, "02-brush-crow", Vector2.ZERO, 128.0)
+	cv.draw_set_transform_matrix(basis)
+	if tray_empty:
+		_draw_tray_sketch(cv)
+	_draw_brush_pot(cv, basis.translated_local(Vector2(-32, 696)))
+	cv.draw_set_transform_matrix(basis)
+	_draw_cutout(cv, "07-sketchbooks", Vector2(66, 789), 145.0)
+	_draw_cutout(cv, "01-ink-cat", Vector2(46, 734), 112.0)
+	_draw_cutout(cv, "05-milk-ink-quill", Vector2(179, 769), 78.0)
+	_draw_cutout(cv, "06-pigment-chest", Vector2(478, 769), 132.0)
+	_draw_sample_paper(cv)
+	cv.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+func _draw_cutout(cv: CanvasItem, asset: String, foot: Vector2, width: float) -> void:
+	var tex := _get_ui_tex("popup/" + asset)
+	if tex == null:
+		return
+	var extent := tex.get_size() * (width / tex.get_width())
+	var rect := Rect2(foot - Vector2(width * 0.5, extent.y), extent)
+	var shade := Color(0.27, 0.13, 0.06, 0.18)
+	_draw_contact(cv, foot - Vector2(0, width * 0.06), width)
+	cv.draw_texture_rect(tex, Rect2(rect.position + Vector2(7, 4), extent), false, shade)
+	cv.draw_texture_rect(tex, rect, false)
+
+func _draw_contact(cv: CanvasItem, foot: Vector2, width: float) -> void:
+	for i in range(3):
+		var scale_by := width * (1.0 - i * 0.18)
+		var xform := Transform2D(0.0, foot + Vector2(width * 0.10, 0)).scaled_local(Vector2.ONE * scale_by)
+		cv.draw_colored_polygon(xform * _shadow_oval, Color(0.32, 0.15, 0.06, 0.11))
+
+func _draw_tray_sketch(cv: CanvasItem) -> void:
+	var pencil := Color(0.42, 0.24, 0.13, 0.56)
+	var paper := PackedVector2Array([Vector2(145, 591), Vector2(181, 592), Vector2(187, 589),
+		Vector2(353, 588), Vector2(369, 591), Vector2(366, 610), Vector2(370, 618),
+		Vector2(365, 647), Vector2(305, 649), Vector2(298, 646), Vector2(150, 650),
+		Vector2(145, 633), Vector2(149, 627)])
+	cv.draw_colored_polygon(paper, Color(1.0, 0.97, 0.88, 0.74))
+	cv.draw_polyline(paper, Color(0.6, 0.39, 0.18, 0.23), 1.2, true)
+	for x in [220, 294]:
+		var p := Vector2(x, 620)
+		cv.draw_polyline(PackedVector2Array([p + Vector2(0, -18), p + Vector2(-10, -2),
+			p + Vector2(-11, 5), p + Vector2(-8, 11), p + Vector2(-2, 14), p + Vector2(5, 13),
+			p + Vector2(10, 9), p + Vector2(11, 3), p + Vector2(8, -4), p + Vector2(0, -18)]), pencil, 1.6, true)
+		cv.draw_arc(p + Vector2(0, 3), 7.2, 1.7, 3.0, 8, pencil, 1.3, true)
+	cv.draw_line(Vector2(249, 620), Vector2(265, 619), pencil, 1.6, true)
+	cv.draw_line(Vector2(257, 612), Vector2(257, 628), pencil, 1.6, true)
+
+func _draw_brush_pot(cv: CanvasItem, base: Transform2D) -> void:
+	var ink := Color("#51311f")
+	var paint := [Color("#ed7360"), Color("#4298aa"), Color("#edb442")]
+	var tilt := sin(PI * clampf(_lever_anim_t / 0.46, 0.0, 1.0)) * 0.085
+	for i in range(3):
+		var brush := base.translated_local(Vector2((i - 1) * 8, 3)).rotated_local((i - 1) * 0.24 + tilt - 0.05)
+		cv.draw_set_transform_matrix(brush)
+		var tip := Vector2(0, -67 if i == 1 else -52)
+		cv.draw_line(Vector2.ZERO, tip, ink, 9.0, true)
+		cv.draw_line(Vector2.ZERO, tip, paint[i], 5.0, true)
+		cv.draw_line(tip, tip + Vector2(0, 14), Color("#f0d6a0"), 6.0, true)
+		var bristles := PackedVector2Array([tip + Vector2(-5, 0), tip + Vector2(-7, -10),
+			tip + Vector2(-3, -20), tip + Vector2(1, -29), tip + Vector2(6, -12),
+			tip + Vector2(5, -4), tip + Vector2(4, 0)])
+		cv.draw_colored_polygon(bristles, paint[i].darkened(0.18))
+		bristles.append(bristles[0])
+		cv.draw_polyline(bristles, ink, 2.0, true)
+		cv.draw_line(tip + Vector2(-3, -5), tip + Vector2(-1, -18), Color("#f9d998"), 1.4, true)
+	cv.draw_set_transform_matrix(base)
+	var pot := PackedVector2Array([Vector2(-22, -3), Vector2(22, -3), Vector2(24, 2),
+		Vector2(19, 8), Vector2(26, 28), Vector2(25, 48), Vector2(18, 58),
+		Vector2(-12, 60), Vector2(-23, 54), Vector2(-26, 38), Vector2(-23, 20),
+		Vector2(-18, 7), Vector2(-23, 3)])
+	_draw_contact(cv, Vector2(0, 58), 60.0)
+	cv.draw_colored_polygon(pot, Color("#f4d9a6"))
+	pot.append(pot[0])
+	cv.draw_polyline(pot, Color("#fff3d7"), 7.5, true)
+	cv.draw_polyline(pot, ink, 2.3, true)
+	cv.draw_line(Vector2(-18, 6), Vector2(19, 6), ink, 1.7, true)
+	cv.draw_polyline(PackedVector2Array([Vector2(-12, 12), Vector2(-18, 30), Vector2(-16, 44)]), Color("#fff1cc"), 4.5, true)
+	for i in range(3):
+		var dab := Vector2(-9 + i * 9, 22 + i * 11)
+		cv.draw_line(dab, dab + Vector2(6, -5), paint[i], 7.0, true)
+		cv.draw_circle(dab + Vector2(9, -10), 2.1, paint[i])
+
+func _draw_sample_paper(cv: CanvasItem) -> void:
+	var card := PackedVector2Array([Vector2(520, 711), Vector2(575, 701), Vector2(563, 759),
+		Vector2(549, 773), Vector2(500, 769)])
+	_draw_contact(cv, Vector2(535, 770), 74.0)
+	cv.draw_colored_polygon(card, Color("#ffedc8"))
+	card.append(card[0])
+	cv.draw_polyline(card, Color("#764427"), 1.8, true)
+	cv.draw_polyline(PackedVector2Array([Vector2(549, 773), Vector2(550, 758), Vector2(563, 759)]), Color("#925b32"), 1.5, true)
+	var t := smoothstep(0.0, 1.0, _ink_progress) if _fresh_sample else 1.0
+	for i in range(mini(2, ari_samples.size())):
+		var color := GameData.get_color_hex(ari_samples[i])
+		var start := Vector2(525, 729) + Vector2(-6, 20) * i
+		for j in range(4):
+			var a := start + Vector2(-2 * j + j % 2 * 4, j * 3)
+			var b := a + Vector2(31 + j % 3 * 2, -8) * t
+			cv.draw_line(a, b, color.lerp(Color("#aa6838"), 0.32), 5.0, true)
+			cv.draw_line(a, b, color.lightened(0.07 * j), 4.0, true)
 
 func _draw_reels_contents(cv: CanvasItem) -> void:
 	if _reels_rect.size.x < 20.0 or _reels_rect.size.y < 20.0:
@@ -535,9 +664,10 @@ func _draw_reels_contents(cv: CanvasItem) -> void:
 				var b := _cell_rect(int(lk[1])).get_center() - clip_pos
 				var lc: Color = lk[2]
 				lc.a = 0.78
-				cv.draw_line(a, b, lc, 2.6)
+				var tip := a.lerp(b, smoothstep(0.0, 1.0, _ink_progress))
+				cv.draw_line(a, tip, lc, 2.6, true)
 				cv.draw_circle(a, 3.5, lc)
-				cv.draw_circle(b, 3.5, lc)
+				cv.draw_circle(tip, 3.5, lc)
 
 func _draw_card_tile_on(cv: CanvasItem, tile: Rect2, card: Dictionary, sym: Dictionary, is_swap: bool, is_hl: bool, show_overlays: bool, idx: int, font: Font) -> void:
 	var sid := String(card["id"])
