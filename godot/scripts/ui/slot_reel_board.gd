@@ -698,7 +698,12 @@ func _draw_card_tile_on(cv: CanvasItem, tile: Rect2, card: Dictionary, sym: Dict
 
 	var badge := ""
 	if int(card.get("progress", 0)) > 0:
-		badge = "%d/3" % int(card["progress"]) if sid == "s39_blueprint" or sid == "s19_sketchbook" else "+%d" % int(card["progress"])
+		if sid == "s39_blueprint" or sid == "s19_sketchbook":
+			badge = "%d/3" % int(card["progress"])
+		elif sid == "s16_lockbox":
+			badge = "%d/2" % int(card["progress"])
+		else:
+			badge = "+%d" % int(card["progress"])
 	elif int(card.get("timer", -1)) > 0:
 		badge = "%dT" % int(card["timer"])
 	elif int(card.get("permanent_bonus", 0)) > 0:

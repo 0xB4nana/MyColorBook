@@ -81,7 +81,7 @@ const SYMBOLS := {
 	# 31 Familiar Real-World Objects, Art Tools, Bags & Animals
 	"s13_painter": {"code": "S13", "name": "Painter", "lbal": "chef", "rarity": "C", "group": "human", "desc": "Reads 8 adjacent swatches to drop a mixing recipe."},
 	"s14_palette": {"code": "S14", "name": "Palette", "lbal": "farmer", "rarity": "C", "group": "tool", "desc": "Adj. >=2 basic colors: +1 lowest ink/pair (max +2) & +8% recipe drop."},
-	"s15_key": {"code": "S15", "name": "Paint Key", "lbal": "key", "rarity": "C", "group": "tool", "desc": "Opens adj. Lockbox (S16), Satchel (S23) or Chest (S43), then leaves."},
+	"s15_key": {"code": "S15", "name": "Paint Key", "lbal": "key", "rarity": "C", "group": "tool", "desc": "Opens adj. Lockbox, Satchel or Paint Chest, then leaves."},
 	"s16_lockbox": {"code": "S16", "name": "Lockbox", "lbal": "lockbox", "rarity": "C", "group": "container", "desc": "+1 ink every 2 spins. When unlocked: +4 ink then leaves deck."},
 	"s17_dog": {"code": "S17", "name": "Scout Pup", "lbal": "dog", "rarity": "C", "group": "animal", "desc": "Adj. human +1 basic ink. Adj. Blue: marks Thieves (+15% dmg taken)."},
 	"s18_trowel": {"code": "S18", "name": "Trowel", "lbal": "miner", "rarity": "C", "group": "tool", "desc": "Adj. White/Black: heals weakest wall 10% & -12% wall dmg taken 15s."},
@@ -89,34 +89,34 @@ const SYMBOLS := {
 	"s20_seed": {"code": "S20", "name": "Ink Seed", "lbal": "seed", "rarity": "C", "group": "nature", "desc": "Adj. Bucket blooms into Color Flower (+2 ink/spin), or 2 turns adj. color."},
 	"s21_crayon_box": {"code": "S21", "name": "Crayon Box", "lbal": "wildcard", "rarity": "U", "group": "tool", "desc": "Wild Common swatch for Painter, +1 ink & logs Sketchbook page."},
 	"s22_lamp": {"code": "S22", "name": "Desk Lamp", "lbal": "light_bulb", "rarity": "U", "group": "tool", "uses": 5, "desc": "x2 adj. Swatch output & +12% recipe drop (burns out after 5 uses)."},
-	"s23_satchel": {"code": "S23", "name": "Satchel", "lbal": "reroll_capsule", "rarity": "U", "group": "container", "timer": 3, "desc": "After 3 turns or Key: +1 Reroll (guarantees U+), +1 Black/White, leaves."},
+	"s23_satchel": {"code": "S23", "name": "Satchel", "lbal": "reroll_capsule", "rarity": "U", "group": "container", "timer": 3, "desc": "After 3 turns or Key: +1 Reroll (guarantees UnCommon+), +1 Black/White, leaves."},
 	"s24_bucket": {"code": "S24", "name": "Paint Bucket", "lbal": "rain", "rarity": "U", "group": "tool", "desc": "Blooms Seeds instantly, x2 adj. Flowers, +10% Painter recipe rate."},
 	"s25_pouch": {"code": "S25", "name": "Ink Pouch", "lbal": "pinata", "rarity": "U", "group": "container", "desc": "Adj. Swatch: Collector +25% speed. Erased/Unlocked drops +3 ink."},
 	"s26_soap": {"code": "S26", "name": "Color Soap", "lbal": "bar_of_soap", "rarity": "U", "group": "tool", "timer": 3, "desc": "Spawns 1 Ink Bubble/spin, +20% Orange AoE next wave (lasts 3 spins)."},
 	"s27_eraser": {"code": "S27", "name": "Eraser", "lbal": "removal_capsule", "rarity": "U", "group": "tool", "desc": "Erases adj. Pouch/Oyster/spare symbol for +2 lowest ink."},
 	"s28_roller": {"code": "S28", "name": "Paint Roller", "lbal": "chef", "rarity": "U", "group": "tool", "desc": "Adj. White & Red: slows gate enemies 20%; adj. UnCommon +1 parent ink."},
-	"s29_magpie": {"code": "S29", "name": "Magpie", "lbal": "magpie", "rarity": "U", "group": "animal", "desc": "Eats -1 ink/spin; every 4 spins brings 1 U/R Recipe + 4 lowest ink."},
+	"s29_magpie": {"code": "S29", "name": "Magpie", "lbal": "magpie", "rarity": "U", "group": "animal", "desc": "Eats -1 ink/spin; every 4 spins brings 1 UnCommon/Rare Recipe + 4 lowest ink."},
 	"s30_goldfish": {"code": "S30", "name": "Goldfish", "lbal": "goldfish", "rarity": "C", "group": "animal", "desc": "+1 Blue adj. Bucket. Pops adj. Bubble: +3 ink & slows Thieves 25%."},
-	"s31_milk": {"code": "S31", "name": "Milk Bottle", "lbal": "milk", "rarity": "C", "group": "tool", "desc": "+1 lowest ink (+1 White adj. Palette). Cat S42 drinks for +1 perm."},
-	"s32_bee": {"code": "S32", "name": "Ink Bee", "lbal": "bee", "rarity": "U", "group": "animal", "desc": "x2 adj. Flowers & Yellow/Green swatches. B02 & Grn/Trq prioritize Thieves."},
+	"s31_milk": {"code": "S31", "name": "Milk Bottle", "lbal": "milk", "rarity": "C", "group": "tool", "desc": "+1 lowest ink (+1 White adj. Palette). Ink Cat drinks for +1 perm."},
+	"s32_bee": {"code": "S32", "name": "Ink Bee", "lbal": "bee", "rarity": "U", "group": "animal", "desc": "x2 adj. Flowers & Yellow/Green swatches. Archery & Green/Teal prioritize Thieves."},
 	"s33_oyster": {"code": "S33", "name": "Teal Oyster", "lbal": "oyster", "rarity": "R", "group": "animal", "desc": "25% gives +1 White/Blue; if erased drops +1 Teal. Buffs freeze +25%."},
-	"s34_flute": {"code": "S34", "name": "Story Flute", "lbal": "beastmaster", "rarity": "R", "group": "tool", "desc": "x2 all adj. Animals & +20% B03 Cavalry attack speed next wave."},
-	"s35_wand": {"code": "S35", "name": "Color Wand", "lbal": "witch", "rarity": "R", "group": "magic", "desc": "x2 Painter/Palette/Eraser/Cat, +15% R/Rainbow drop, unlocks chests & +25% Zap."},
-	"s36_crystal_prism": {"code": "S36", "name": "Crystal Prism", "lbal": "sun", "rarity": "RAINBOW", "group": "magic", "desc": "x2 all 8 surrounding cells & +25% range, +15% speed for T12/T12b."},
-	"s37_builder": {"code": "S37", "name": "Builder", "lbal": "miner", "rarity": "C", "group": "human", "desc": "Adj. >=2 Tower/Barracks symbols: Draft 1/3 card to Bench. Opens chests."},
-	"s38_researcher": {"code": "S38", "name": "Researcher", "lbal": "rarity_capsule", "rarity": "U", "group": "human", "desc": "Adj. Blueprint (S39) gains +1/3; at 3/3 unlocks next eligible building."},
-	"s39_blueprint": {"code": "S39", "name": "Blueprint", "lbal": "time_capsule", "rarity": "C", "group": "tool", "desc": "Stores research 0/3 -> 3/3 adj. S38, reusable across unlocks."},
+	"s34_flute": {"code": "S34", "name": "Story Flute", "lbal": "beastmaster", "rarity": "R", "group": "tool", "desc": "x2 all adj. Animals & +20% Cavalry attack speed next wave."},
+	"s35_wand": {"code": "S35", "name": "Color Wand", "lbal": "witch", "rarity": "R", "group": "magic", "desc": "x2 Painter/Palette/Eraser/Cat, +15% Rare/Rainbow drop, unlocks chests & +25% Zap."},
+	"s36_crystal_prism": {"code": "S36", "name": "Crystal Prism", "lbal": "sun", "rarity": "RAINBOW", "group": "magic", "desc": "x2 all 8 surrounding cells & +25% range, +15% speed for Prism & Tri-Color Spire."},
+	"s37_builder": {"code": "S37", "name": "Builder", "lbal": "miner", "rarity": "C", "group": "human", "desc": "Adj. >=2 Build Plans: 50/50 Tower or Barracks draft to Bench. Opens chests."},
+	"s38_researcher": {"code": "S38", "name": "Researcher", "lbal": "rarity_capsule", "rarity": "U", "group": "human", "desc": "Adj. Blueprint +1/3 unlock; adj. Build Plan rolls high-tier Tower/Barracks by discovered colors."},
+	"s39_blueprint": {"code": "S39", "name": "Blueprint", "lbal": "time_capsule", "rarity": "C", "group": "tool", "desc": "Stores research 0/3 -> 3/3 adj. Researcher, reusable across unlocks."},
 	"s40_color_die": {"code": "S40", "name": "Color Die", "lbal": "five_sided_die", "rarity": "C", "group": "tool", "desc": "Rolls 1-3 random Red/Yellow/Blue ink. Rolling 3 adds +1 Black or White."},
 	"s41_blank_paper": {"code": "S41", "name": "Blank Page", "lbal": "void_stone", "rarity": "U", "group": "tool", "desc": "+1 lowest basic ink per adj. empty slot (max +3/spin)."},
-	"s42_cat": {"code": "S42", "name": "Ink Cat", "lbal": "cat", "rarity": "R", "group": "animal", "desc": "Drinks adj. Milk (S31) to gain perm +1 ink/spin & +10% Nami damage."},
+	"s42_cat": {"code": "S42", "name": "Ink Cat", "lbal": "cat", "rarity": "R", "group": "animal", "desc": "Drinks adj. Milk Bottle to gain perm +1 ink/spin & +10% Nami damage."},
 	"s43_paint_chest": {"code": "S43", "name": "Paint Chest", "lbal": "safe", "rarity": "R", "group": "container", "desc": "Opened by Key/Builder/Wand: drops +2 UnCommon ink or 1 Rare recipe."},
-	# 4 Tiered Tower Symbols + 2 Tiered Barracks Symbols
-	"sym_tower_c": {"code": "TC", "name": "Tower (C)", "lbal": "tower_c", "rarity": "C", "group": "tower_sym", "tier": "C", "desc": "Adj. Builder + >=1 Tower symbol: Draft 1/3 Common Tower."},
-	"sym_tower_u": {"code": "TU", "name": "Tower (U)", "lbal": "tower_u", "rarity": "U", "group": "tower_sym", "tier": "U", "desc": "Adj. Builder + >=1 Tower symbol: higher UnCommon Tower odds."},
-	"sym_tower_r": {"code": "TR", "name": "Tower (R)", "lbal": "tower_r", "rarity": "R", "group": "tower_sym", "tier": "R", "desc": "Adj. Builder + >=1 Tower symbol: unlocks Rare Tower odds."},
-	"sym_tower_rainbow": {"code": "TP", "name": "Tower (Prism)", "lbal": "tower_p", "rarity": "RAINBOW", "group": "tower_sym", "tier": "RAINBOW", "desc": "Adj. Builder + >=1 Tower symbol: chance to draft T12 Prism Tower."},
-	"sym_barracks_u": {"code": "BU", "name": "Barracks (U)", "lbal": "barracks_u", "rarity": "U", "group": "barracks_sym", "tier": "U", "desc": "Adj. Builder + >=1 Barracks symbol: Draft 1/3 UnCommon Barracks."},
-	"sym_barracks_r": {"code": "BR", "name": "Barracks (R)", "lbal": "barracks_r", "rarity": "R", "group": "barracks_sym", "tier": "R", "desc": "Adj. Builder + >=1 Barracks symbol: unlocks Rare Barracks odds."},
+	# 4 Unified Split Build Plan Symbols (Half-Tower / Half-Barracks) + Legacy non-draftable IDs
+	"sym_tower_c": {"code": "BC", "name": "Build Plan", "lbal": "tower_c", "rarity": "C", "group": "tower_sym", "tier": "C", "desc": "50/50 Tower or Barracks adj. Builder; adj. Researcher boosts high-tier odds by unlocked colors."},
+	"sym_tower_u": {"code": "BU", "name": "Build Plan", "lbal": "tower_u", "rarity": "U", "group": "tower_sym", "tier": "U", "desc": "50/50 Tower or Barracks adj. Builder; adj. Researcher raises UnCommon/Rare odds by unlocked colors."},
+	"sym_tower_r": {"code": "BR", "name": "Build Plan", "lbal": "tower_r", "rarity": "R", "group": "tower_sym", "tier": "R", "desc": "50/50 Tower or Barracks adj. Builder; adj. Researcher unlocks strong Rare odds by unlocked colors."},
+	"sym_tower_rainbow": {"code": "BP", "name": "Build Plan", "lbal": "tower_p", "rarity": "RAINBOW", "group": "tower_sym", "tier": "RAINBOW", "desc": "50/50 Tower or Barracks adj. Builder; adj. Researcher grants Prism & Rare building odds."},
+	"sym_barracks_u": {"code": "BU", "name": "Barracks", "lbal": "barracks_u", "rarity": "U", "group": "barracks_sym", "tier": "U", "draftable": false, "desc": "Legacy Barracks symbol (merged into Build Plan)."},
+	"sym_barracks_r": {"code": "BR", "name": "Barracks", "lbal": "barracks_r", "rarity": "R", "group": "barracks_sym", "tier": "R", "draftable": false, "desc": "Legacy Barracks symbol (merged into Build Plan)."},
 	# Runtime Tokens (Non-draftable)
 	"tok_flower": {"code": "FL", "name": "Color Flower", "lbal": "flower", "rarity": "U", "group": "token", "draftable": false, "desc": "Bloomed from Seed: +2 matching ink, x2 by Bucket & Bee."},
 	"tok_bubble": {"code": "BB", "name": "Ink Bubble", "lbal": "bubble", "rarity": "C", "group": "token", "timer": 3, "draftable": false, "desc": "From Soap (3 spins): +1 ink/spin, big bonus when eaten by Goldfish."},
@@ -128,7 +128,7 @@ const RELICS := {
 	"r03": {"code": "R03", "name": "Print Loupe", "lbal": "magnifying_glass", "rarity": "C", "desc": "All Painter recipe drop attempts +8% success rate (max 95%)."},
 	"r04": {"code": "R04", "name": "Ink Curtain", "lbal": "shield", "rarity": "C", "desc": "First 15s of each wave, all 4 fortress walls take 15% less damage."},
 	"r05": {"code": "R05", "name": "Satchel Strap", "lbal": "bag", "rarity": "C", "desc": "Collector House gains +1 parallel runner and +15% move speed."},
-	"r06": {"code": "R06", "name": "Sketch Drawer", "lbal": "drawer", "rarity": "C", "desc": "After 3 skipped Symbol drafts, next draft offers 4 choices (U+ guaranteed)."},
+	"r06": {"code": "R06", "name": "Sketch Drawer", "lbal": "drawer", "rarity": "C", "desc": "After 3 skipped Symbol drafts, next draft offers 4 choices (UnCommon+ guaranteed)."},
 	"r07": {"code": "R07", "name": "Trail Map", "lbal": "map", "rarity": "C", "desc": "Spawned Thieves are marked and take +10% damage for 10s."},
 	"r08": {"code": "R08", "name": "Brush Case", "lbal": "case", "rarity": "C", "desc": "First draft of each cycle reserves 1 slot for Painter or Researcher."},
 	"r09": {"code": "R09", "name": "Paper Pin", "lbal": "pin", "rarity": "U", "desc": "Each PREP, pin 1 cell in place on the 4x5 grid for next spin."},
@@ -147,8 +147,8 @@ const RELICS := {
 	"r22": {"code": "R22", "name": "Recovery Roster", "lbal": "roster", "rarity": "R", "desc": "Collectors prioritize highest-tier ink and resist 50% carry slow."},
 	"r23": {"code": "R23", "name": "Wall Seal", "lbal": "seal", "rarity": "R", "desc": "Each ink recovery shields lowest HP wall for 12% max HP (6s CD)."},
 	"r24": {"code": "R24", "name": "Color Telescope", "lbal": "telescope", "rarity": "RAINBOW", "desc": "Once/cycle: treat ALL 20 grid cells as adjacent for 1 spin."},
-	"r25": {"code": "R25", "name": "Research Loupe", "lbal": "loupe", "rarity": "U", "desc": "S38+S39 gains +2/3 progress/adj.; unlocks grant 1 free card to Bench."},
-	"r26": {"code": "R26", "name": "Golden Mallet", "lbal": "mallet", "rarity": "R", "desc": "Builder drafts 1/3 with 1 adj. Tower symbol; >=2 gives 1/4 high-tier odds."},
+	"r25": {"code": "R25", "name": "Research Loupe", "lbal": "loupe", "rarity": "U", "desc": "Researcher + Blueprint gains +2/3 progress/adj.; unlocks grant 1 free card to Bench."},
+	"r26": {"code": "R26", "name": "Golden Mallet", "lbal": "mallet", "rarity": "R", "desc": "Builder drafts 1/3 with 1 adj. Build Plan; >=2 gives 1/4 high-tier odds."},
 	"r27": {"code": "R27", "name": "Dual-Color Palette", "lbal": "palette_relic", "rarity": "R", "desc": "Merging towers refunds 1 invested ink and boosts Resonance +15% -> +25%."},
 	"r28": {"code": "R28", "name": "Sanctuary Crest", "lbal": "crest", "rarity": "U", "desc": "Barracks star-up +20% Skill roll chance & +1 free Skill Reroll/cycle."},
 }
@@ -279,6 +279,26 @@ static func get_unlocked_barracks_of_tier(unlocked_barracks: Dictionary, tier: S
 		if String(BARRACKS[bid]["tier"]) == tier and bool(unlocked_barracks.get(bid, false)):
 			out.append(bid)
 	return out
+
+static func get_building_color_reqs(kind: String, item_id: String) -> Array[String]:
+	var reqs: Array[String] = []
+	if kind == "barracks":
+		var bdef: Dictionary = BARRACKS.get(item_id, {})
+		for uc in bdef.get("unlock_colors", []):
+			var cs := String(uc)
+			if not reqs.has(cs):
+				reqs.append(cs)
+	else:
+		var tdef: Dictionary = TOWERS.get(item_id, {})
+		var main_c := String(tdef.get("color", ""))
+		if main_c != "" and not reqs.has(main_c):
+			reqs.append(main_c)
+		var cost_map: Dictionary = tdef.get("cost", {})
+		for ck in cost_map.keys():
+			var cs2 := String(ck)
+			if not reqs.has(cs2):
+				reqs.append(cs2)
+	return reqs
 
 static func get_builder_pair_weights(tiers: Array, has_r26: bool = false) -> Dictionary:
 	# Determines rarity weights for each slot in the 1/3 (or 1/4 with R26) Draft

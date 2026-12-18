@@ -20,6 +20,84 @@ const COL_PURPLE := Color("#9333ea")
 static var _body_font: Font = null
 static var _display_font: Font = null
 static var _fonts_loaded: bool = false
+static var _icon_rules: Array = []
+
+static func _ensure_icon_rules() -> void:
+	if not _icon_rules.is_empty():
+		return
+	var specs: Array = [
+		["\\bBuild Plans?\\b", "res://assets_zine/symbols/sym_tower_c.png"],
+		["\\bPaint Chests?\\b", "res://assets_zine/symbols/s43_paint_chest.png"],
+		["\\bPaint Keys?\\b|\\bKey\\b", "res://assets_zine/symbols/s15_key.png"],
+		["\\bPaint Buckets?\\b|\\bBuckets?\\b", "res://assets_zine/symbols/s24_bucket.png"],
+		["\\bPaint Rollers?\\b", "res://assets_zine/symbols/s28_roller.png"],
+		["\\bLockbox(?:es)?\\b", "res://assets_zine/symbols/s16_lockbox.png"],
+		["\\bSatchels?\\b", "res://assets_zine/symbols/s23_satchel.png"],
+		["\\bPainters?\\b", "res://assets_zine/symbols/s13_painter.png"],
+		["\\bPalettes?\\b", "res://assets_zine/symbols/s14_palette.png"],
+		["\\bBuilders?\\b", "res://assets_zine/symbols/s37_builder.png"],
+		["\\bResearchers?\\b", "res://assets_zine/symbols/s38_researcher.png"],
+		["\\bBlueprints?\\b", "res://assets_zine/symbols/s39_blueprint.png"],
+		["\\bCrayon Box\\b|\\bCrayon\\b", "res://assets_zine/symbols/s21_crayon_box.png"],
+		["\\bDesk Lamp\\b", "res://assets_zine/symbols/s22_lamp.png"],
+		["\\bInk Pouch(?:es)?\\b|\\bPouch\\b", "res://assets_zine/symbols/s25_pouch.png"],
+		["\\bColor Soap\\b|\\bSoap\\b", "res://assets_zine/symbols/s26_soap.png"],
+		["\\bErasers?\\b", "res://assets_zine/symbols/s27_eraser.png"],
+		["\\bGoldfish\\b", "res://assets_zine/symbols/s30_goldfish.png"],
+		["\\bMilk Bottle\\b|\\bMilk\\b", "res://assets_zine/symbols/s31_milk.png"],
+		["\\bInk Bee\\b|\\bBee\\b", "res://assets_zine/symbols/s32_bee.png"],
+		["\\bTeal Oyster\\b|\\bOyster\\b", "res://assets_zine/symbols/s33_oyster.png"],
+		["\\bColor Wand\\b|\\bWand\\b", "res://assets_zine/symbols/s35_wand.png"],
+		["\\bCrystal Prism\\b|\\bPrism Spire\\b|\\bPrism\\b", "res://assets_zine/symbols/s36_crystal_prism.png"],
+		["\\bInk Cat\\b|\\bCat\\b", "res://assets_zine/symbols/s42_cat.png"],
+		["\\bInk Seeds?\\b|\\bSeeds?\\b", "res://assets_zine/symbols/s20_seed.png"],
+		["\\bColor Flowers?\\b|\\bFlowers?\\b", "res://assets_zine/symbols/tok_flower.png"],
+		["\\bInk Bubbles?\\b|\\bBubbles?\\b", "res://assets_zine/symbols/tok_bubble.png"],
+		["\\bSketchbook\\b", "res://assets_zine/symbols/s19_sketchbook.png"],
+		["\\bArchery\\b", "res://assets_zine/barracks/b02_archery.png"],
+		["\\bCavalry\\b", "res://assets_zine/barracks/b03_stable.png"],
+		["\\bNami\\b", "res://assets_zine/units/nami.png"],
+		["\\bAri\\b", "res://assets_zine/units/ari.png"],
+		["\\bThieves\\b|\\bThief\\b", "res://assets_zine/units/e06_thief.png"],
+		["\\bSky Blue\\b|\\bBlue\\b", "res://assets_zine/symbols/s03_sky_blue.png"],
+		["\\bRed\\b", "res://assets_zine/symbols/s01_red.png"],
+		["\\bYellow\\b|\\bYel\\b", "res://assets_zine/symbols/s02_yellow.png"],
+		["\\bBlack\\b|\\bBlk\\b", "res://assets_zine/symbols/s04_black.png"],
+		["\\bWhite\\b|\\bWht\\b", "res://assets_zine/symbols/s05_white.png"],
+		["\\bOrange\\b|\\bOrg\\b", "res://assets_zine/ui/ink_orange.png"],
+		["\\bGreen\\b|\\bGrn\\b", "res://assets_zine/ui/ink_green.png"],
+		["\\bPurple\\b|\\bPrp\\b", "res://assets_zine/ui/ink_purple.png"],
+		["\\bBrown\\b", "res://assets_zine/ui/ink_brown.png"],
+		["\\bTurquoise\\b|\\bTeal\\b|\\bTrq\\b", "res://assets_zine/ui/ink_turquoise.png"],
+		["\\bMagenta\\b", "res://assets_zine/ui/ink_magenta.png"],
+	]
+	for sp in specs:
+		var pat := String(sp[0])
+		var path := String(sp[1])
+		if not ResourceLoader.exists(path):
+			continue
+		var rx := RegEx.new()
+		if rx.compile("(?i)" + pat) == OK:
+			_icon_rules.append({"rx": rx, "path": path})
+
+static func iconize_bbcode(raw: String, icon_px: int = 16) -> String:
+	_ensure_icon_rules()
+	var s := raw.replace("[", "[lb]").replace("]", "[rb]")
+	var tokens: Array[String] = []
+	for rule in _icon_rules:
+		var rx: RegEx = rule["rx"]
+		var path := String(rule["path"])
+		var matches := rx.search_all(s)
+		if matches.is_empty():
+			continue
+		for mi in range(matches.size() - 1, -1, -1):
+			var m: RegExMatch = matches[mi]
+			var tok_idx := tokens.size()
+			tokens.append("[img=%dx%d]%s[/img]" % [icon_px, icon_px, path])
+			s = s.substr(0, m.get_start()) + ("@@IC_%d@@" % tok_idx) + s.substr(m.get_end())
+	for ti in range(tokens.size()):
+		s = s.replace("@@IC_%d@@" % ti, tokens[ti])
+	return s
 
 static func _ensure_fonts() -> void:
 	if _fonts_loaded:

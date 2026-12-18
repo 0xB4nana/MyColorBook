@@ -140,6 +140,141 @@ static func roll_builder_barracks_draft(adj_tiers: Array, unlocked_barracks: Dic
 			out.append(cand)
 	return out
 
+static func roll_builder_building_draft(adj_tiers: Array, unlocked_towers: Dictionary, unlocked_barracks: Dictionary, has_r26: bool, rng: RandomNumberGenerator) -> Array:
+	var weights := GameData.get_builder_pair_weights(adj_tiers, has_r26)
+	var target_count := 4 if (has_r26 and adj_tiers.size() >= 2) else 3
+	var t_pools := {}
+	var t_weights := {}
+	var b_pools := {}
+	var b_weights := {}
+	for t in GameData.RARITY_ORDER:
+		var tp := GameData.get_unlocked_towers_of_tier(unlocked_towers, t)
+		t_pools[t] = tp
+		t_weights[t] = float(weights.get(t, 0.0)) if not tp.is_empty() else 0.0
+		var bp := GameData.get_unlocked_barracks_of_tier(unlocked_barracks, t)
+		b_pools[t] = bp
+		b_weights[t] = float(weights.get(t, 0.0)) if not bp.is_empty() else 0.0
+
+	var out: Array = []
+	var picked_keys := {}
+	var guard := 0
+	while out.size() < target_count and guard < 120:
+		guard += 1
+		var rem_t: Array = []
+		var rem_b: Array = []
+		for t in GameData.RARITY_ORDER:
+			for tid in t_pools[t]:
+				if not picked_keys.has("tower:" + String(tid)):
+					rem_t.append(tid)
+			for bid in b_pools[t]:
+				if not picked_keys.has("barracks:" + String(bid)):
+					rem_b.append(bid)
+		if rem_t.is_empty() and rem_b.is_empty():
+			break
+		var pick_tower := (rng.randf() < 0.5) if (not rem_t.is_empty() and not rem_b.is_empty()) else (not rem_t.is_empty())
+		var kind := "tower" if pick_tower else "barracks"
+		var k_pools := t_pools if pick_tower else b_pools
+		var k_w := t_weights if pick_tower else b_weights
+		var tier := _pick_weighted_tier(k_w, rng)
+		var pool: Array = []
+		for cid in k_pools.get(tier, []):
+			if not picked_keys.has(kind + ":" + String(cid)):
+				pool.append(cid)
+		if pool.is_empty():
+			pool = rem_t if pick_tower else rem_b
+		if pool.is_empty():
+			continue
+		var cand := String(pool[rng.randi_range(0, pool.size() - 1)])
+		picked_keys[kind + ":" + cand] = true
+		out.append({"kind": kind, "id": cand})
+	return out
+
+static func roll_researcher_building_draft(adj_tiers: Array, discovered_colors: Dictionary, has_r25: bool, rng: RandomNumberGenerator) -> Dictionary:
+	var t_cands: Array = []
+	for tid in GameData.TOWERS.keys():
+		var tdef: Dictionary = GameData.TOWERS[tid]
+		if not bool(tdef.get("draftable", true)) or String(tdef.get("tier", "C")) == "C":
+			continue
+		var reqs := GameData.get_building_color_reqs("tower", String(tid))
+		var ok := not reqs.is_empty()
+		for c in reqs:
+			if not bool(discovered_colors.get(c, false)):
+				ok = false
+				break
+		if ok:
+			var t_str := String(tdef.get("tier", "U"))
+			var tm := 1.7 if t_str == "RAINBOW" else (1.35 if t_str == "R" else 1.0)
+			t_cands.append({"kind": "tower", "id": String(tid), "weight": (1.0 + 0.5 * float(reqs.size())) * tm})
+
+	var b_cands: Array = []
+	for bid in GameData.BARRACKS.keys():
+		var bdef: Dictionary = GameData.BARRACKS[bid]
+		if String(bdef.get("tier", "U")) == "C":
+			continue
+		var reqs_b := GameData.get_building_color_reqs("barracks", String(bid))
+		var ok_b := not reqs_b.is_empty()
+		for c in reqs_b:
+			if not bool(discovered_colors.get(c, false)):
+				ok_b = false
+				break
+		if ok_b:
+			var bt_str := String(bdef.get("tier", "U"))
+			var btm := 1.35 if bt_str == "R" else 1.0
+			b_cands.append({"kind": "barracks", "id": String(bid), "weight": (1.0 + 0.5 * float(reqs_b.size())) * btm})
+
+	if t_cands.is_empty() and b_cands.is_empty():
+		return {"triggered": false, "chance": 0.0, "options": []}
+
+	var disc_high := 0
+	for hc in ["orange", "green", "purple", "brown", "turquoise", "magenta", "prism"]:
+		if bool(discovered_colors.get(hc, false)):
+			disc_high += 1
+	var tier_bonus := 0.0
+	for ts in adj_tiers:
+		var t_s := String(ts)
+		if t_s == "RAINBOW":
+			tier_bonus = maxf(tier_bonus, 0.35)
+		elif t_s == "R":
+			tier_bonus = maxf(tier_bonus, 0.25)
+		elif t_s == "U":
+			tier_bonus = maxf(tier_bonus, 0.15)
+	var chance := clampf(0.25 + 0.12 * float(disc_high) + 0.15 * float(maxi(0, adj_tiers.size() - 1)) + tier_bonus + (0.15 if has_r25 else 0.0), 0.0, 0.90)
+	if rng.randf() > chance:
+		return {"triggered": false, "chance": chance, "options": []}
+
+	var opts: Array = []
+	var picked := {}
+	var guard := 0
+	while opts.size() < 3 and guard < 60:
+		guard += 1
+		var rem_t: Array = []
+		for tc in t_cands:
+			if not picked.has("tower:" + String(tc["id"])):
+				rem_t.append(tc)
+		var rem_b: Array = []
+		for bc in b_cands:
+			if not picked.has("barracks:" + String(bc["id"])):
+				rem_b.append(bc)
+		if rem_t.is_empty() and rem_b.is_empty():
+			break
+		var pick_t := (rng.randf() < 0.5) if (not rem_t.is_empty() and not rem_b.is_empty()) else (not rem_t.is_empty())
+		var pool := rem_t if pick_t else rem_b
+		var wsum := 0.0
+		for item in pool:
+			wsum += float(item["weight"])
+		var roll := rng.randf() * maxf(0.001, wsum)
+		var acc := 0.0
+		var chosen: Dictionary = pool[0]
+		for item in pool:
+			acc += float(item["weight"])
+			if roll <= acc:
+				chosen = item
+				break
+		var k_id := String(chosen["kind"]) + ":" + String(chosen["id"])
+		picked[k_id] = true
+		opts.append({"kind": String(chosen["kind"]), "id": String(chosen["id"])})
+	return {"triggered": true, "chance": chance, "options": opts}
+
 static func roll_symbol_draft(run_state: Variant, rng: RandomNumberGenerator) -> Array[String]:
 	var cycle_idx := mini(3, maxi(0, int(run_state.tax_cycle) - 1))
 	var base_w: Dictionary = GameData.DRAFT_WEIGHTS_BY_CYCLE[cycle_idx].duplicate(true)
@@ -159,7 +294,7 @@ static func roll_symbol_draft(run_state: Variant, rng: RandomNumberGenerator) ->
 				continue
 		elif grp == "tower_sym":
 			var t := String(sym.get("tier", "C"))
-			if t != "C" and GameData.get_unlocked_towers_of_tier(run_state.unlocked_towers, t).is_empty():
+			if t != "C" and GameData.get_unlocked_towers_of_tier(run_state.unlocked_towers, t).is_empty() and GameData.get_unlocked_barracks_of_tier(run_state.unlocked_barracks, t).is_empty():
 				continue
 		elif grp == "barracks_sym":
 			var bt := String(sym.get("tier", "U"))
@@ -293,6 +428,8 @@ func evaluate_grid(grid: Array, deck: Array, relics: Array, context: Dictionary,
 	var research_unlocks := 0
 	var builder_tower_drafts: Array = []
 	var builder_barracks_drafts: Array = []
+	var builder_building_drafts: Array = []
+	var researcher_building_drafts: Array = []
 	var destroyed_uids: Array[int] = []
 	var added_cards: Array = []
 	var rerolls_gained := 0
@@ -410,15 +547,21 @@ func evaluate_grid(grid: Array, deck: Array, relics: Array, context: Dictionary,
 		else:
 			cell_outputs[idx]["note"] = "Họa sĩ trượt (%d%%)" % int(round(final_drop * 100.0))
 
-	# 2. Researcher (S38) + Blueprint (S39)
+	# 2. Researcher (S38) + Blueprint (S39) + Build Plans -> high-tier odds
 	var bp_prog_step := 2 if relics.has("r25") else 1
+	var has_r25 := relics.has("r25")
 	for idx in range(GRID_SIZE):
 		var c = grid[idx]
 		if c == null or String(c["id"]) != "s38_researcher":
 			continue
+		var r_build_tiers: Array = []
+		var r_build_idxs: Array[int] = []
 		for ni in _neighbors_of(idx, telescope):
 			var nc = grid[ni]
-			if nc != null and String(nc["id"]) == "s39_blueprint":
+			if nc == null:
+				continue
+			var nsid := String(nc["id"])
+			if nsid == "s39_blueprint":
 				nc["progress"] = int(nc.get("progress", 0)) + bp_prog_step
 				links.append([idx, ni, Color("#0284c7")])
 				if int(nc["progress"]) >= 3:
@@ -427,43 +570,56 @@ func evaluate_grid(grid: Array, deck: Array, relics: Array, context: Dictionary,
 					cell_outputs[ni]["note"] = "Nghiên cứu 3/3!"
 				else:
 					cell_outputs[ni]["note"] = "%d/3" % int(nc["progress"])
+			else:
+				var sym_r: Dictionary = GameData.SYMBOLS.get(nsid, {})
+				var grp_r := String(sym_r.get("group", ""))
+				if grp_r == "tower_sym" or grp_r == "barracks_sym":
+					r_build_tiers.append(String(sym_r.get("tier", "C")))
+					r_build_idxs.append(ni)
+		if not r_build_tiers.is_empty():
+			for ri_cell in r_build_idxs:
+				links.append([idx, ri_cell, Color("#0284c7")])
+			var rd := roll_researcher_building_draft(r_build_tiers, discovered_colors, has_r25, rng)
+			if bool(rd.get("triggered", false)) and not Array(rd.get("options", [])).is_empty():
+				researcher_building_drafts.append(rd["options"])
+				cell_outputs[idx]["note"] = "Nghiên cứu bậc cao!"
 
-	# 3. Builder (S37) + Tiered Tower / Barracks Symbols
+	# 3. Builder (S37) + Split Build Plan Symbols (50/50 Tower or Barracks)
 	var has_r26 := relics.has("r26")
 	var req_adj := 1 if has_r26 else 2
 	for idx in range(GRID_SIZE):
 		var c = grid[idx]
 		if c == null or String(c["id"]) != "s37_builder":
 			continue
-		var adj_tower_tiers: Array = []
-		var adj_tower_idxs: Array[int] = []
-		var adj_bar_tiers: Array = []
-		var adj_bar_idxs: Array[int] = []
+		var adj_build_tiers: Array = []
+		var adj_build_idxs: Array[int] = []
 		for ni in _neighbors_of(idx, telescope):
 			var nc = grid[ni]
 			if nc == null:
 				continue
 			var sym: Dictionary = GameData.SYMBOLS.get(String(nc["id"]), {})
 			var grp := String(sym.get("group", ""))
-			if grp == "tower_sym":
-				adj_tower_tiers.append(String(sym.get("tier", "C")))
-				adj_tower_idxs.append(ni)
-			elif grp == "barracks_sym":
-				adj_bar_tiers.append(String(sym.get("tier", "U")))
-				adj_bar_idxs.append(ni)
-		if adj_tower_tiers.size() >= req_adj:
-			for ti in adj_tower_idxs:
-				links.append([idx, ti, Color("#eab308")])
-			var tdraft := roll_builder_tower_draft(adj_tower_tiers, unlocked_towers, has_r26, rng)
-			if not tdraft.is_empty():
-				builder_tower_drafts.append(tdraft)
-				cell_outputs[idx]["note"] = "Chế tạo Trụ!"
-		if adj_bar_tiers.size() >= req_adj:
-			for bi in adj_bar_idxs:
-				links.append([idx, bi, Color("#f97316")])
-			var bdraft := roll_builder_barracks_draft(adj_bar_tiers, unlocked_barracks, has_r26, rng)
+			if grp == "tower_sym" or grp == "barracks_sym":
+				adj_build_tiers.append(String(sym.get("tier", "C")))
+				adj_build_idxs.append(ni)
+		if adj_build_tiers.size() >= req_adj:
+			for bi in adj_build_idxs:
+				links.append([idx, bi, Color("#eab308")])
+			var bdraft := roll_builder_building_draft(adj_build_tiers, unlocked_towers, unlocked_barracks, has_r26, rng)
 			if not bdraft.is_empty():
-				builder_barracks_drafts.append(bdraft)
+				builder_building_drafts.append(bdraft)
+				var t_ids: Array[String] = []
+				var b_ids: Array[String] = []
+				for opt_d in bdraft:
+					if String(opt_d["kind"]) == "tower":
+						t_ids.append(String(opt_d["id"]))
+					else:
+						b_ids.append(String(opt_d["id"]))
+				if not t_ids.is_empty():
+					builder_tower_drafts.append(t_ids)
+				if not b_ids.is_empty():
+					builder_barracks_drafts.append(b_ids)
+				cell_outputs[idx]["note"] = "Chế tạo Trụ/Nhà!"
 
 	# 4. Interactions, Nature, Containers & Animals
 	var consumed_this_spin := {}
@@ -740,7 +896,8 @@ func evaluate_grid(grid: Array, deck: Array, relics: Array, context: Dictionary,
 				_add_pigment.call(_least_chromatic_color(pigments_snap), pairs * mult, idx)
 		elif sid == "s16_lockbox":
 			c["progress"] = int(c.get("progress", 0)) + 1
-			if int(c["progress"]) % 2 == 0:
+			if int(c["progress"]) >= 2:
+				c["progress"] = 0
 				_add_pigment.call(_least_chromatic_color(pigments_snap), 1, idx)
 		elif sid == "s17_dog":
 			var near_human := false
@@ -907,6 +1064,8 @@ func evaluate_grid(grid: Array, deck: Array, relics: Array, context: Dictionary,
 		"research_unlocks": research_unlocks,
 		"builder_tower_drafts": builder_tower_drafts,
 		"builder_barracks_drafts": builder_barracks_drafts,
+		"builder_building_drafts": builder_building_drafts,
+		"researcher_building_drafts": researcher_building_drafts,
 		"destroyed_uids": destroyed_uids,
 		"added_cards": added_cards,
 		"rerolls_gained": rerolls_gained,

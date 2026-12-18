@@ -47,7 +47,7 @@ var _hold_tooltip: PanelContainer
 var _tip_icon: TextureRect
 var _tip_title: Label
 var _tip_meta: Label
-var _tip_desc: Label
+var _tip_desc: RichTextLabel
 
 class SpinCostBanner extends Control:
 	var cost_bw: int = 1
@@ -502,14 +502,17 @@ class RibbonChoiceButton extends Button:
 		blbl.add_theme_color_override("font_color", Color("#ffffff"))
 		badge.add_child(blbl)
 
-		var dlbl := Label.new()
+		var dlbl := RichTextLabel.new()
+		dlbl.bbcode_enabled = true
+		dlbl.fit_content = true
+		dlbl.scroll_active = false
 		dlbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		dlbl.text = desc_text
 		dlbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		dlbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		dlbl.add_theme_font_override("font", UITheme.get_body_font())
-		dlbl.add_theme_font_size_override("font_size", 12)
-		dlbl.add_theme_color_override("font_color", Color("#3a3531"))
+		dlbl.add_theme_font_override("normal_font", UITheme.get_body_font())
+		dlbl.add_theme_font_size_override("normal_font_size", 12)
+		dlbl.add_theme_color_override("default_color", Color("#3a3531"))
+		dlbl.text = UITheme.iconize_bbcode(desc_text, 15)
 		col.add_child(dlbl)
 
 		mouse_entered.connect(func() -> void:
@@ -619,8 +622,14 @@ class RibbonChoiceButton extends Button:
 # Left Page
 var _reel_board: SlotReelBoard
 var _btn_recipes: Button
+var _btn_recipes_glow: Panel
+var _btn_recipes_badge: Panel
 var _btn_deck: Button
 var _left_tab_body: VBoxContainer
+var _recipes_known_count: int = -1
+var _recipes_alert: bool = false
+var _recipes_blink_t: float = 0.0
+var _recipes_run_id: int = -1
 
 # Right Page
 var _battlefield: BattlefieldView
@@ -639,18 +648,39 @@ func _ready() -> void:
 	run = RunState.new()
 	_build_ui()
 
+	var is_demo_or_shot := false
+	for earg in OS.get_cmdline_args():
+		if String(earg) == "--script" or String(earg).begins_with("--screenshot="):
+			is_demo_or_shot = true
+			break
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--screenshot="):
 			_screenshot_path = arg.substr(13)
 			_screenshot_frames = 4
+			is_demo_or_shot = true
 		elif arg == "--demo-battle":
 			_setup_demo_battle()
+			is_demo_or_shot = true
 		elif arg == "--demo-spin":
 			_setup_demo_spin()
+			is_demo_or_shot = true
+		elif arg == "--no-log":
+			is_demo_or_shot = true
 		elif arg.begins_with("--rot="):
 			_battlefield.set_camera_rotation_immediate(int(arg.substr(6)))
 
+	if not is_demo_or_shot:
+		run.start_logging("res://logs", "playtest")
+
 	_refresh_all()
+
+func _exit_tree() -> void:
+	if run != null:
+		run.stop_logging("CLOSED")
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and run != null:
+		run.stop_logging("CLOSED")
 
 func _process(delta: float) -> void:
 	if _screenshot_frames > 0:
@@ -661,7 +691,9 @@ func _process(delta: float) -> void:
 			return
 
 	if paused:
+		_sync_recipes_button_blink(delta)
 		return
+	_sync_recipes_button_blink(delta)
 	var sim_dt := delta * (2.0 if speed_2x else 1.0)
 	var prev_phase := run.phase
 	run.step(sim_dt)
@@ -751,11 +783,35 @@ func _build_ui() -> void:
 	if ResourceLoader.exists("res://assets_zine/ui/ui_arcade_btn_recipes.png"):
 		_btn_recipes.icon = load("res://assets_zine/ui/ui_arcade_btn_recipes.png") as Texture2D
 	UITheme.style_image_button(_btn_recipes)
+	_btn_recipes_glow = Panel.new()
+	_btn_recipes_glow.z_index = 3
+	_btn_recipes_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_btn_recipes_glow.visible = false
+	var glow_sb := StyleBoxFlat.new()
+	glow_sb.bg_color = Color(1.0, 0.90, 0.28, 0.44)
+	glow_sb.border_color = Color(1.0, 0.96, 0.45, 0.96)
+	glow_sb.set_border_width_all(3)
+	glow_sb.set_corner_radius_all(28)
+	_btn_recipes_glow.add_theme_stylebox_override("panel", glow_sb)
+	left_stage.add_child(_btn_recipes_glow)
 	_btn_recipes.pressed.connect(func() -> void:
 		left_tab = "mix" if left_tab != "mix" else "item"
+		if left_tab == "mix":
+			_recipes_alert = false
 		_refresh_all()
 	)
 	left_stage.add_child(_btn_recipes)
+	_btn_recipes_badge = Panel.new()
+	_btn_recipes_badge.z_index = 5
+	_btn_recipes_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_btn_recipes_badge.visible = false
+	var badge_sb := StyleBoxFlat.new()
+	badge_sb.bg_color = Color(1.0, 0.36, 0.14, 1.0)
+	badge_sb.border_color = Color(1.0, 0.96, 0.65, 1.0)
+	badge_sb.set_border_width_all(2)
+	badge_sb.set_corner_radius_all(7)
+	_btn_recipes_badge.add_theme_stylebox_override("panel", badge_sb)
+	left_stage.add_child(_btn_recipes_badge)
 
 	_btn_deck = Button.new()
 	_btn_deck.z_index = 4
@@ -1089,10 +1145,16 @@ func _build_ui() -> void:
 	_tip_meta.add_theme_font_size_override("font_size", 10)
 	_tip_meta.add_theme_color_override("font_color", UITheme.COL_BLUE)
 	tip_v.add_child(_tip_meta)
-	_tip_desc = Label.new()
+	_tip_desc = RichTextLabel.new()
+	_tip_desc.bbcode_enabled = true
+	_tip_desc.fit_content = true
+	_tip_desc.scroll_active = false
+	_tip_desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tip_desc.custom_minimum_size = Vector2(220, 0)
 	_tip_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_tip_desc.add_theme_font_size_override("font_size", 11)
+	_tip_desc.add_theme_font_override("normal_font", UITheme.get_body_font())
+	_tip_desc.add_theme_font_size_override("normal_font_size", 11)
+	_tip_desc.add_theme_color_override("default_color", UITheme.COL_INK)
 	tip_v.add_child(_tip_desc)
 
 	# Floating Secondary Color Picker Popover (prevents pushing bottom bar layout)
@@ -1124,6 +1186,15 @@ func _on_console_rects_changed(tray_r: Rect2, rec_r: Rect2, deck_r: Rect2) -> vo
 	if _btn_recipes != null and rec_r.size.x >= 16.0:
 		_btn_recipes.position = rec_r.position
 		_btn_recipes.size = rec_r.size
+		if _btn_recipes_glow != null:
+			_btn_recipes_glow.position = rec_r.position - Vector2(6.0, 6.0)
+			_btn_recipes_glow.size = rec_r.size + Vector2(12.0, 12.0)
+			var gsb := _btn_recipes_glow.get_theme_stylebox("panel") as StyleBoxFlat
+			if gsb != null:
+				gsb.set_corner_radius_all(maxi(10, int((rec_r.size.y + 12.0) * 0.5)))
+		if _btn_recipes_badge != null:
+			_btn_recipes_badge.position = rec_r.position + Vector2(rec_r.size.x - 10.0, -3.0)
+			_btn_recipes_badge.size = Vector2(13.0, 13.0)
 	if _btn_deck != null and deck_r.size.x >= 16.0:
 		_btn_deck.position = deck_r.position
 		_btn_deck.size = deck_r.size
@@ -1158,7 +1229,7 @@ func _show_hold_tooltip(info: Dictionary, gpos: Vector2) -> void:
 	_tip_title.text = String(info.get("title", ""))
 	_tip_meta.text = String(info.get("meta", ""))
 	_tip_meta.visible = _tip_meta.text != ""
-	_tip_desc.text = String(info.get("desc", ""))
+	_tip_desc.text = UITheme.iconize_bbcode(String(info.get("desc", "")), 15)
 	_hold_tooltip.visible = true
 	_hold_tooltip.reset_size()
 	var vp := get_viewport_rect().size
@@ -1189,7 +1260,7 @@ func _on_slot_cell_tooltip_show(idx: int, gpos: Vector2) -> void:
 	var card: Dictionary = grid[idx]
 	var sid := String(card["id"])
 	var sym: Dictionary = GameData.SYMBOLS.get(sid, {})
-	var meta_parts: Array[String] = ["Rarity: %s" % String(sym.get("rarity", sym.get("tier", "C")))]
+	var meta_parts: Array[String] = ["Rarity: %s" % String(RibbonChoiceButton.rarity_palette(String(sym.get("rarity", sym.get("tier", "C"))))["badge"])]
 	if int(card.get("permanent_bonus", 0)) > 0:
 		meta_parts.append("Bonus +%d" % int(card["permanent_bonus"]))
 	if int(card.get("progress", 0)) > 0:
@@ -1338,13 +1409,18 @@ func _make_rich_option_btn(lead_icon_path: String, title_txt: String, trailing_n
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		hb.add_child(tr)
-	var lbl := Label.new()
+	var lbl := RichTextLabel.new()
+	lbl.bbcode_enabled = true
+	lbl.fit_content = true
+	lbl.scroll_active = false
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lbl.text = title_txt
+	lbl.text = UITheme.iconize_bbcode(title_txt, 16)
 	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	lbl.add_theme_font_size_override("font_size", 12)
-	lbl.add_theme_color_override("font_color", UITheme.COL_INK)
+	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	lbl.add_theme_font_override("normal_font", UITheme.get_body_font())
+	lbl.add_theme_font_size_override("normal_font_size", 12)
+	lbl.add_theme_color_override("default_color", UITheme.COL_INK)
 	hb.add_child(lbl)
 	if trailing_node != null:
 		trailing_node.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1442,8 +1518,8 @@ func _refresh_all() -> void:
 		for i in range(run.recipes.size()):
 			if run.can_mix_recipe(i):
 				mixable += 1
-		_btn_recipes.modulate = Color(1.0, 0.96, 0.72, 1.0) if left_tab == "mix" else Color.WHITE
 		_btn_recipes.tooltip_text = "Color Recipes (%d, %d ready)" % [run.recipes.size(), mixable]
+	_sync_recipes_button_blink(0.0)
 	if _btn_deck != null:
 		_btn_deck.modulate = Color(0.84, 0.96, 1.0, 1.0) if _deck_open else Color.WHITE
 		_btn_deck.tooltip_text = "Symbol Deck (%d cards)" % run.deck.size()
@@ -1562,8 +1638,12 @@ func _compute_draft_sig() -> String:
 		var opts: Array = run.pending_builder_draft.get("options", [])
 		var op_s := PackedStringArray()
 		for o in opts:
-			op_s.append(String(o))
-		return "bld:%s:%s" % [String(run.pending_builder_draft.get("kind", "")), ",".join(op_s)]
+			if o is Dictionary:
+				var od: Dictionary = o
+				op_s.append("%s:%s" % [String(od.get("kind", "")), String(od.get("id", ""))])
+			else:
+				op_s.append(String(o))
+		return "bld:%s:%s:%s" % [String(run.pending_builder_draft.get("source", "builder")), String(run.pending_builder_draft.get("kind", "")), ",".join(op_s)]
 	if not run.pending_symbol_draft.is_empty():
 		var syms := PackedStringArray()
 		for s in run.pending_symbol_draft:
@@ -1648,7 +1728,7 @@ func _rebuild_draft_overlay() -> void:
 		for rid in run.pending_relic_draft:
 			var rdef: Dictionary = GameData.RELICS[rid]
 			var r_id := String(rid)
-			var rb := _add_ribbon_slot("U", _relic_icon_path(r_id), String(rdef["name"]), String(rdef["desc"]), func() -> void:
+			var rb := _add_ribbon_slot(String(rdef.get("rarity", "U")), _relic_icon_path(r_id), String(rdef["name"]), String(rdef["desc"]), func() -> void:
 				run.pick_relic(r_id)
 				_refresh_all()
 			)
@@ -1733,23 +1813,34 @@ func _rebuild_draft_overlay() -> void:
 
 	if not run.pending_builder_draft.is_empty():
 		_draft_overlay.visible = true
-		var kind := String(run.pending_builder_draft["kind"])
+		var default_kind := String(run.pending_builder_draft.get("kind", "tower"))
+		var src_name := String(run.pending_builder_draft.get("source", "builder"))
+		var opts: Array = run.pending_builder_draft["options"]
 		var bh := Label.new()
-		bh.text = "BUILDER DRAFT 1/%d TO BENCH" % run.pending_builder_draft["options"].size()
+		bh.text = ("RESEARCHER DRAFT 1/%d (HIGH TIER)" % opts.size()) if src_name == "researcher" else ("BUILDER DRAFT 1/%d TO BENCH" % opts.size())
 		bh.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		bh.add_theme_font_override("font", UITheme.get_display_font())
-		bh.add_theme_font_size_override("font_size", 19)
+		bh.add_theme_font_size_override("font_size", 18 if src_name == "researcher" else 19)
 		_draft_body.add_child(bh)
-		var opts: Array = run.pending_builder_draft["options"]
 		var cards: Array[Control] = []
 		for i in range(opts.size()):
-			var oid := String(opts[i])
-			var info: Dictionary = GameData.TOWERS[oid] if kind == "tower" else GameData.BARRACKS[oid]
-			var folder := "towers" if kind == "tower" else "barracks"
+			var opt_val = opts[i]
+			var opt_kind := default_kind
+			var oid := ""
+			if opt_val is Dictionary:
+				var od: Dictionary = opt_val
+				opt_kind = String(od.get("kind", "tower"))
+				oid = String(od.get("id", ""))
+			else:
+				oid = String(opt_val)
+			var info: Dictionary = GameData.TOWERS[oid] if opt_kind == "tower" else GameData.BARRACKS[oid]
+			var folder := "towers" if opt_kind == "tower" else "barracks"
 			var tex_oid := "t12_prism" if oid == "t12b_mini_prism" else oid
 			var tier_str := String(info.get("tier", "C"))
+			var tag_prefix := "[Tower] " if opt_kind == "tower" else "[Barracks] "
+			var desc_txt := tag_prefix + String(info.get("desc", info.get("role", "")))
 			var idx_c := i
-			var ob := _add_ribbon_slot(tier_str, "res://assets_zine/%s/%s.png" % [folder, tex_oid], String(info["name"]), String(info.get("desc", info.get("role", ""))), func() -> void:
+			var ob := _add_ribbon_slot(tier_str, "res://assets_zine/%s/%s.png" % [folder, tex_oid], String(info["name"]), desc_txt, func() -> void:
 				run.pick_builder_draft(idx_c)
 				_refresh_all()
 			)
@@ -1760,16 +1851,42 @@ func _rebuild_draft_overlay() -> void:
 	if not run.pending_symbol_draft.is_empty():
 		_draft_overlay.visible = true
 		var sh := HBoxContainer.new()
-		sh.add_theme_constant_override("separation", 8)
+		sh.add_theme_constant_override("separation", 6)
 		_draft_body.add_child(sh)
 		var slbl := Label.new()
 		slbl.text = "PICK 1 SYMBOL · STEP 2/3" if run.phase == "TAX_SYMBOL_DRAFT" else "PICK 1 SYMBOL"
 		slbl.add_theme_font_override("font", UITheme.get_display_font())
-		slbl.add_theme_font_size_override("font_size", 19 if run.phase == "TAX_SYMBOL_DRAFT" else 21)
+		slbl.add_theme_font_size_override("font_size", 18 if run.phase == "TAX_SYMBOL_DRAFT" else 20)
 		slbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sh.add_child(slbl)
+		var deck_peek_btn := Button.new()
+		deck_peek_btn.custom_minimum_size = Vector2(54, 34)
+		deck_peek_btn.focus_mode = Control.FOCUS_NONE
+		deck_peek_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		deck_peek_btn.text = "%d" % run.deck.size()
+		deck_peek_btn.tooltip_text = "View Symbol Deck (%d cards)" % run.deck.size()
+		var dp_icon := "res://assets_zine/ui/ui_arcade_btn_deck.png"
+		if not ResourceLoader.exists(dp_icon):
+			dp_icon = "res://assets_zine/ui/ui_tab_symbols.png"
+		if ResourceLoader.exists(dp_icon):
+			deck_peek_btn.icon = load(dp_icon) as Texture2D
+		deck_peek_btn.add_theme_constant_override("icon_max_width", 20)
+		UITheme.style_button(deck_peek_btn, Color("#e0f2fe"), Color("#bae6fd"))
+		deck_peek_btn.pressed.connect(func() -> void:
+			_deck_open = not _deck_open
+			_rebuild_deck_dialog()
+			_reel_board.props_visible = not (_draft_overlay.visible or _deck_dialog.visible)
+		)
+		sh.add_child(deck_peek_btn)
 		var rbtn := Button.new()
-		rbtn.text = "Reroll (%d)" % run.reroll_tokens
+		rbtn.custom_minimum_size = Vector2(54, 34)
+		rbtn.focus_mode = Control.FOCUS_NONE
+		rbtn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		rbtn.text = "%d" % run.reroll_tokens
+		rbtn.tooltip_text = "Reroll Choices (%d left)" % run.reroll_tokens
+		if ResourceLoader.exists("res://assets_zine/ui/ui_icon_reroll.png"):
+			rbtn.icon = load("res://assets_zine/ui/ui_icon_reroll.png") as Texture2D
+		rbtn.add_theme_constant_override("icon_max_width", 20)
 		rbtn.disabled = run.reroll_tokens <= 0
 		UITheme.style_button(rbtn)
 		rbtn.pressed.connect(func() -> void:
@@ -1891,7 +2008,7 @@ func _rebuild_left_tab() -> void:
 func _rebuild_deck_dialog() -> void:
 	if _deck_dialog == null or _deck_dialog_body == null:
 		return
-	if not _deck_open or (_draft_overlay != null and _draft_overlay.visible):
+	if not _deck_open:
 		_deck_dialog.visible = false
 		return
 	_deck_dialog.visible = true
@@ -2044,7 +2161,7 @@ func _rebuild_bench() -> void:
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(46, 58)
 		btn.text = ""
-		btn.tooltip_text = "%s%s — Click to select & deploy" % [String(info["name"]), "*" if int(card.get("waves_waiting", 0)) > 0 else ""]
+		btn.tooltip_text = "%s%s — Click empty plot to Deploy, or click existing building to Merge" % [String(info["name"]), "*" if int(card.get("waves_waiting", 0)) > 0 else ""]
 		var ipath := "res://assets_zine/%s/%s.png" % ["towers" if is_t else "barracks", ("t12_prism" if String(card["id"]) == "t12b_mini_prism" else String(card["id"]))]
 		if ResourceLoader.exists(ipath):
 			btn.icon = load(ipath)
@@ -2084,26 +2201,78 @@ func _rebuild_bench() -> void:
 		)
 		_bench_flow.add_child(rec_b)
 
+func _sync_recipes_button_blink(delta: float = 0.0) -> void:
+	if run == null or _btn_recipes == null:
+		return
+	var rid := run.get_instance_id()
+	if rid != _recipes_run_id:
+		_recipes_run_id = rid
+		_recipes_known_count = run.recipes.size()
+		_recipes_alert = false
+	var r_cnt := run.recipes.size()
+	if r_cnt > _recipes_known_count:
+		_recipes_known_count = r_cnt
+		if left_tab != "mix":
+			_recipes_alert = true
+	elif r_cnt < _recipes_known_count:
+		_recipes_known_count = r_cnt
+	if left_tab == "mix":
+		_recipes_alert = false
+	var mixable := 0
+	for i in range(r_cnt):
+		if run.can_mix_recipe(i):
+			mixable += 1
+	var should_blink := (left_tab != "mix") and (_recipes_alert or mixable > 0)
+	if should_blink:
+		_recipes_blink_t += maxf(delta, 0.0)
+		var pulse := 0.5 + 0.5 * sin(_recipes_blink_t * 6.5)
+		if _btn_recipes_glow != null:
+			_btn_recipes_glow.visible = true
+			_btn_recipes_glow.modulate = Color(1.0, 1.0, 1.0, 0.35 + 0.65 * pulse)
+		if _btn_recipes_badge != null:
+			_btn_recipes_badge.visible = true
+			_btn_recipes_badge.modulate = Color(1.0, 1.0, 1.0, 0.65 + 0.35 * pulse)
+		_btn_recipes.modulate = Color(1.0, 0.96, 0.72, 1.0).lerp(Color(1.38, 1.24, 0.62, 1.0), pulse)
+	else:
+		_recipes_blink_t = 0.0
+		if _btn_recipes_glow != null:
+			_btn_recipes_glow.visible = false
+		if _btn_recipes_badge != null:
+			_btn_recipes_badge.visible = false
+		_btn_recipes.modulate = Color(1.0, 0.96, 0.72, 1.0) if left_tab == "mix" else Color.WHITE
+
 func _get_active_wall_idx() -> int:
 	if run == null or run.battle == null or run.battle.walls.is_empty():
 		return -1
-	var wi := _battlefield.selected_wall_idx if _battlefield != null else 2
+	var wi := _battlefield.selected_wall_idx if _battlefield != null else mini(10, run.battle.walls.size() - 1)
 	if wi < 0 or wi >= run.battle.walls.size():
-		wi = 2
-	var cur_w: Dictionary = run.battle.walls[wi]
-	if float(cur_w["hp"]) >= float(cur_w["max_hp"]) - 0.1:
-		var best_wi := -1
-		var best_ratio := 0.999
-		for pass_rep in [true, false]:
-			for idx_w in range(run.battle.walls.size()):
-				var w0: Dictionary = run.battle.walls[idx_w]
-				var r0 := float(w0["hp"]) / maxf(1.0, float(w0["max_hp"]))
-				if r0 < best_ratio and (not pass_rep or run.battle.can_repair_wall(idx_w)):
-					best_ratio = r0
-					best_wi = idx_w
-			if best_wi >= 0:
-				break
+		wi = mini(10, run.battle.walls.size() - 1)
+	var best_wi := -1
+	var best_hp := INF
+	var best_ratio := INF
+	for pass_idle in [true, false]:
+		for idx_w in range(run.battle.walls.size()):
+			var w0: Dictionary = run.battle.walls[idx_w]
+			var hp0 := float(w0["hp"])
+			var max0 := maxf(1.0, float(w0["max_hp"]))
+			if hp0 >= max0 - 0.1:
+				continue
+			if pass_idle and bool(w0.get("repair_in_progress", false)):
+				continue
+			var r0 := hp0 / max0
+			if hp0 < best_hp - 0.05 or (absf(hp0 - best_hp) <= 0.05 and r0 < best_ratio - 0.001):
+				best_hp = hp0
+				best_ratio = r0
+				best_wi = idx_w
 		if best_wi >= 0:
+			break
+	if best_wi >= 0:
+		var cur_w: Dictionary = run.battle.walls[wi]
+		var cur_hp := float(cur_w["hp"])
+		var cur_max := maxf(1.0, float(cur_w["max_hp"]))
+		var cur_in_prog := bool(cur_w.get("repair_in_progress", false))
+		var best_in_prog := bool(run.battle.walls[best_wi].get("repair_in_progress", false))
+		if cur_hp >= cur_max - 0.1 or (cur_in_prog and not best_in_prog) or cur_hp > best_hp + 0.05:
 			wi = best_wi
 			if _battlefield != null:
 				_battlefield.selected_wall_idx = wi
@@ -2208,14 +2377,23 @@ func _sync_wall_repair() -> void:
 			11
 		)
 
+	var in_prog := bool(w.get("repair_in_progress", false))
 	var can_rep := run.battle.can_repair_wall(wi) and int(run.pigments.get(wall_col, 0)) >= 1
 	_wr_rep_btn.disabled = not can_rep
-	if not run.battle.can_repair_wall(wi):
-		_wr_rep_btn.tooltip_text = "%s is at full HP or Breach-Locked (click any wall to select)" % String(w["name"])
-	elif int(run.pigments.get(wall_col, 0)) < 1:
-		_wr_rep_btn.tooltip_text = "Need 1 %s Ink to repair %s" % [col_name, String(w["name"])]
+	if in_prog:
+		var rpct_i := int(round(float(w.get("repair_pct", 0.0)) * 100.0))
+		_wr_rep_btn.text = "%d%%" % rpct_i
+		_wr_rep_btn.tooltip_text = "Builders repairing %s (%d%% complete) · %d Builders active" % [String(w["name"]), rpct_i, run.battle.builders.size()]
 	else:
-		_wr_rep_btn.tooltip_text = "Repair %s (+35%% HP, -1 %s Ink)" % [String(w["name"]), col_name]
+		_wr_rep_btn.text = "Repair -1"
+		if not run.battle.can_repair_wall(wi):
+			_wr_rep_btn.tooltip_text = "%s is at full HP or Breach-Locked (click any wall to select)" % String(w["name"])
+		elif int(run.pigments.get(wall_col, 0)) < 1:
+			_wr_rep_btn.tooltip_text = "Need 1 %s Ink to repair %s" % [col_name, String(w["name"])]
+		elif run.phase == "PREP":
+			_wr_rep_btn.tooltip_text = "Instant Repair %s to 100%% (-1 %s Ink)" % [String(w["name"]), col_name]
+		else:
+			_wr_rep_btn.tooltip_text = "Dispatch Builders to repair %s (-1 %s Ink)" % [String(w["name"]), col_name]
 
 func _rebuild_wall_repair() -> void:
 	_sync_wall_repair()

@@ -18,9 +18,12 @@ func _init() -> void:
 	_test_8_twelve_color_combat_effects()
 	_test_9_breach_lock_ari_nami_theft_and_collector()
 	_test_10_tax_debt_shop_and_wave30_victory()
+	_test_11_color_economy_playtest_logger()
+	_test_12_unified_build_plan_and_cycle2_researcher()
+	_test_13_16_walls_tower_bonus_and_builders()
 
 	if _failures.is_empty():
-		print("ALL_TESTS_PASSED (10 suites)")
+		print("ALL_TESTS_PASSED (13 suites)")
 		quit(0)
 	else:
 		print("TESTS_FAILED: %d" % _failures.size())
@@ -140,6 +143,21 @@ func _test_4_builder_tiered_tower_symbols_and_pair_weights() -> void:
 	g[5] = SlotEngine.make_card(3, "sym_tower_c")
 	var ev2 := se.evaluate_grid(g, [], [], {"unlocked_towers": {"t01_red": true, "t02_yellow": true, "t03_sky_blue": true, "t04_black": true, "t05_white": true}}, rng)
 	_assert_true(ev2["builder_tower_drafts"].size() == 1 and ev2["builder_tower_drafts"][0].size() == 3, "Builder with >=2 adjacent Tower Symbols must open 1-of-3 draft")
+	_assert_true(ev2["builder_building_drafts"].size() == 1 and ev2["builder_building_drafts"][0].size() == 3, "Unified builder_building_drafts must contain 3 cards")
+
+	# Mixed 50/50 Tower/Barracks when Barracks are unlocked
+	var seen_tower_opt := false
+	var seen_bar_opt := false
+	for sd in range(100, 125):
+		rng.seed = sd
+		var mix_opts := SlotEngine.roll_builder_building_draft(["C", "U"], {"t01_red": true, "t02_yellow": true, "t06_orange": true}, {"b01_infantry": true, "b02_archery": true}, false, rng)
+		for mo in mix_opts:
+			var md: Dictionary = mo
+			if String(md["kind"]) == "tower":
+				seen_tower_opt = true
+			elif String(md["kind"]) == "barracks":
+				seen_bar_opt = true
+	_assert_true(seen_tower_opt and seen_bar_opt, "Builder with unlocked Towers & Barracks must mix both 50/50 across drafts")
 
 func _test_5_lbal_combos_and_telescope_r24() -> void:
 	var se := SlotEngine.new()
@@ -314,3 +332,200 @@ func _test_10_tax_debt_shop_and_wave30_victory() -> void:
 	_assert_true(win_run.battle.page_color_progress > 0.0, "Victory must start full-page color restoration bloom")
 	win_run.step(3.0)
 	_assert_true(is_equal_approx(win_run.battle.page_color_progress, 1.0), "Color restoration bloom must reach 1.0")
+
+func _test_11_color_economy_playtest_logger() -> void:
+	var run := RunState.new(777)
+	var log_path := run.start_logging("user://test_logs", "test_color")
+	_assert_true(log_path != "" and run.logger.enabled, "PlaytestLogger must start session cleanly")
+
+	# Spin + Symbol Draft + Build + Paint + Repair
+	run.pigments["red"] = 10
+	run.pigments["yellow"] = 10
+	run.pigments["black"] = 20
+	run.pigments["white"] = 20
+	var sres := run.do_spin()
+	_assert_true(bool(sres.get("ok", false)), "Logged spin must succeed")
+	if not run.pending_symbol_draft.is_empty():
+		run.pick_symbol_draft(String(run.pending_symbol_draft[0]))
+	while not run.pending_builder_draft.is_empty():
+		run.pick_builder_draft(0)
+	run.add_card_to_bench("tower", "t01_red")
+	_assert_true(run.deploy_bench_card(run.bench.size() - 1, "P1"), "Logged tower build must succeed")
+	_assert_true(run.paint_tower_secondary("P1", "yellow"), "Logged secondary paint must succeed")
+	run.battle.walls[0]["hp"] = 60.0
+	var w0_c := String(run.battle.walls[0]["color"])
+	run.pigments[w0_c] = maxi(2, int(run.pigments.get(w0_c, 0)))
+	_assert_true(run.repair_wall(0, w0_c), "Logged wall repair must succeed")
+
+	# Mix recipe if available, else inject one to test color_mix telemetry
+	if run.recipes.is_empty():
+		run.recipes.append({"out_color": "orange", "inputs": {"red": 2, "yellow": 2}, "out_qty": 2, "rate": 0.90, "tier": "U"})
+	run.mix_recipe(0)
+
+	# Combat wave 1..5 tax flow
+	run.wave = 5
+	run.start_wave()
+	run.step(0.25)
+	for e in run.battle.enemies:
+		e["hp"] = 0.0
+		run.battle._on_enemy_killed(e, "tower")
+	run.battle.enemies.clear()
+	run.battle.spawn_queue.clear()
+	run.step(0.05)
+	_assert_true(run.phase == "TAX", "Wave 5 clear should enter TAX phase")
+	run.resolve_tax()
+	if run.phase == "TAX_SYMBOL_DRAFT" and not run.pending_symbol_draft.is_empty():
+		run.pick_symbol_draft(String(run.pending_symbol_draft[0]))
+	if run.phase == "RELIC_DRAFT" and not run.pending_relic_draft.is_empty():
+		run.pick_relic(String(run.pending_relic_draft[0]))
+	if run.phase == "SHOP":
+		run.buy_shop_offer(0)
+		run.finish_shop()
+	run.stop_logging("CLOSED")
+
+	var f := FileAccess.open(log_path, FileAccess.READ)
+	_assert_true(f != null, "Playtest log file must be readable after close")
+	var seen := {}
+	var schema_ok := true
+	if f != null:
+		while not f.eof_reached():
+			var ln := f.get_line().strip_edges()
+			if ln == "":
+				continue
+			var parsed = JSON.parse_string(ln)
+			if parsed is Dictionary:
+				var rec: Dictionary = parsed
+				seen[String(rec.get("ev", ""))] = true
+				if int(rec.get("schema", 0)) != 2:
+					schema_ok = false
+		f.close()
+	_assert_true(schema_ok, "All logged events must emit schema=2")
+	for req_ev in ["run_start", "spin", "draft_symbol", "build_action", "repair_wall", "color_mix", "wave_start", "wave_end", "tax", "draft_relic", "shop", "run_end"]:
+		_assert_true(seen.has(req_ev), "Playtest JSONL must record '%s' event" % req_ev)
+
+	# Cleanup temp test logs
+	DirAccess.remove_absolute(log_path)
+	var ptr_p := log_path.get_base_dir().path_join("latest_path.txt")
+	if FileAccess.file_exists(ptr_p):
+		DirAccess.remove_absolute(ptr_p)
+
+func _test_12_unified_build_plan_and_cycle2_researcher() -> void:
+	# 1. Cycle 1 shop finish auto-adds S38 Researcher to Deck
+	var run := RunState.new(501)
+	var s38_before := 0
+	for c in run.deck:
+		if String(c["id"]) == "s38_researcher":
+			s38_before += 1
+	run.wave = 5
+	run.phase = "SHOP"
+	run.finish_shop()
+	var s38_after := 0
+	for c in run.deck:
+		if String(c["id"]) == "s38_researcher":
+			s38_after += 1
+	_assert_true(run.tax_cycle == 2 and s38_after == s38_before + 1, "Finishing Cycle 1 must automatically add 1 S38 Researcher to deck")
+
+	# 2. Researcher adjacent to Build Plan: 0% without higher colors, triggers high-tier draft when higher colors discovered
+	var se := SlotEngine.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 202
+	var g: Array = []
+	g.resize(SlotEngine.GRID_SIZE)
+	g[0] = SlotEngine.make_card(1, "s38_researcher")
+	g[1] = SlotEngine.make_card(2, "sym_tower_c")
+	var ev_none := se.evaluate_grid(g, [], [], {"discovered_colors": {"red": true, "yellow": true, "sky_blue": true, "black": true, "white": true}}, rng)
+	_assert_true(ev_none["researcher_building_drafts"].is_empty(), "Researcher + Build Plan must NOT roll higher-tier buildings before higher colors are discovered")
+
+	g[5] = SlotEngine.make_card(3, "sym_tower_u")
+	var disc_high := {"red": true, "yellow": true, "sky_blue": true, "black": true, "white": true, "orange": true, "green": true, "purple": true, "brown": true, "turquoise": true, "magenta": true}
+	var got_rdraft: Array = []
+	for sd in range(1, 30):
+		rng.seed = sd
+		var ev_hi := se.evaluate_grid(g, [], ["r25"], {"discovered_colors": disc_high}, rng)
+		if not ev_hi["researcher_building_drafts"].is_empty():
+			got_rdraft = ev_hi["researcher_building_drafts"][0]
+			break
+	_assert_true(not got_rdraft.is_empty(), "Researcher adjacent to Build Plan must roll higher-tier building draft once higher colors are discovered")
+	run.pending_builder_draft = {"kind": "mixed", "source": "researcher", "options": got_rdraft}
+	var first_opt: Dictionary = got_rdraft[0]
+	var first_kind := String(first_opt["kind"])
+	var first_id := String(first_opt["id"])
+	_assert_true(run.pick_builder_draft(0), "Picking Researcher mixed draft option must succeed")
+	if first_kind == "barracks":
+		_assert_true(bool(run.unlocked_barracks.get(first_id, false)), "Picking Researcher barracks must unlock it")
+	else:
+		_assert_true(bool(run.unlocked_towers.get(first_id, false)), "Picking Researcher tower must unlock it")
+
+	# 3. Lockbox s16_lockbox resets progress to 0 on 2nd spin (never hits +19)
+	var lb_card := SlotEngine.make_card(10, "s16_lockbox")
+	var glb: Array = []
+	glb.resize(SlotEngine.GRID_SIZE)
+	glb[0] = lb_card
+	var e_lb1 := se.evaluate_grid(glb, [], [], {"pigments": {"red": 1, "yellow": 2, "sky_blue": 3}}, rng)
+	_assert_true(int(lb_card["progress"]) == 1, "Lockbox 1st spin progress should be 1")
+	var e_lb2 := se.evaluate_grid(glb, [], [], {"pigments": {"red": 1, "yellow": 2, "sky_blue": 3}}, rng)
+	_assert_true(int(lb_card["progress"]) == 0 and int(e_lb2["pigments_gained"].get("red", 0)) == 1, "Lockbox 2nd spin must reset progress to 0 and grant +1 lowest ink")
+
+func _test_13_16_walls_tower_bonus_and_builders() -> void:
+	var run := RunState.new(707)
+	var be := run.battle
+	_assert_true(be.walls.size() == 16, "Citadel must have 16 individual wall tiles")
+	for w in be.walls:
+		var wc := String(w["color"])
+		_assert_true(wc == "red" or wc == "yellow" or wc == "sky_blue", "Each wall tile must roll a basic color (R/Y/B)")
+	_assert_true(be.builders.size() == 1, "Game starts with 1 Castle Builder in Cycle 1")
+
+	# Tower placement adds +25% HP & max_hp ONLY to its own wall tile (P1 -> wall 0)
+	var p1_wi := be.get_wall_idx_for_plot("P1")
+	var p2_wi := be.get_wall_idx_for_plot("P2")
+	_assert_true(p1_wi == 0 and p2_wi == 4, "P1 maps to wall 0, P2 maps to wall 4")
+	var p1_base_max := float(be.walls[p1_wi]["max_hp"])
+	be.place_tower("P1", "t01_red", {"red": 2})
+	be.place_tower("P2", "t02_yellow", {"yellow": 2})
+	_assert_true(int(round(float(be.walls[p1_wi]["max_hp"]))) == int(round(p1_base_max * 1.25)), "Tower on wall tile must grant +25% max_hp")
+	_assert_true(is_equal_approx(float(be.walls[p1_wi]["hp"]), float(be.walls[p1_wi]["max_hp"])), "Placing tower adds +25% current HP too")
+
+	# Breaching wall 0 destroys ONLY P1 tower, keeping P2 tower intact
+	be._damage_wall(be.walls[p1_wi], 9999.0)
+	_assert_true(bool(be.walls[p1_wi]["breached"]) and be.get_tower_plot("P1")["tower"].is_empty(), "Breaching P1 wall must destroy P1 tower")
+	_assert_true(not be.get_tower_plot("P2")["tower"].is_empty(), "Breaching P1 wall must leave P2 tower intact")
+
+	# Instant repair in PREP
+	be.walls[1]["hp"] = 50.0
+	var c1 := String(be.walls[1]["color"])
+	run.pigments[c1] = 3
+	run.phase = "PREP"
+	_assert_true(run.repair_wall(1, c1), "PREP repair must succeed")
+	_assert_true(is_equal_approx(float(be.walls[1]["hp"]), float(be.walls[1]["max_hp"])), "PREP repair must restore 100% instantly")
+
+	# Timed Builder repair in COMBAT (0% -> >30% -> 100%)
+	run.start_wave()
+	be.spawn_queue.clear()
+	be.enemies.clear()
+	be._spawn_enemy("e01_bug")
+	be.enemies[0]["speed"] = 0.0
+	be.enemies[0]["hp"] = 99999.0
+	be.enemies[0]["max_hp"] = 99999.0
+	be.enemies[0]["pos"] = be.tile_center_world(1, 1)
+	be.walls[1]["hp"] = 40.0
+	_assert_true(run.repair_wall(1, c1), "COMBAT repair must dispatch Builder")
+	_assert_true(bool(be.walls[1]["repair_in_progress"]), "COMBAT repair sets repair_in_progress=true")
+	var saw_partial := false
+	for _step in range(40):
+		be.step(0.25)
+		var rp := float(be.walls[1].get("repair_pct", 1.0))
+		if bool(be.walls[1].get("repair_in_progress", false)) and rp > 0.05 and rp < 1.0:
+			saw_partial = true
+	_assert_true(saw_partial, "COMBAT repair must progress gradually over time before reaching 100%")
+	_assert_true(not bool(be.walls[1]["repair_in_progress"]) and is_equal_approx(float(be.walls[1]["hp"]), float(be.walls[1]["max_hp"])), "Builder must complete wall repair to 100% during COMBAT")
+
+	# Cycle 1 -> Cycle 2 grants +1 Builder
+	run.phase = "SHOP"
+	run.finish_shop()
+	_assert_true(run.tax_cycle == 2 and be.builders.size() == 2, "Advancing to Cycle 2 must add 1 Castle Builder (total 2)")
+
+	# Inline iconize helper
+	var bb := UITheme.iconize_bbcode("Adj. Red + Builder opens Paint Chest", 15)
+	_assert_true(bb.contains("[img=15x15]res://assets_zine/symbols/s01_red.png[/img]"), "iconize_bbcode should replace color name with ink icon")
+	_assert_true(bb.contains("[img=15x15]res://assets_zine/symbols/s37_builder.png[/img]"), "iconize_bbcode should replace symbol name with icon")
+	_assert_true(not bb.contains("@@IC_"), "iconize_bbcode must resolve all tokens")

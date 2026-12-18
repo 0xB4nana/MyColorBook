@@ -63,6 +63,11 @@ var current_wave_buffs: Dictionary = {}
 
 var _next_card_uid: int = 1
 var _next_bench_uid: int = 1
+var seed_used: int = 0
+var _run_end_logged: bool = false
+var _wave_start_city_hp: int = 20
+var _waves_cleared_count: int = 0
+var _spins_before_wave: int = 0
 
 func _init(seed_val: int = 0) -> void:
 	rng = RandomNumberGenerator.new()
@@ -70,9 +75,101 @@ func _init(seed_val: int = 0) -> void:
 		rng.seed = seed_val
 	else:
 		rng.randomize()
+	seed_used = int(rng.seed)
 	slot_engine = SlotEngine.new()
 	battle = BattleEngine.new(rng)
 	_init_new_run()
+
+func _log_meta() -> Dictionary:
+	return {"wave": wave, "cycle": tax_cycle, "phase": phase}
+
+func _pigments_nonzero() -> Dictionary:
+	var out: Dictionary = {"black": int(pigments.get("black", 0)), "white": int(pigments.get("white", 0))}
+	for k in pigments.keys():
+		var v := int(pigments.get(k, 0))
+		if v > 0:
+			out[String(k)] = v
+	return out
+
+func _board_summary() -> Dictionary:
+	var t_list: Array = []
+	for tp in battle.tower_plots:
+		var tw: Dictionary = tp["tower"]
+		if not tw.is_empty():
+			t_list.append({
+				"plot": String(tp["id"]),
+				"id": String(tw["tower_id"]),
+				"star": int(tw.get("star", 1)),
+				"sec": String(tw.get("secondary_color", "")),
+			})
+	var b_list: Array = []
+	for bp in battle.barracks_plots:
+		var bd: Dictionary = bp["barracks"]
+		if not bd.is_empty():
+			b_list.append({
+				"plot": String(bp["id"]),
+				"id": String(bd["barracks_id"]),
+				"star": int(bd.get("star", 1)),
+				"skills": Array(bd.get("skills", [])).duplicate(),
+			})
+	var w_hp: Array = []
+	for w in battle.walls:
+		w_hp.append({
+			"name": String(w["name"]),
+			"hp": snappedf(float(w["hp"]), 0.1),
+			"max": snappedf(float(w["max_hp"]), 0.1),
+			"breached": bool(w["breached"]),
+		})
+	return {"towers": t_list, "barracks": b_list, "walls": w_hp}
+
+func start_logging(log_dir: String = "res://logs", prefix: String = "playtest") -> String:
+	var path := logger.start_session(log_dir, prefix)
+	if path == "":
+		return ""
+	_run_end_logged = false
+	var deck_ids: Array[String] = []
+	for card in deck:
+		deck_ids.append(String(card["id"]))
+	var disc: Array[String] = []
+	for col in discovered_colors.keys():
+		if bool(discovered_colors[col]):
+			disc.append(String(col))
+	logger.log_event("run_start", _log_meta(), {
+		"seed": seed_used,
+		"started_at": logger.session_started_at,
+		"city_hp": city_hp,
+		"max_city_hp": max_city_hp,
+		"pigments": _pigments_nonzero(),
+		"deck_size": deck.size(),
+		"deck_ids": deck_ids,
+		"relics": relics.duplicate(),
+		"discovered_colors": disc,
+	})
+	return path
+
+func stop_logging(outcome: String = "CLOSED") -> void:
+	if logger.enabled and not _run_end_logged:
+		_run_end_logged = true
+		var disc: Array[String] = []
+		for col in discovered_colors.keys():
+			if bool(discovered_colors[col]):
+				disc.append(String(col))
+		logger.log_event("run_end", _log_meta(), {
+			"outcome": outcome,
+			"wave": wave,
+			"cycle": tax_cycle,
+			"waves_cleared": _waves_cleared_count,
+			"total_spins": total_spins,
+			"city_hp": city_hp,
+			"max_city_hp": max_city_hp,
+			"pigments": _pigments_nonzero(),
+			"discovered_colors": disc,
+			"relics": relics.duplicate(),
+			"deck_size": deck.size(),
+			"board": _board_summary(),
+			"page_color_pct": int(round(battle.get_restored_color_ratio() * 100.0)),
+		})
+	logger.close_session()
 
 func _init_new_run() -> void:
 	pigments = GameData.STARTING_PIGMENTS.duplicate(true)
@@ -123,6 +220,7 @@ func can_spin() -> bool:
 func do_spin() -> Dictionary:
 	if not can_spin():
 		return {"ok": false, "reason": "Not enough Black & White ink or not in PREP phase."}
+	var pig_before := _pigments_nonzero()
 	var cost := get_spin_cost()
 	pigments["black"] = int(pigments["black"]) - cost
 	pigments["white"] = int(pigments["white"]) - cost
@@ -177,11 +275,13 @@ func do_spin() -> Dictionary:
 	for _u in range(r_unlocks):
 		_unlock_next_research_building()
 
-	# Builder drafts
-	for td in res.get("builder_tower_drafts", []):
-		_queued_builder_drafts.append({"kind": "tower", "options": td})
-	for bd in res.get("builder_barracks_drafts", []):
-		_queued_builder_drafts.append({"kind": "barracks", "options": bd})
+	# Builder & Researcher building drafts (mixed 50/50 Tower/Barracks)
+	var b_drafts: Array = res.get("builder_building_drafts", [])
+	for bd in b_drafts:
+		_queued_builder_drafts.append({"kind": "mixed", "source": "builder", "options": bd})
+	var r_drafts: Array = res.get("researcher_building_drafts", [])
+	for rd in r_drafts:
+		_queued_builder_drafts.append({"kind": "mixed", "source": "researcher", "options": rd})
 	_advance_builder_draft_queue()
 
 	# Rerolls & R13
@@ -215,6 +315,31 @@ func do_spin() -> Dictionary:
 	first_draft_of_cycle = false
 	draft_guarantee_uncommon = false
 
+	var rec_colors: Array[String] = []
+	for rec in res.get("recipes_dropped", []):
+		rec_colors.append(String(rec.get("out_color", "")))
+	var tier_info := PlaytestLogger.classify_spin_tier(res)
+	logger.log_event("spin", _log_meta(), {
+		"spin_no": total_spins,
+		"spin_in_wave": spins_this_wave,
+		"cost_bw": cost,
+		"pigments_before": pig_before,
+		"pigments_gained": Dictionary(pg).duplicate(true),
+		"pigments_after": _pigments_nonzero(),
+		"links_count": Array(res.get("links", [])).size(),
+		"recipes_dropped": rec_colors,
+		"research_unlocks": r_unlocks,
+		"builder_drafts_count": b_drafts.size() + r_drafts.size(),
+		"rerolls_gained": int(res.get("rerolls_gained", 0)),
+		"destroyed_count": d_uids.size(),
+		"added_count": Array(res.get("added_cards", [])).size(),
+		"ari_colors": current_ari_colors.duplicate(),
+		"deck_size": deck.size(),
+		"tier": String(tier_info["tier"]),
+		"score": int(tier_info["score"]),
+		"draft_offered": pending_symbol_draft.duplicate(),
+	})
+
 	status_log = "Spun (-%d Blk / -%d Wht). Pick a Symbol or interact on the battlefield!" % [cost, cost]
 	return {"ok": true, "result": res}
 
@@ -222,17 +347,21 @@ func _advance_builder_draft_queue() -> void:
 	if pending_builder_draft.is_empty() and not _queued_builder_drafts.is_empty():
 		pending_builder_draft = _queued_builder_drafts.pop_front()
 
-func _unlock_next_research_building() -> String:
-	# Priority: UnCommon/Rare/Rainbow towers whose color is discovered, then Barracks whose colors are discovered
+func _try_unlock_next_tower() -> String:
 	for tid in ["t06_orange", "t07_green", "t08_purple", "t09_brown", "t10_turquoise", "t11_magenta", "t12_prism"]:
 		if not bool(unlocked_towers.get(tid, false)):
 			var col := String(GameData.TOWERS[tid]["color"])
 			if bool(discovered_colors.get(col, false)):
 				unlocked_towers[tid] = true
+				var free_card := false
 				if relics.has("r25"):
-					add_card_to_bench("tower", tid)
+					free_card = add_card_to_bench("tower", tid)
+				logger.log_event("research_unlock", _log_meta(), {"kind": "tower", "id": tid, "free_card_r25": free_card})
 				status_log = "Research complete! Unlocked %s." % String(GameData.TOWERS[tid]["name"])
 				return tid
+	return ""
+
+func _try_unlock_next_barracks() -> String:
 	for bid in GameData.BARRACKS.keys():
 		if not bool(unlocked_barracks.get(bid, false)):
 			var ok := true
@@ -242,15 +371,33 @@ func _unlock_next_research_building() -> String:
 					break
 			if ok:
 				unlocked_barracks[bid] = true
+				var free_card_b := false
 				if relics.has("r25"):
-					add_card_to_bench("barracks", bid)
+					free_card_b = add_card_to_bench("barracks", bid)
+				logger.log_event("research_unlock", _log_meta(), {"kind": "barracks", "id": bid, "free_card_r25": free_card_b})
 				status_log = "Research complete! Unlocked %s." % String(GameData.BARRACKS[bid]["name"])
 				return bid
 	return ""
 
+func _unlock_next_research_building() -> String:
+	# Alternate between higher-tier Towers and Barracks when both have eligible colors discovered
+	var high_t_cnt := maxi(0, unlocked_towers.size() - 5)
+	var b_cnt := unlocked_barracks.size()
+	if b_cnt < high_t_cnt:
+		var first_b := _try_unlock_next_barracks()
+		if first_b != "":
+			return first_b
+		return _try_unlock_next_tower()
+	var first_t := _try_unlock_next_tower()
+	if first_t != "":
+		return first_t
+	return _try_unlock_next_barracks()
+
 func pick_symbol_draft(sym_id: String) -> bool:
 	if pending_symbol_draft.is_empty() or not pending_symbol_draft.has(sym_id):
 		return false
+	var offered := pending_symbol_draft.duplicate()
+	var from_tax := (phase == "TAX_SYMBOL_DRAFT")
 	deck.append(SlotEngine.make_card(_next_card_uid, sym_id))
 	_next_card_uid += 1
 	var sym: Dictionary = GameData.SYMBOLS.get(sym_id, {})
@@ -259,6 +406,14 @@ func pick_symbol_draft(sym_id: String) -> bool:
 		pending_new_swatch_offers.erase(col)
 	pending_symbol_draft.clear()
 	draft_skips_since_drawer = 0
+	logger.log_event("draft_symbol", _log_meta(), {
+		"action": "pick",
+		"picked": sym_id,
+		"offered": offered,
+		"deck_size": deck.size(),
+		"reroll_tokens": reroll_tokens,
+		"from_tax": from_tax,
+	})
 	status_log = "Added %s to deck (%d cards)." % [String(sym.get("name", sym_id)), deck.size()]
 	if phase == "TAX_SYMBOL_DRAFT":
 		phase = "RELIC_DRAFT" if not pending_relic_draft.is_empty() else "SHOP"
@@ -269,8 +424,18 @@ func pick_symbol_draft(sym_id: String) -> bool:
 func skip_symbol_draft() -> void:
 	if pending_symbol_draft.is_empty():
 		return
+	var offered := pending_symbol_draft.duplicate()
+	var from_tax := (phase == "TAX_SYMBOL_DRAFT")
 	pending_symbol_draft.clear()
 	draft_skips_since_drawer += 1
+	logger.log_event("draft_symbol", _log_meta(), {
+		"action": "skip",
+		"picked": "",
+		"offered": offered,
+		"deck_size": deck.size(),
+		"reroll_tokens": reroll_tokens,
+		"from_tax": from_tax,
+	})
 	status_log = "Skipped Symbol draft."
 	if phase == "TAX_SYMBOL_DRAFT":
 		phase = "RELIC_DRAFT" if not pending_relic_draft.is_empty() else "SHOP"
@@ -280,8 +445,19 @@ func skip_symbol_draft() -> void:
 func reroll_symbol_draft() -> bool:
 	if pending_symbol_draft.is_empty() or reroll_tokens <= 0:
 		return false
+	var old_offered := pending_symbol_draft.duplicate()
+	var from_tax := (phase == "TAX_SYMBOL_DRAFT")
 	reroll_tokens -= 1
 	pending_symbol_draft = SlotEngine.roll_symbol_draft(self, rng)
+	logger.log_event("draft_symbol", _log_meta(), {
+		"action": "reroll",
+		"picked": "",
+		"old_offered": old_offered,
+		"offered": pending_symbol_draft.duplicate(),
+		"deck_size": deck.size(),
+		"reroll_tokens": reroll_tokens,
+		"from_tax": from_tax,
+	})
 	status_log = "Rerolled Symbol draft!"
 	return true
 
@@ -291,9 +467,37 @@ func pick_builder_draft(option_idx: int) -> bool:
 	var opts: Array = pending_builder_draft.get("options", [])
 	if option_idx < 0 or option_idx >= opts.size():
 		return false
+	var opt_val = opts[option_idx]
 	var kind := String(pending_builder_draft.get("kind", "tower"))
-	var item_id := String(opts[option_idx])
-	add_card_to_bench(kind, item_id)
+	var item_id := ""
+	if opt_val is Dictionary:
+		var od: Dictionary = opt_val
+		kind = String(od.get("kind", "tower"))
+		item_id = String(od.get("id", ""))
+	else:
+		item_id = String(opt_val)
+	if item_id == "":
+		return false
+	if kind == "barracks":
+		unlocked_barracks[item_id] = true
+	else:
+		unlocked_towers[item_id] = true
+	var added := add_card_to_bench(kind, item_id)
+	var offered_str: Array[String] = []
+	for o in opts:
+		if o is Dictionary:
+			var o_dict: Dictionary = o
+			offered_str.append("%s:%s" % [String(o_dict.get("kind", "")), String(o_dict.get("id", ""))])
+		else:
+			offered_str.append(String(o))
+	logger.log_event("draft_builder", _log_meta(), {
+		"source": String(pending_builder_draft.get("source", "builder")),
+		"kind": kind,
+		"picked": item_id,
+		"offered": offered_str,
+		"bench_added": added,
+		"bench_size": bench.size(),
+	})
 	pending_builder_draft.clear()
 	_advance_builder_draft_queue()
 	return true
@@ -314,9 +518,18 @@ func add_card_to_bench(kind: String, item_id: String) -> bool:
 func recycle_bench_card(bench_idx: int, give_black: bool = true) -> bool:
 	if phase != "PREP" or bench_idx < 0 or bench_idx >= bench.size():
 		return false
+	var removed_card: Dictionary = bench[bench_idx]
 	bench.remove_at(bench_idx)
 	var col := "black" if give_black else "white"
 	pigments[col] = int(pigments.get(col, 0)) + 1
+	logger.log_event("bench_recycle", _log_meta(), {
+		"kind": String(removed_card["kind"]),
+		"id": String(removed_card["id"]),
+		"gain_color": col,
+		"gain_qty": 1,
+		"bench_size": bench.size(),
+		"pigments_after": _pigments_nonzero(),
+	})
 	status_log = "Recycled card for +1 %s." % GameData.get_color_name(col)
 	return true
 
@@ -325,9 +538,15 @@ func remove_deck_card(uid: int) -> bool:
 		return false
 	for i in range(deck.size()):
 		if int(deck[i]["uid"]) == uid:
-			var nm := String(GameData.SYMBOLS.get(String(deck[i]["id"]), {}).get("name", ""))
+			var sid := String(deck[i]["id"])
+			var nm := String(GameData.SYMBOLS.get(sid, {}).get("name", ""))
 			deck.remove_at(i)
 			removal_tokens -= 1
+			logger.log_event("deck_remove", _log_meta(), {
+				"sym_id": sid,
+				"deck_size": deck.size(),
+				"removal_tokens": removal_tokens,
+			})
 			status_log = "Removed %s from deck." % nm
 			return true
 	return false
@@ -336,12 +555,14 @@ func toggle_pin_relic(uid: int) -> bool:
 	if not relics.has("r09") or phase != "PREP":
 		return false
 	pinned_uid = -1 if pinned_uid == uid else uid
+	logger.log_event("relic_action", _log_meta(), {"relic_id": "r09", "pinned_uid": pinned_uid})
 	return true
 
 func activate_telescope() -> bool:
 	if not relics.has("r24") or telescope_used_cycle or phase != "PREP":
 		return false
 	telescope_armed = not telescope_armed
+	logger.log_event("relic_action", _log_meta(), {"relic_id": "r24", "armed": telescope_armed})
 	return true
 
 func swap_grid_cells_r10(idx_a: int, idx_b: int) -> bool:
@@ -350,7 +571,8 @@ func swap_grid_cells_r10(idx_a: int, idx_b: int) -> bool:
 	if idx_a < 0 or idx_a >= SlotEngine.GRID_SIZE or idx_b < 0 or idx_b >= SlotEngine.GRID_SIZE or idx_a == idx_b:
 		return false
 	pending_swap_pair = [idx_a, idx_b]
-	status_log = "Swap Ruler (R10): Swapped cell %d <-> %d for next spin." % [idx_a + 1, idx_b + 1]
+	logger.log_event("relic_action", _log_meta(), {"relic_id": "r10", "cell_a": idx_a, "cell_b": idx_b})
+	status_log = "Swap Ruler: Swapped cell %d <-> %d for next spin." % [idx_a + 1, idx_b + 1]
 	return true
 
 func can_mix_recipe(recipe_idx: int) -> bool:
@@ -366,32 +588,62 @@ func can_mix_recipe(recipe_idx: int) -> bool:
 func mix_recipe(recipe_idx: int) -> Dictionary:
 	if not can_mix_recipe(recipe_idx):
 		return {"ok": false, "reason": "Insufficient pigments or not in PREP phase."}
+	var pig_before := _pigments_nonzero()
 	var rec: Dictionary = recipes[recipe_idx]
-	var inputs: Dictionary = rec["inputs"]
+	var inputs: Dictionary = Dictionary(rec["inputs"]).duplicate(true)
 	for col in inputs.keys():
 		pigments[col] = int(pigments.get(col, 0)) - int(inputs[col])
 	recipes.remove_at(recipe_idx)
 
 	var eff_rate := minf(0.95, float(rec["rate"]) + mix_pity_bonus)
 	var success := rng.randf() <= eff_rate
+	var out_col := String(rec["out_color"])
+	var tier := String(rec.get("tier", ""))
 	if success:
 		mix_pity_bonus = 0.0
-		var out_col := String(rec["out_color"])
 		var qty := int(rec["out_qty"])
 		pigments[out_col] = int(pigments.get(out_col, 0)) + qty
+		var new_disc := false
 		if not bool(discovered_colors.get(out_col, false)):
 			discovered_colors[out_col] = true
 			pending_new_swatch_offers.append(out_col)
+			new_disc = true
+		logger.log_event("color_mix", _log_meta(), {
+			"out_color": out_col,
+			"tier": tier,
+			"inputs": inputs,
+			"eff_rate": snappedf(eff_rate, 0.01),
+			"success": true,
+			"out_qty": qty,
+			"new_discovery": new_disc,
+			"r11_refund": {},
+			"pigments_before": pig_before,
+			"pigments_after": _pigments_nonzero(),
+		})
 		status_log = "Mixed +%d %s ink!" % [qty, GameData.get_color_name(out_col)]
 		return {"ok": true, "success": true, "color": out_col, "qty": qty}
 	else:
+		var refund_map: Dictionary = {}
 		if relics.has("r11"):
 			for col in inputs.keys():
 				var ret := int(inputs[col]) / 2
 				if ret > 0:
 					pigments[col] = int(pigments.get(col, 0)) + ret
+					refund_map[String(col)] = ret
 			mix_pity_bonus = 0.15
-		status_log = "Color mix failed!" + (" (R11 refunded 50%% & +15%% pity)" if relics.has("r11") else "")
+		logger.log_event("color_mix", _log_meta(), {
+			"out_color": out_col,
+			"tier": tier,
+			"inputs": inputs,
+			"eff_rate": snappedf(eff_rate, 0.01),
+			"success": false,
+			"out_qty": 0,
+			"new_discovery": false,
+			"r11_refund": refund_map,
+			"pigments_before": pig_before,
+			"pigments_after": _pigments_nonzero(),
+		})
+		status_log = "Color mix failed!" + (" (Rough Palette refunded 50%% & +15%% pity)" if relics.has("r11") else "")
 		return {"ok": true, "success": false}
 
 func _effective_build_cost(base_cost: Dictionary, waves_waiting: int) -> Dictionary:
@@ -434,6 +686,13 @@ func deploy_bench_card(bench_idx: int, plot_id: String) -> bool:
 		_pay_cost(cost)
 		battle.place_tower(plot_id, item_id, cost)
 		bench.remove_at(bench_idx)
+		logger.log_event("build_action", _log_meta(), {
+			"action": "build_tower",
+			"plot_id": plot_id,
+			"id": item_id,
+			"cost": cost,
+			"pigments_after": _pigments_nonzero(),
+		})
 		status_log = "Built %s on %s." % [String(tdef["name"]), plot_id]
 		return true
 	elif kind == "barracks":
@@ -447,6 +706,13 @@ func deploy_bench_card(bench_idx: int, plot_id: String) -> bool:
 		_pay_cost(cost)
 		battle.place_barracks(plot_id, item_id, cost)
 		bench.remove_at(bench_idx)
+		logger.log_event("build_action", _log_meta(), {
+			"action": "build_barracks",
+			"plot_id": plot_id,
+			"id": item_id,
+			"cost": cost,
+			"pigments_after": _pigments_nonzero(),
+		})
 		status_log = "Built %s on %s." % [String(bdef["name"]), plot_id]
 		return true
 	return false
@@ -491,6 +757,18 @@ func merge_bench_onto_plot(bench_idx: int, plot_id: String) -> bool:
 		if ref_col != "":
 			pigments[ref_col] = int(pigments.get(ref_col, 0)) + 1
 		bench.remove_at(bench_idx)
+		var res_tw: Dictionary = target_plot["tower"]
+		logger.log_event("build_action", _log_meta(), {
+			"action": "merge_bench_tower",
+			"plot_id": plot_id,
+			"id": item_id,
+			"result_id": String(res_tw.get("tower_id", "")),
+			"result_star": int(res_tw.get("star", 1)),
+			"merge_title": String(mres.get("title", "")),
+			"cost": cost,
+			"refund_color": ref_col,
+			"pigments_after": _pigments_nonzero(),
+		})
 		status_log = "Merged: %s" % String(mres["title"])
 		return true
 
@@ -508,6 +786,15 @@ func merge_bench_onto_plot(bench_idx: int, plot_id: String) -> bool:
 		_pay_cost(cost)
 		_apply_barracks_star_up(b_data, cost)
 		bench.remove_at(bench_idx)
+		logger.log_event("build_action", _log_meta(), {
+			"action": "merge_bench_barracks",
+			"plot_id": plot_id,
+			"id": item_id,
+			"result_id": item_id,
+			"result_star": int(b_data.get("star", 1)),
+			"cost": cost,
+			"pigments_after": _pigments_nonzero(),
+		})
 		return true
 	return false
 
@@ -522,14 +809,29 @@ func merge_plot_onto_plot(src_plot_id: String, dst_plot_id: String) -> bool:
 	if not bool(mres.get("valid", false)):
 		status_log = String(mres.get("reason", "Cannot merge these 2 towers."))
 		return false
+	var src_tw_id := String(sp["tower"].get("tower_id", ""))
 	dp["tower"] = mres["result"]
 	sp["tower"] = {}
+	battle.sync_wall_tower_bonus(src_plot_id)
 	if String(mres["result"]["tower_id"]) == "t12_prism" and not bool(discovered_colors.get("prism", false)):
 		discovered_colors["prism"] = true
 		unlocked_towers["t12_prism"] = true
 	var ref_col := String(mres.get("refunded_color", ""))
 	if ref_col != "":
 		pigments[ref_col] = int(pigments.get(ref_col, 0)) + 1
+	var dst_tw: Dictionary = dp["tower"]
+	logger.log_event("build_action", _log_meta(), {
+		"action": "merge_board_towers",
+		"src_plot_id": src_plot_id,
+		"plot_id": dst_plot_id,
+		"id": src_tw_id,
+		"result_id": String(dst_tw.get("tower_id", "")),
+		"result_star": int(dst_tw.get("star", 1)),
+		"merge_title": String(mres.get("title", "")),
+		"cost": {},
+		"refund_color": ref_col,
+		"pigments_after": _pigments_nonzero(),
+	})
 	status_log = "Merged on board: %s" % String(mres["title"])
 	return true
 
@@ -545,6 +847,14 @@ func paint_tower_secondary(plot_id: String, color_id: String) -> bool:
 	var inv: Dictionary = tw.get("invested_colors", {})
 	inv[color_id] = int(inv.get(color_id, 0)) + 1
 	tw["invested_colors"] = inv
+	logger.log_event("build_action", _log_meta(), {
+		"action": "paint_secondary",
+		"plot_id": plot_id,
+		"id": String(tw["tower_id"]),
+		"secondary_color": color_id,
+		"cost": {color_id: 1},
+		"pigments_after": _pigments_nonzero(),
+	})
 	status_log = "Painted %s secondary onto %s." % [GameData.get_color_name(color_id), String(GameData.TOWERS[tw["tower_id"]]["name"])]
 	return true
 
@@ -568,6 +878,15 @@ func upgrade_barracks_with_pigments(plot_id: String) -> bool:
 		return false
 	_pay_cost(cost)
 	_apply_barracks_star_up(b_data, cost)
+	logger.log_event("build_action", _log_meta(), {
+		"action": "upgrade_barracks",
+		"plot_id": plot_id,
+		"id": String(b_data["barracks_id"]),
+		"result_id": String(b_data["barracks_id"]),
+		"result_star": int(b_data["star"]),
+		"cost": cost,
+		"pigments_after": _pigments_nonzero(),
+	})
 	return true
 
 func _apply_barracks_star_up(b_data: Dictionary, added_cost: Dictionary) -> void:
@@ -611,11 +930,15 @@ func reroll_barracks_skill(plot_id: String) -> bool:
 	var b_data: Dictionary = bp["barracks"]
 	if int(b_data["star"]) < 1:
 		return false
+	var used_free := false
+	var reroll_cost: Dictionary = {}
 	if barracks_free_skill_rerolls > 0:
 		barracks_free_skill_rerolls -= 1
+		used_free = true
 	elif int(pigments.get("black", 0)) >= 1 and int(pigments.get("white", 0)) >= 1:
 		pigments["black"] = int(pigments["black"]) - 1
 		pigments["white"] = int(pigments["white"]) - 1
+		reroll_cost = {"black": 1, "white": 1}
 	else:
 		return false
 	var bdef: Dictionary = GameData.BARRACKS[b_data["barracks_id"]]
@@ -627,6 +950,15 @@ func reroll_barracks_skill(plot_id: String) -> bool:
 		skills.remove_at(idx)
 		_grant_random_barracks_skill(skills, bdef["skills"])
 	b_data["skills"] = skills
+	logger.log_event("build_action", _log_meta(), {
+		"action": "reroll_barracks_skill",
+		"plot_id": plot_id,
+		"id": String(b_data["barracks_id"]),
+		"used_free": used_free,
+		"cost": reroll_cost,
+		"skills": skills.duplicate(),
+		"pigments_after": _pigments_nonzero(),
+	})
 	return true
 
 func repair_wall(seg_idx: int, pigment_id: String = "") -> bool:
@@ -635,11 +967,31 @@ func repair_wall(seg_idx: int, pigment_id: String = "") -> bool:
 	if int(pigments.get(pigment_id, 0)) < 1:
 		return false
 	if not battle.can_repair_wall(seg_idx):
-		status_log = "Wall is Breach-Locked (enemies inside) or already full HP!"
+		status_log = "Wall is Breach-Locked, already repairing, or at full HP!"
 		return false
+	var w_ref: Dictionary = battle.walls[seg_idx]
+	var hp_before := snappedf(float(w_ref["hp"]), 0.1)
+	var was_breached := bool(w_ref["breached"])
 	pigments[pigment_id] = int(pigments[pigment_id]) - 1
-	battle.repair_wall(seg_idx, 0.35)
-	status_log = "Repaired Wall #%d (-1 %s)." % [seg_idx + 1, GameData.get_color_name(pigment_id)]
+	var mode_str := "instant_prep"
+	if phase == "PREP":
+		battle.repair_wall_instant(seg_idx)
+		status_log = "Repaired %s to 100%% (-1 %s)." % [String(w_ref["name"]), GameData.get_color_name(pigment_id)]
+	else:
+		battle.start_wall_repair_combat(seg_idx)
+		mode_str = "builder_combat"
+		status_log = "Builders dispatched to repair %s (-1 %s)!" % [String(w_ref["name"]), GameData.get_color_name(pigment_id)]
+	logger.log_event("repair_wall", _log_meta(), {
+		"wall_idx": seg_idx,
+		"wall_name": String(w_ref["name"]),
+		"pigment_id": pigment_id,
+		"cost": 1,
+		"mode": mode_str,
+		"hp_before": hp_before,
+		"hp_after": snappedf(float(w_ref["hp"]), 0.1),
+		"was_breached": was_breached,
+		"pigments_after": _pigments_nonzero(),
+	})
 	return true
 
 func start_wave() -> bool:
@@ -651,8 +1003,20 @@ func start_wave() -> bool:
 	pinned_uid = -1
 	pending_swap_pair.clear()
 	telescope_armed = false
+	_wave_start_city_hp = city_hp
+	_spins_before_wave = spins_this_wave
 	phase = "COMBAT"
 	battle.setup_wave(wave, current_wave_buffs, current_ari_colors, relics, tax_cycle)
+	logger.log_event("wave_start", _log_meta(), {
+		"spins_in_prep": _spins_before_wave,
+		"city_hp": city_hp,
+		"pigments": _pigments_nonzero(),
+		"deck_size": deck.size(),
+		"bench_size": bench.size(),
+		"ari_colors": current_ari_colors.duplicate(),
+		"wave_buffs": current_wave_buffs.duplicate(true),
+		"board": _board_summary(),
+	})
 	status_log = "Wave %d/30 started! Ari & Nami hold the citadel." % wave
 	return true
 
@@ -672,12 +1036,25 @@ func step(delta: float) -> void:
 		battle.step_ambient_vfx(delta)
 		return
 	battle.step(delta)
+	battle.complete_pending_repairs()
 	_drain_battle_ink_credits()
 	if battle.city_dmg_accum > 0:
 		city_hp = maxi(0, city_hp - battle.city_dmg_accum)
 		battle.city_dmg_accum = 0
 	if city_hp <= 0:
 		phase = "GAME_OVER"
+		var def_w := battle.get_wave_telemetry()
+		def_w["result"] = "DEFEAT"
+		def_w["spins_in_prep"] = _spins_before_wave
+		def_w["city_hp_before"] = _wave_start_city_hp
+		def_w["city_hp_after"] = 0
+		def_w["city_hp_lost"] = maxi(0, _wave_start_city_hp)
+		def_w["black_earned"] = int(battle.black_earned_wave)
+		def_w["white_earned"] = int(battle.white_earned_wave)
+		def_w["recovered_pigments"] = Dictionary(battle.recovered_pigments_wave).duplicate(true)
+		def_w["pigments_after"] = _pigments_nonzero()
+		logger.log_event("wave_end", _log_meta(), def_w)
+		stop_logging("GAME_OVER_HP")
 		status_log = "The Citadel fell on Wave %d!" % wave
 		return
 	if battle.is_wave_done():
@@ -685,13 +1062,27 @@ func step(delta: float) -> void:
 
 func _on_wave_cleared() -> void:
 	# Flush any remaining pending Black/White + recovered pigments (already credited live on kill)
+	battle.complete_pending_repairs()
 	_drain_battle_ink_credits()
+	_waves_cleared_count += 1
 	var b_add := int(battle.black_earned_wave)
 	var w_add := int(battle.white_earned_wave)
 	for col in battle.recovered_pigments_wave.keys():
 		pigments[col] = int(pigments.get(col, 0)) + int(battle.recovered_pigments_wave[col])
 	for card in bench:
 		card["waves_waiting"] = int(card.get("waves_waiting", 0)) + 1
+
+	var clr_w := battle.get_wave_telemetry()
+	clr_w["result"] = "CLEAR"
+	clr_w["spins_in_prep"] = _spins_before_wave
+	clr_w["city_hp_before"] = _wave_start_city_hp
+	clr_w["city_hp_after"] = city_hp
+	clr_w["city_hp_lost"] = maxi(0, _wave_start_city_hp - city_hp)
+	clr_w["black_earned"] = b_add
+	clr_w["white_earned"] = w_add
+	clr_w["recovered_pigments"] = Dictionary(battle.recovered_pigments_wave).duplicate(true)
+	clr_w["pigments_after"] = _pigments_nonzero()
+	logger.log_event("wave_end", {"wave": wave, "cycle": tax_cycle, "phase": "COMBAT"}, clr_w)
 
 	current_wave_buffs.clear()
 	r13_used_wave = false
@@ -720,7 +1111,8 @@ func resolve_tax() -> Dictionary:
 
 	var rem_b := need_b - paid_b
 	var rem_w := need_w - paid_w
-	if rem_b == 0 and rem_w == 0:
+	var paid_full := (rem_b == 0 and rem_w == 0)
+	if paid_full:
 		debt_black = 0
 		debt_white = 0
 		debt_strikes = 0
@@ -732,14 +1124,56 @@ func resolve_tax() -> Dictionary:
 		debt_strikes += 1
 		if debt_strikes >= 3:
 			phase = "GAME_OVER"
+			logger.log_event("tax", _log_meta(), {
+				"due_each": due,
+				"need_black": need_b,
+				"need_white": need_w,
+				"paid_black": paid_b,
+				"paid_white": paid_w,
+				"debt_black": debt_black,
+				"debt_white": debt_white,
+				"debt_strikes": debt_strikes,
+				"paid_full": false,
+				"pigments_after": _pigments_nonzero(),
+				"outcome": "GAME_OVER_DEBT",
+			})
+			stop_logging("GAME_OVER_DEBT")
 			status_log = "Defaulted on 3 consecutive tax cycles — Defeat!"
 			return {"ok": true, "game_over": true}
 
 	if wave >= 30:
 		phase = "VICTORY"
 		battle.trigger_victory_color_bloom()
+		logger.log_event("tax", _log_meta(), {
+			"due_each": due,
+			"need_black": need_b,
+			"need_white": need_w,
+			"paid_black": paid_b,
+			"paid_white": paid_w,
+			"debt_black": debt_black,
+			"debt_white": debt_white,
+			"debt_strikes": debt_strikes,
+			"paid_full": paid_full,
+			"pigments_after": _pigments_nonzero(),
+			"outcome": "VICTORY",
+		})
+		stop_logging("VICTORY")
 		status_log = "VICTORY! The Ink Tyrant is defeated and full color returns to the page!"
 		return {"ok": true, "victory": true}
+
+	logger.log_event("tax", _log_meta(), {
+		"due_each": due,
+		"need_black": need_b,
+		"need_white": need_w,
+		"paid_black": paid_b,
+		"paid_white": paid_w,
+		"debt_black": debt_black,
+		"debt_white": debt_white,
+		"debt_strikes": debt_strikes,
+		"paid_full": paid_full,
+		"pigments_after": _pigments_nonzero(),
+		"outcome": "PAID" if paid_full else "DEBT",
+	})
 
 	# Prepare 3-Step Tax Flow: Tax Paid -> Pick 1/3 Symbol -> Choose 1/3 Relic Item -> Shop
 	pending_symbol_draft = SlotEngine.roll_symbol_draft(self, rng)
@@ -769,8 +1203,17 @@ func resolve_tax() -> Dictionary:
 func pick_relic(relic_id: String) -> bool:
 	if phase != "RELIC_DRAFT":
 		return false
+	var offered := pending_relic_draft.duplicate()
+	var picked_id := ""
 	if relic_id != "" and pending_relic_draft.has(relic_id) and not relics.has(relic_id):
 		relics.append(relic_id)
+		picked_id = relic_id
+	logger.log_event("draft_relic", _log_meta(), {
+		"action": "pick" if picked_id != "" else "skip",
+		"picked": picked_id,
+		"offered": offered,
+		"relics_count": relics.size(),
+	})
 	pending_relic_draft.clear()
 	_build_shop_offers()
 	phase = "SHOP"
@@ -849,6 +1292,15 @@ func buy_shop_offer(offer_idx: int) -> bool:
 		add_card_to_bench("barracks", String(off["id"]))
 	elif kind == "removal_token":
 		removal_tokens += 1
+	logger.log_event("shop", _log_meta(), {
+		"action": "buy",
+		"kind": kind,
+		"id": String(off.get("id", "")),
+		"out_color": String(off.get("recipe", {}).get("out_color", "")),
+		"cost_black": cb,
+		"cost_white": cw,
+		"pigments_after": _pigments_nonzero(),
+	})
 	return true
 
 func finish_shop() -> void:
@@ -858,8 +1310,24 @@ func finish_shop() -> void:
 	tax_cycle += 1
 	first_draft_of_cycle = true
 	telescope_used_cycle = false
+	var auto_added := ""
+	if tax_cycle == 2:
+		deck.append(SlotEngine.make_card(_next_card_uid, "s38_researcher"))
+		_next_card_uid += 1
+		auto_added = "s38_researcher"
 	if relics.has("r28"):
 		barracks_free_skill_rerolls = maxi(1, barracks_free_skill_rerolls)
 	battle.level_up_nami(tax_cycle)
+	battle.sync_builders_for_cycle(tax_cycle)
 	phase = "PREP"
+	logger.log_event("shop", _log_meta(), {
+		"action": "finish",
+		"next_wave": wave,
+		"next_cycle": tax_cycle,
+		"auto_added_symbol": auto_added,
+		"deck_size": deck.size(),
+		"pigments_after": _pigments_nonzero(),
+	})
 	status_log = "Entered Cycle %d (Wave %d)! Nami grew stronger." % [tax_cycle, wave]
+	if auto_added != "":
+		status_log += " +1 Researcher added to Deck!"

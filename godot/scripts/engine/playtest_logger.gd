@@ -64,12 +64,13 @@ func log_event(ev_name: String, state_meta: Dictionary, payload: Dictionary = {}
 	var elapsed_s := snappedf(float(Time.get_ticks_msec() - started_msec) / 1000.0, 0.01)
 	var stamp := _wall_timestamp()
 	var rec := {
+		"schema": 2,
 		"ts": elapsed_s,
 		"at": String(stamp["iso"]),
 		"unix_ms": int(stamp["unix_ms"]),
 		"ev": ev_name,
-		"map": int(state_meta.get("map", 1)),
-		"stage": int(state_meta.get("stage", 1)),
+		"wave": int(state_meta.get("wave", state_meta.get("stage", 1))),
+		"stage": int(state_meta.get("wave", state_meta.get("stage", 1))),
 		"cycle": int(state_meta.get("cycle", 1)),
 		"phase": String(state_meta.get("phase", "")),
 		"data": payload,
@@ -86,17 +87,30 @@ func close_session() -> void:
 	enabled = false
 
 static func classify_spin_tier(res: Dictionary) -> Dictionary:
-	var g := int(res.get("gold", 0))
-	var w := int(res.get("wood", 0))
-	var s := int(res.get("stone", 0))
-	var m := int(res.get("mana", 0))
-	var sm: Array = res.get("spec_mats", [])
-	var bu: Array = res.get("bench_units", [])
+	var pg: Dictionary = res.get("pigments_gained", {})
+	var score := 0
+	for col_k in pg.keys():
+		var col := String(col_k)
+		var qty := int(pg[col_k])
+		if qty <= 0:
+			continue
+		var w := 1
+		if col == "orange" or col == "green" or col == "purple":
+			w = 3
+		elif col == "brown" or col == "turquoise" or col == "magenta":
+			w = 6
+		elif col == "prism":
+			w = 12
+		score += qty * w
+	var rec_drops: Array = res.get("recipes_dropped", [])
+	var td_drops: Array = res.get("builder_tower_drafts", [])
+	var bd_drops: Array = res.get("builder_barracks_drafts", [])
+	var res_unlocks := int(res.get("research_unlocks", 0))
 	var ln: Array = res.get("links", [])
-	var score := g + w * 2 + s * 2 + m * 3 + sm.size() * 15 + bu.size() * 12
+	score += rec_drops.size() * 6 + (td_drops.size() + bd_drops.size()) * 8 + res_unlocks * 12 + ln.size() * 2
 	var tier := "NORMAL"
-	if score >= 55 or not sm.is_empty() or not bu.is_empty() or ln.size() >= 6:
+	if score >= 28 or not rec_drops.is_empty() or not td_drops.is_empty() or not bd_drops.is_empty() or res_unlocks > 0 or ln.size() >= 6:
 		tier = "JACKPOT"
-	elif score >= 25 or ln.size() >= 4:
+	elif score >= 14 or ln.size() >= 4:
 		tier = "BIG"
 	return {"tier": tier, "score": score}

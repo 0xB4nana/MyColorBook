@@ -15,7 +15,7 @@ signal inspect_tooltip_hide()
 
 var run_state: RunState
 var selected_plot_id: String = ""
-var selected_wall_idx: int = 2
+var selected_wall_idx: int = 10
 var drag_bench_idx: int = -1
 var _dragging_plot_id: String = ""
 var _hover_plot_id: String = ""
@@ -445,17 +445,43 @@ func _sync_dynamic_scene() -> void:
 		tm.set_shader_parameter("zoom_level", cur_zoom)
 		tm.set_shader_parameter("bloom_amount", bloom)
 
-	# Illustrated Castle Walls: breach swap, shield tint, selection glow & dynamic screen-edge flip
+	# Illustrated Castle Walls: breach & staged repair swaps, shield tint, selection glow & dynamic screen-edge flip
 	for wentry in _wall_tile_entries:
 		var wi := int(wentry["w_idx"])
+		if wi < 0 or wi >= battle.walls.size():
+			continue
 		var wdict: Dictionary = battle.walls[wi]
-		var breached := bool(wdict["breached"]) and not bool(wentry["is_slot"])
+		var breached := bool(wdict["breached"])
+		var in_prog := bool(wdict.get("repair_in_progress", false))
+		var rpct := float(wdict.get("repair_pct", 1.0))
 		var sp: Sprite3D = wentry["sprite"]
-		var bsp: Sprite3D = wentry["breach_sprite"]
-		sp.visible = not breached
+		var bsp: Sprite3D = wentry.get("breach_sprite")
+		var rsp: Sprite3D = wentry.get("repair_sprite")
+
+		var mode := "intact"
+		if breached and not in_prog:
+			mode = "breach"
+		elif in_prog and (breached or rpct < 1.0):
+			if breached and rpct < 0.30:
+				mode = "breach"
+			else:
+				mode = "repair"
+
+		sp.visible = (mode == "intact")
 		if bsp != null:
-			bsp.visible = breached
-		if not breached:
+			bsp.visible = (mode == "breach")
+		if rsp != null:
+			rsp.visible = (mode == "repair")
+
+		if mode == "repair" and rsp != null:
+			var rtex: Texture2D = wentry.get("rep80_tex") if rpct >= 0.80 else (wentry.get("rep50_tex") if rpct >= 0.50 else wentry.get("rep30_tex"))
+			if rtex != null and rsp.texture != rtex:
+				rsp.texture = rtex
+			var rmod: Color = wentry["base_mod"]
+			if wi == selected_wall_idx:
+				rmod = rmod.lightened(0.14)
+			rsp.modulate = rmod
+		elif mode == "intact":
 			var gx := int(wentry["gx"])
 			var gy := int(wentry["gy"])
 			if bool(wentry["allow_flip"]):
@@ -606,7 +632,11 @@ func _sync_dynamic_scene() -> void:
 			var bid_s := String(s.get("barracks_id", "b01_infantry"))
 			unit_entries.append(["s_%d" % int(s["uid"]), "unit_" + bid_s.substr(0, 3), s])
 	for col_u in battle.collectors:
-		unit_entries.append(["c_%d" % int(col_u["uid"]), "unit_collector", col_u])
+		var col_active := (not battle.dropped_pigments.is_empty()) or (String(col_u.get("carrying", "")) != "") or (Vector2(col_u["pos"]).distance_to(battle.collector_house_pos) > 18.0)
+		if col_active:
+			unit_entries.append(["c_%d" % int(col_u["uid"]), "unit_collector", col_u])
+	for bld_u in battle.builders:
+		unit_entries.append(["b_%d" % int(bld_u["uid"]), "unit_builder", bld_u])
 	for e in battle.enemies:
 		if float(e["hp"]) > 0.0:
 			var kind := String(e["kind"])
@@ -867,28 +897,36 @@ func _draw_hud_overlay(cv: CanvasItem) -> void:
 			pts.append(pts[0])
 			cv.draw_polyline(pts, Color(0.22, 0.16, 0.11, 0.45), 1.6, true)
 
-	# Wall HP & Sky-Blue Shield Bars at wall midpoints
-	var wall_mids := [Vector2i(7, 5), Vector2i(9, 7), Vector2i(7, 9), Vector2i(5, 7)]
-	for wi in range(4):
+	# 16 Individual Wall Tile HP, Shield & Builder Repair Progress Bars
+	for wi in range(battle.walls.size()):
 		var w: Dictionary = battle.walls[wi]
 		var hp := float(w["hp"])
 		var max_hp := maxf(1.0, float(w["max_hp"]))
 		var sh_hp := float(w.get("shield_hp", 0.0))
 		var breached := bool(w["breached"])
-		var m_sc := _project(Diorama3DBuilder.tile_center_3d(wall_mids[wi].x, wall_mids[wi].y, 1.15))
+		var in_prog := bool(w.get("repair_in_progress", false))
+		var rpct := float(w.get("repair_pct", 1.0))
+		var m_sc := _project(Diorama3DBuilder.tile_center_3d(int(w["gx"]), int(w["gy"]), 1.15))
 		if m_sc.x < 0.0:
 			continue
-		if breached:
-			var btxt := "BREACH LOCKED!" if battle.is_wall_breach_locked(wi) else "BREACHED!"
+		if in_prog:
+			var pct_s := "%d%%" % int(round(rpct * 100.0))
+			Fortress25DRenderer._draw_tag_pill(cv, font, m_sc + Vector2(0.0, -9.0), pct_s, Color("#d97706"), 8)
+			var rbw := 28.0 * z
+			cv.draw_rect(Rect2(m_sc - Vector2(rbw * 0.5, 2.0), Vector2(rbw, 4.0)), Color("#1c1917"), true)
+			cv.draw_rect(Rect2(m_sc - Vector2(rbw * 0.5, 2.0), Vector2(rbw * clampf(rpct, 0.0, 1.0), 4.0)), Color("#facc15"), true)
+		elif breached:
+			var btxt := "LOCKED!" if battle.is_wall_breach_locked(wi) else "BREACH!"
 			var bcol := Color("#e11d48") if battle.is_wall_breach_locked(wi) else Color("#f97316")
-			Fortress25DRenderer._draw_tag_pill(cv, font, m_sc, btxt, bcol, 9)
+			Fortress25DRenderer._draw_tag_pill(cv, font, m_sc, btxt, bcol, 8)
 		elif hp < max_hp - 0.5 or sh_hp > 0.0 or wi == selected_wall_idx:
-			var bw := 36.0 * z
-			cv.draw_rect(Rect2(m_sc - Vector2(bw * 0.5, 2.0), Vector2(bw, 4.5)), Color("#1c1917"), true)
-			cv.draw_rect(Rect2(m_sc - Vector2(bw * 0.5, 2.0), Vector2(bw * clampf(hp / max_hp, 0.0, 1.0), 4.5)), Color("#22c55e"), true)
+			var bw := 28.0 * z
+			cv.draw_rect(Rect2(m_sc - Vector2(bw * 0.5, 2.0), Vector2(bw, 4.0)), Color("#1c1917"), true)
+			var bar_col := GameData.get_color_hex(String(w.get("color", "green"))) if hp >= max_hp - 0.5 else Color("#22c55e")
+			cv.draw_rect(Rect2(m_sc - Vector2(bw * 0.5, 2.0), Vector2(bw * clampf(hp / max_hp, 0.0, 1.0), 4.0)), bar_col, true)
 			if sh_hp > 0.0:
 				var sr := clampf(sh_hp / max_hp, 0.14, 1.0)
-				cv.draw_rect(Rect2(m_sc - Vector2(bw * 0.5, 6.0), Vector2(bw * sr, 3.2)), Color("#38bdf8"), true)
+				cv.draw_rect(Rect2(m_sc - Vector2(bw * 0.5, 6.0), Vector2(bw * sr, 2.8)), Color("#38bdf8"), true)
 
 	# Tower Plot badges & highlights
 	var placement := _placement_kind()
@@ -912,9 +950,26 @@ func _draw_hud_overlay(cv: CanvasItem) -> void:
 			if star > 1 or extra != "" or is_sel:
 				var top_sc := _project(Diorama3DBuilder.world2d_to_3d(tp["pos"], 2.05))
 				Fortress25DRenderer._draw_stars_badge(cv, font, top_sc, star, extra, 9)
-			var mp := _get_merge_preview_for(pid) if pid == _hover_plot_id else {}
-			if not mp.is_empty() and bool(mp.get("valid", false)):
-				cv.draw_arc(sc, 20.0 * z, 0.0, TAU, 18, Color("#22c55e"), 2.8)
+			var can_show_merge := (placement == "tower" or (_dragging_plot_id != "" and _dragging_plot_id != pid)) and run_state.phase == "PREP"
+			if can_show_merge:
+				var prev_b := drag_bench_idx
+				var prev_drag := _dragging_plot_id
+				var merge_src := {}
+				if prev_drag != "" and prev_drag != pid:
+					var sp_m := battle.get_tower_plot(prev_drag)
+					if not sp_m.is_empty() and not sp_m["tower"].is_empty():
+						merge_src = sp_m["tower"]
+				elif prev_b >= 0 and prev_b < run_state.bench.size():
+					var bcard: Dictionary = run_state.bench[prev_b]
+					if String(bcard["kind"]) == "tower":
+						var btdef: Dictionary = GameData.TOWERS.get(String(bcard["id"]), {})
+						merge_src = {"tower_id": bcard["id"], "primary_color": btdef.get("color", "red"), "star": 1, "secondary_color": "", "resonance_stacks": 0, "fusion_track": "NONE", "prism_catalyst": ""}
+				if not merge_src.is_empty():
+					var mp := TowerMergeEngine.preview_merge(merge_src, tw, run_state.unlocked_towers)
+					if bool(mp.get("valid", false)):
+						var mcol := Color("#22c55e") if pid == _hover_plot_id else Color("#f59e0b")
+						cv.draw_arc(sc, 20.0 * z, 0.0, TAU, 18, mcol, 2.8)
+						Fortress25DRenderer._draw_tag_pill(cv, font, sc + Vector2(0.0, 14.0), "MERGE", mcol.darkened(0.25), 8)
 
 	for bp in battle.barracks_plots:
 		var bid := String(bp["id"])
@@ -927,8 +982,15 @@ func _draw_hud_overlay(cv: CanvasItem) -> void:
 			if (is_sel and placement.is_empty()) or placement == "barracks":
 				cv.draw_arc(sc, 13.0 * z, 0.0, TAU, 14, Color("#eab308") if is_sel else UITheme.COL_INK, 1.8)
 				Fortress25DRenderer._draw_tag_pill(cv, font, sc + Vector2(0, -14.0), bid, UITheme.COL_INK, 8)
-		elif int(bd.get("star", 0)) >= 1 or is_sel:
-			Fortress25DRenderer._draw_stars_badge(cv, font, sc + Vector2(0, -34.0 * z), int(bd["star"]), "", 8)
+		else:
+			if int(bd.get("star", 0)) >= 1 or is_sel:
+				Fortress25DRenderer._draw_stars_badge(cv, font, sc + Vector2(0, -34.0 * z), int(bd["star"]), "", 8)
+			if placement == "barracks" and run_state.phase == "PREP" and drag_bench_idx >= 0 and drag_bench_idx < run_state.bench.size():
+				var bc: Dictionary = run_state.bench[drag_bench_idx]
+				if String(bc["id"]) == String(bd.get("barracks_id", "")) and int(bd.get("star", 0)) < 3:
+					var bcol := Color("#22c55e") if bid == _hover_plot_id else Color("#f59e0b")
+					cv.draw_arc(sc, 16.0 * z, 0.0, TAU, 16, bcol, 2.5)
+					Fortress25DRenderer._draw_tag_pill(cv, font, sc + Vector2(0.0, 12.0), "★UP", bcol.darkened(0.25), 8)
 
 	# Enemy HP bars + freeze ring + stolen color orb
 	for e in battle.enemies:
@@ -1082,13 +1144,17 @@ func _hit_wall(spos: Vector2) -> int:
 	if run_state == null or _cam3d == null:
 		return -1
 	var z := _effective_zoom()
-	for gy in range(BattleEngine.CITADEL_MIN, BattleEngine.CITADEL_MAX + 1):
-		for gx in range(BattleEngine.CITADEL_MIN, BattleEngine.CITADEL_MAX + 1):
-			if gx == BattleEngine.CITADEL_MIN or gx == BattleEngine.CITADEL_MAX or gy == BattleEngine.CITADEL_MIN or gy == BattleEngine.CITADEL_MAX:
-				var wc := _project(Diorama3DBuilder.tile_center_3d(gx, gy, 0.45))
-				if wc.x >= 0.0 and wc.distance_to(spos) <= 24.0 * z:
-					return _wall_idx_for_tile(gx, gy)
-	return -1
+	var best_wi := -1
+	var best_d := 24.0 * z
+	for wi in range(run_state.battle.walls.size()):
+		var w: Dictionary = run_state.battle.walls[wi]
+		var wc := _project(Diorama3DBuilder.tile_center_3d(int(w["gx"]), int(w["gy"]), 0.45))
+		if wc.x >= 0.0:
+			var d := wc.distance_to(spos)
+			if d <= best_d:
+				best_d = d
+				best_wi = wi
+	return best_wi
 
 func _build_inspect_info(spos: Vector2) -> Dictionary:
 	if run_state == null or _cam3d == null:

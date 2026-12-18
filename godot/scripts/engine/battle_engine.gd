@@ -48,12 +48,15 @@ var _citadel_flow: Array = []
 var _citadel_flow_aquatic: Array = []
 var tower_plots: Array = [] # 8 combat tower slots
 var barracks_plots: Array = [] # 6 inner courtyard slots
-var walls: Array = [] # 4 wall segments
+var walls: Array = [] # 16 individual perimeter wall tiles
+var _wall_grid_map: Dictionary = {} # "gx,gy" -> wall idx (0..15)
 var collector_house_pos: Vector2 = Vector2.ZERO
+var builder_house_pos: Vector2 = Vector2.ZERO
 
 var enemies: Array = []
 var soldiers: Array = []
 var collectors: Array = []
+var builders: Array = []
 var projectiles: Array = []
 var zones: Array = [] # green/turquoise/paint_trail AoE zones
 var effects: Array = [] # visual explosions, lightning arcs, floating tags
@@ -70,6 +73,7 @@ var white_earned_wave: int = 0
 var black_pending_credit: int = 0
 var white_pending_credit: int = 0
 var recovered_pigments_wave: Dictionary = {}
+var wave_stats: Dictionary = {}
 
 var _wave_buffs: Dictionary = {}
 var _relics: Array[String] = []
@@ -235,43 +239,58 @@ func _setup_map() -> void:
 	var river_cells: Array[Vector2i] = []
 	var candidate_bridges: Array[Vector2i] = []
 	if river_layout == 0:
-		# West + South L-bend river extending cleanly to island edge
+		# West + South L-bend river extending cleanly to island edge (strictly 4-connected)
 		var rx := 2
 		for gy in range(0, 13):
+			var prev_rx := rx
 			if gy in [4, 9]:
 				rx = clampi(rx + map_rng.randi_range(-1, 1), 1, 2)
+			if prev_rx != rx:
+				river_cells.append(Vector2i(prev_rx, gy))
 			river_cells.append(Vector2i(rx, gy))
 			if gy == 6 or gy == 7:
 				candidate_bridges.append(Vector2i(rx, 7))
 		var ry := 12
 		for gx in range(rx + 1, GRID_N):
+			var prev_ry := ry
 			if gx in [6, 10]:
 				ry = clampi(ry + map_rng.randi_range(-1, 1), 12, 13)
+			if prev_ry != ry:
+				river_cells.append(Vector2i(gx, prev_ry))
 			river_cells.append(Vector2i(gx, ry))
 			if gx == 7:
 				candidate_bridges.append(Vector2i(7, ry))
 	elif river_layout == 1:
-		# North + East L-bend river extending cleanly to island edge
+		# North + East L-bend river extending cleanly to island edge (strictly 4-connected)
 		var ry := 2
 		for gx in range(0, 13):
+			var prev_ry := ry
 			if gx in [4, 9]:
 				ry = clampi(ry + map_rng.randi_range(-1, 1), 1, 2)
+			if prev_ry != ry:
+				river_cells.append(Vector2i(gx, prev_ry))
 			river_cells.append(Vector2i(gx, ry))
 			if gx == 7:
 				candidate_bridges.append(Vector2i(7, ry))
 		var rx := 12
 		for gy in range(ry + 1, GRID_N):
+			var prev_rx := rx
 			if gy in [6, 10]:
 				rx = clampi(rx + map_rng.randi_range(-1, 1), 12, 13)
+			if prev_rx != rx:
+				river_cells.append(Vector2i(prev_rx, gy))
 			river_cells.append(Vector2i(rx, gy))
 			if gy == 7:
 				candidate_bridges.append(Vector2i(rx, 7))
 	elif river_layout == 2:
-		# Winding West River + SE Ink Pond
+		# Winding West River + SE Ink Pond (strictly 4-connected)
 		var rx := 2
 		for gy in range(0, GRID_N):
+			var prev_rx := rx
 			if gy in [3, 8, 12]:
 				rx = clampi(rx + map_rng.randi_range(-1, 1), 1, 2)
+			if prev_rx != rx:
+				river_cells.append(Vector2i(prev_rx, gy))
 			river_cells.append(Vector2i(rx, gy))
 			if gy == 6 or gy == 10:
 				candidate_bridges.append(Vector2i(rx, gy))
@@ -279,11 +298,14 @@ func _setup_map() -> void:
 			for px in range(11, 14):
 				river_cells.append(Vector2i(px, py))
 	else:
-		# Winding East River + NW Ink Pond
+		# Winding East River + NW Ink Pond (strictly 4-connected)
 		var rx := 12
 		for gy in range(0, GRID_N):
+			var prev_rx := rx
 			if gy in [3, 8, 12]:
 				rx = clampi(rx + map_rng.randi_range(-1, 1), 12, 13)
+			if prev_rx != rx:
+				river_cells.append(Vector2i(prev_rx, gy))
 			river_cells.append(Vector2i(rx, gy))
 			if gy == 5 or gy == 9:
 				candidate_bridges.append(Vector2i(rx, gy))
@@ -295,6 +317,29 @@ func _setup_map() -> void:
 		if _is_outer_grass.call(rc.x, rc.y):
 			grid_tiles[rc.y][rc.x]["terrain"] = "WATER"
 			grid_tiles[rc.y][rc.x]["elev"] = 0
+
+	# Clean any isolated 1-tile WATER blocks that would jut out disconnectedly into VOID or land
+	for _wpass in range(2):
+		for gy in range(GRID_N):
+			for gx in range(GRID_N):
+				if String(grid_tiles[gy][gx]["terrain"]) != "WATER":
+					continue
+				var w_adj := 0
+				var void_adj := 0
+				for d: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+					var nx := gx + d.x
+					var ny := gy + d.y
+					if nx < 0 or nx >= GRID_N or ny < 0 or ny >= GRID_N:
+						void_adj += 1
+					else:
+						var nt := String(grid_tiles[ny][nx]["terrain"])
+						if nt == "WATER" or nt == "MOAT" or nt == "BRIDGE":
+							w_adj += 1
+						elif nt == "VOID":
+							void_adj += 1
+				if w_adj == 0:
+					grid_tiles[gy][gx]["terrain"] = "VOID" if void_adj >= 2 else "GRASS"
+					grid_tiles[gy][gx]["elev"] = 0 if void_adj >= 2 else 1
 
 	# Ensure bridges across straight river channels, spaced cleanly (>= 3 Manhattan tiles apart)
 	for cb: Vector2i in candidate_bridges:
@@ -385,13 +430,50 @@ func _setup_map() -> void:
 			grid_tiles[cgy][cgx]["elev"] = 1
 			cracked_placed += 1
 
-	# 4 Diamond Walls (colored to match painted wall battlements)
-	walls = [
-		{"idx": 0, "name": "NE Wall", "color": "yellow", "p0": V_N, "p1": V_E, "pos": (V_N + V_E) * 0.5, "hp": 220.0, "max_hp": 220.0, "breached": false, "shield_hp": 0.0, "shield_timer": 0.0},
-		{"idx": 1, "name": "SE Wall", "color": "sky_blue", "p0": V_E, "p1": V_S, "pos": (V_E + V_S) * 0.5, "hp": 220.0, "max_hp": 220.0, "breached": false, "shield_hp": 0.0, "shield_timer": 0.0},
-		{"idx": 2, "name": "SW Gate Wall", "color": "red", "p0": V_S, "p1": V_W, "pos": (V_S + V_W) * 0.5, "hp": 260.0, "max_hp": 260.0, "breached": false, "shield_hp": 0.0, "shield_timer": 0.0},
-		{"idx": 3, "name": "NW Wall", "color": "red", "p0": V_W, "p1": V_N, "pos": (V_W + V_N) * 0.5, "hp": 220.0, "max_hp": 220.0, "breached": false, "shield_hp": 0.0, "shield_timer": 0.0},
+	# 16 Individual Perimeter Wall Tiles (1 per grid tile around 5x5 Citadel; randomized Red/Yellow/Blue)
+	var wall_specs := [
+		[5, 5, "P1", "NE Corner", 0], [6, 5, "", "NE Wall 1", 0], [7, 5, "P5", "NE Bastion", 0], [8, 5, "", "NE Wall 2", 0],
+		[9, 5, "P2", "SE Corner", 1], [9, 6, "", "SE Wall 1", 1], [9, 7, "P6", "SE Bastion", 1], [9, 8, "", "SE Wall 2", 1],
+		[9, 9, "P3", "SW Corner", 2], [8, 9, "", "SW Wall 1", 2], [7, 9, "P7", "SW Gate", 2], [6, 9, "", "SW Wall 2", 2],
+		[5, 9, "P4", "NW Corner", 3], [5, 8, "", "NW Wall 1", 3], [5, 7, "P8", "NW Bastion", 3], [5, 6, "", "NW Wall 2", 3],
 	]
+	walls.clear()
+	_wall_grid_map.clear()
+	var basic_wall_cols := ["red", "yellow", "sky_blue"]
+	for wi in range(wall_specs.size()):
+		var sp_w: Array = wall_specs[wi]
+		var wgx := int(sp_w[0])
+		var wgy := int(sp_w[1])
+		var wpid := String(sp_w[2])
+		var wname := String(sp_w[3])
+		var wface := int(sp_w[4])
+		var wp := tile_center_world(wgx, wgy)
+		var htan := Vector2(TILE_HW * 0.5, TILE_HH * 0.5) if (wface == 0 or wface == 2) else Vector2(-TILE_HW * 0.5, TILE_HH * 0.5)
+		var wcol := String(basic_wall_cols[map_rng.randi_range(0, basic_wall_cols.size() - 1)])
+		var base_hp := 150.0 if (wgx == 7 and wgy == 9) else 120.0
+		walls.append({
+			"idx": wi,
+			"gx": wgx,
+			"gy": wgy,
+			"face": wface,
+			"plot_id": wpid,
+			"name": wname,
+			"color": wcol,
+			"p0": wp - htan,
+			"p1": wp + htan,
+			"pos": wp,
+			"base_max_hp": base_hp,
+			"hp": base_hp,
+			"max_hp": base_hp,
+			"breached": false,
+			"shield_hp": 0.0,
+			"shield_timer": 0.0,
+			"repair_in_progress": false,
+			"repair_pct": 1.0,
+			"repair_start_hp": base_hp,
+			"repair_target_hp": base_hp,
+		})
+		_wall_grid_map["%d,%d" % [wgx, wgy]] = wi
 
 	# 8 Combat Tower Plots mounted atop the 1-tile perimeter wall ring (4 corners + 4 wall midpoints)
 	var t_coords := [
@@ -422,6 +504,8 @@ func _setup_map() -> void:
 		barracks_plots.append({"id": bc[0], "pos": bc[1], "barracks": {}})
 
 	collector_house_pos = tile_center_world(6, 6)
+	builder_house_pos = tile_center_world(7, 8)
+	sync_builders_for_cycle(1)
 
 	ari = {
 		"name": "Ari",
@@ -645,6 +729,53 @@ func can_place_barracks_on(plot_id: String) -> bool:
 	var bp := get_barracks_plot(plot_id)
 	return not bp.is_empty() and bp["barracks"].is_empty()
 
+func get_wall_idx_at_grid(gx: int, gy: int) -> int:
+	return int(_wall_grid_map.get("%d,%d" % [gx, gy], -1))
+
+func get_wall_idx_for_plot(plot_id: String) -> int:
+	for wi in range(walls.size()):
+		if String(walls[wi].get("plot_id", "")) == plot_id:
+			return wi
+	return -1
+
+func sync_wall_tower_bonus(plot_id: String) -> void:
+	var wi := get_wall_idx_for_plot(plot_id)
+	if wi < 0 or wi >= walls.size():
+		return
+	var w: Dictionary = walls[wi]
+	var tp := get_tower_plot(plot_id)
+	var has_tower: bool = (not tp.is_empty()) and (not Dictionary(tp["tower"]).is_empty())
+	var base_max := float(w.get("base_max_hp", 120.0))
+	var new_max := roundf(base_max * (1.25 if has_tower else 1.0))
+	var old_max := float(w["max_hp"])
+	w["max_hp"] = new_max
+	if new_max > old_max and not bool(w["breached"]):
+		w["hp"] = minf(new_max, float(w["hp"]) + (new_max - old_max))
+	elif float(w["hp"]) > new_max:
+		w["hp"] = new_max
+	if bool(w.get("repair_in_progress", false)):
+		w["repair_target_hp"] = new_max
+
+func sync_builders_for_cycle(cycle_num: int) -> void:
+	var target_cnt := maxi(1, cycle_num)
+	while builders.size() < target_cnt:
+		var idx := builders.size()
+		var off := Vector2((float(idx % 3) - 1.0) * 14.0, float(idx / 3) * 12.0)
+		var hp_pos := builder_house_pos + off
+		builders.append({
+			"uid": _next_uid,
+			"pos": hp_pos,
+			"home_pos": hp_pos,
+			"target_wall_idx": -1,
+			"speed": 110.0,
+			"work_rate": 0.24,
+			"working": false,
+			"facing_x": 1.0,
+			"walk_phase": 0.0,
+			"work_anim": 0.0,
+		})
+		_next_uid += 1
+
 func place_tower(plot_id: String, tower_id: String, cost_paid: Dictionary) -> void:
 	var tp := get_tower_plot(plot_id)
 	if tp.is_empty():
@@ -662,6 +793,7 @@ func place_tower(plot_id: String, tower_id: String, cost_paid: Dictionary) -> vo
 		"hp": 140.0,
 		"max_hp": 140.0,
 	}
+	sync_wall_tower_bonus(plot_id)
 
 func place_barracks(plot_id: String, barracks_id: String, cost_paid: Dictionary) -> void:
 	var bp := get_barracks_plot(plot_id)
@@ -712,14 +844,49 @@ func can_repair_wall(seg_idx: int) -> bool:
 	var w: Dictionary = walls[seg_idx]
 	if bool(w["breached"]) and is_wall_breach_locked(seg_idx):
 		return false
-	return float(w["hp"]) < float(w["max_hp"])
+	if bool(w.get("repair_in_progress", false)):
+		return false
+	return float(w["hp"]) < float(w["max_hp"]) - 0.1
 
 func repair_wall(seg_idx: int, pct: float) -> void:
 	if not can_repair_wall(seg_idx):
 		return
 	var w: Dictionary = walls[seg_idx]
 	w["breached"] = false
+	w["repair_in_progress"] = false
+	w["repair_pct"] = 1.0
 	w["hp"] = minf(float(w["max_hp"]), float(w["hp"]) + float(w["max_hp"]) * pct)
+
+func repair_wall_instant(seg_idx: int) -> void:
+	if not can_repair_wall(seg_idx):
+		return
+	var w: Dictionary = walls[seg_idx]
+	w["breached"] = false
+	w["repair_in_progress"] = false
+	w["repair_pct"] = 1.0
+	w["hp"] = float(w["max_hp"])
+
+func start_wall_repair_combat(seg_idx: int) -> void:
+	if not can_repair_wall(seg_idx):
+		return
+	var w: Dictionary = walls[seg_idx]
+	w["repair_in_progress"] = true
+	w["repair_start_hp"] = 0.0 if bool(w["breached"]) else float(w["hp"])
+	w["repair_target_hp"] = float(w["max_hp"])
+	w["repair_pct"] = 0.0
+
+func complete_pending_repairs() -> void:
+	for wi in range(walls.size()):
+		var w: Dictionary = walls[wi]
+		if bool(w.get("repair_in_progress", false)):
+			w["breached"] = false
+			w["repair_in_progress"] = false
+			w["repair_pct"] = 1.0
+			w["hp"] = float(w["max_hp"])
+	for b in builders:
+		b["working"] = false
+		b["target_wall_idx"] = -1
+		b["pos"] = b["home_pos"]
 
 func trigger_victory_color_bloom() -> void:
 	_victory_blooming = true
@@ -819,6 +986,7 @@ func setup_wave(wave_num: int, wave_buffs: Dictionary, ari_colors: Array[String]
 	tile_color_dirty = true
 	recovered_pigments_wave.clear()
 	city_dmg_accum = 0
+	_reset_wave_stats()
 	projectiles.clear()
 	zones.clear()
 	effects.clear()
@@ -860,12 +1028,15 @@ func setup_wave(wave_num: int, wave_buffs: Dictionary, ari_colors: Array[String]
 	for i in range(col_cnt):
 		collectors.append({
 			"uid": _next_uid,
-			"pos": collector_house_pos + Vector2(float(i) * 14.0, 0.0),
+			"pos": collector_house_pos + Vector2(float(i) * 6.0, 0.0),
 			"carrying": "",
 			"target_uid": -1,
 			"speed": 95.0 * (1.15 if _relics.has("r05") else 1.0) * (1.0 + float(_wave_buffs.get("collector_speed", 0.0))),
 		})
 		_next_uid += 1
+
+	# Sync Castle Builders (1 in Cycle 1, +1 per cleared Cycle)
+	sync_builders_for_cycle(tax_cycle)
 
 	# Build 30-wave enemy spawn queue
 	_build_wave_spawns(wave_num)
@@ -1000,7 +1171,54 @@ func _spawn_enemy(kind: String) -> void:
 		"attack_anim": 0.0,
 		"hit_flash": 0.0,
 	})
+	var es_map: Dictionary = wave_stats.get("enemies_spawned", {})
+	es_map[kind] = int(es_map.get(kind, 0)) + 1
+	wave_stats["enemies_spawned"] = es_map
 	_next_uid += 1
+
+func _reset_wave_stats() -> void:
+	wave_stats = {
+		"enemies_spawned": {},
+		"enemies_killed": {},
+		"enemies_leaked": {},
+		"damage_by_source": {},
+		"damage_by_color": {},
+		"wall_dmg_taken": {},
+		"walls_breached": [],
+		"towers_destroyed_breach": 0,
+		"pigments_stolen_escaped": {},
+		"tall_grass_dodges": 0,
+	}
+
+func get_wave_telemetry() -> Dictionary:
+	if wave_stats.is_empty():
+		_reset_wave_stats()
+	var dmg_src_out: Dictionary = {}
+	var raw_src: Dictionary = wave_stats.get("damage_by_source", {})
+	for k in raw_src.keys():
+		dmg_src_out[k] = snappedf(float(raw_src[k]), 0.1)
+	var dmg_col_out: Dictionary = {}
+	var raw_col: Dictionary = wave_stats.get("damage_by_color", {})
+	for k in raw_col.keys():
+		dmg_col_out[k] = snappedf(float(raw_col[k]), 0.1)
+	var wdmg_out: Dictionary = {}
+	var raw_wdmg: Dictionary = wave_stats.get("wall_dmg_taken", {})
+	for k in raw_wdmg.keys():
+		wdmg_out[k] = snappedf(float(raw_wdmg[k]), 0.1)
+	return {
+		"duration_s": snappedf(wave_elapsed, 0.01),
+		"page_color_pct": int(round(get_restored_color_ratio() * 100.0)),
+		"enemies_spawned": Dictionary(wave_stats.get("enemies_spawned", {})).duplicate(true),
+		"enemies_killed": Dictionary(wave_stats.get("enemies_killed", {})).duplicate(true),
+		"enemies_leaked": Dictionary(wave_stats.get("enemies_leaked", {})).duplicate(true),
+		"damage_by_source": dmg_src_out,
+		"damage_by_color": dmg_col_out,
+		"wall_dmg_taken": wdmg_out,
+		"walls_breached": Array(wave_stats.get("walls_breached", [])).duplicate(true),
+		"towers_destroyed_breach": int(wave_stats.get("towers_destroyed_breach", 0)),
+		"pigments_stolen_escaped": Dictionary(wave_stats.get("pigments_stolen_escaped", {})).duplicate(true),
+		"tall_grass_dodges": int(wave_stats.get("tall_grass_dodges", 0)),
+	}
 
 func is_wave_done() -> bool:
 	return wave_cleared or (wave_active and spawn_queue.is_empty() and enemies.is_empty())
@@ -1069,6 +1287,7 @@ func step(delta: float) -> void:
 	_step_nami(delta)
 	_step_soldiers(delta)
 	_step_collectors(delta)
+	_step_builders(delta)
 	_step_projectiles(delta)
 	_step_zones(delta)
 	_step_burning_tiles(delta)
@@ -1288,6 +1507,75 @@ func _step_collectors(delta: float) -> void:
 					col["facing_x"] = -1.0 if m_h.x < cp.x else 1.0
 				col["pos"] = m_h
 
+func _step_builders(delta: float) -> void:
+	if builders.is_empty():
+		return
+	var active_walls: Array[int] = []
+	for wi in range(walls.size()):
+		var w: Dictionary = walls[wi]
+		if bool(w.get("repair_in_progress", false)):
+			if bool(w["breached"]) and is_wall_breach_locked(wi):
+				continue
+			active_walls.append(wi)
+	var claimed := {}
+	for b in builders:
+		var bp: Vector2 = b["pos"]
+		var cur_wi := int(b.get("target_wall_idx", -1))
+		if cur_wi >= 0 and not active_walls.has(cur_wi):
+			cur_wi = -1
+		if cur_wi < 0 and not active_walls.is_empty():
+			for cand_wi in active_walls:
+				if not claimed.has(cand_wi):
+					cur_wi = cand_wi
+					break
+			if cur_wi < 0:
+				var best_wi := active_walls[0]
+				var best_pct := float(walls[best_wi].get("repair_pct", 0.0))
+				for cand_wi in active_walls:
+					var cpct := float(walls[cand_wi].get("repair_pct", 0.0))
+					if cpct < best_pct:
+						best_pct = cpct
+						best_wi = cand_wi
+				cur_wi = best_wi
+		b["target_wall_idx"] = cur_wi
+		if cur_wi < 0:
+			b["working"] = false
+			var home: Vector2 = b["home_pos"]
+			if bp.distance_to(home) > 6.0:
+				var mh := _move_ground_towards(bp, home, float(b["speed"]) * delta, false)
+				if mh.distance_to(bp) > 0.1:
+					b["walk_phase"] = float(b.get("walk_phase", 0.0)) + delta * 11.0
+					b["facing_x"] = -1.0 if mh.x < bp.x else 1.0
+				b["pos"] = mh
+			continue
+		claimed[cur_wi] = true
+		var tw: Dictionary = walls[cur_wi]
+		var work_pos := Vector2(tw["pos"]).lerp(CITADEL_POS, 0.30)
+		var dist_w := bp.distance_to(work_pos)
+		if dist_w > 22.0:
+			b["working"] = false
+			var mw := _move_ground_towards(bp, work_pos, float(b["speed"]) * delta, false)
+			if mw.distance_to(bp) > 0.1:
+				b["walk_phase"] = float(b.get("walk_phase", 0.0)) + delta * 12.0
+				b["facing_x"] = -1.0 if mw.x < bp.x else 1.0
+			b["pos"] = mw
+		else:
+			b["working"] = true
+			b["work_anim"] = float(b.get("work_anim", 0.0)) + delta * 12.0
+			b["facing_x"] = -1.0 if Vector2(tw["pos"]).x < bp.x else 1.0
+			var next_pct := minf(1.0, float(tw.get("repair_pct", 0.0)) + float(b["work_rate"]) * delta)
+			tw["repair_pct"] = next_pct
+			var cur_hp := lerpf(float(tw.get("repair_start_hp", 0.0)), float(tw.get("repair_target_hp", float(tw["max_hp"]))), next_pct)
+			if not bool(tw["breached"]):
+				tw["hp"] = maxf(float(tw["hp"]), cur_hp)
+			if next_pct >= 1.0:
+				tw["breached"] = false
+				tw["repair_in_progress"] = false
+				tw["repair_pct"] = 1.0
+				tw["hp"] = float(tw["max_hp"])
+				b["working"] = false
+				b["target_wall_idx"] = -1
+
 func _step_projectiles(delta: float) -> void:
 	var kept: Array = []
 	for p in projectiles:
@@ -1348,6 +1636,7 @@ func _on_projectile_hit(p: Dictionary, tgt: Dictionary) -> void:
 	var tg_tile: Dictionary = grid_tiles[int(t_info["gy"])][int(t_info["gx"])]
 	if not bool(tgt.get("flying", false)) and String(t_info["terrain"]) == "TALL_GRASS" and not burning_tiles.has(String(t_info["key"])) and not bool(tg_tile.get("burned_clear", false)):
 		if _rng.randf() < 0.20:
+			wave_stats["tall_grass_dodges"] = int(wave_stats.get("tall_grass_dodges", 0)) + 1
 			effects.append({
 				"kind": "dmg_num",
 				"pos": Vector2(tgt["pos"]) + Vector2(0.0, -22.0),
@@ -1391,7 +1680,7 @@ func _on_projectile_hit(p: Dictionary, tgt: Dictionary) -> void:
 		"timer": 0.24,
 		"max_timer": 0.24,
 	})
-	_damage_enemy(tgt, dmg, is_true, "tower")
+	_damage_enemy(tgt, dmg, is_true, String(p.get("source_tag", "tower")), p.get("soldier", null), active_primary)
 
 func _apply_color_effect(col: String, p: Dictionary, tgt: Dictionary, base_dmg: float, is_secondary: bool, res_mult: float) -> bool:
 	var chance := 0.32 if is_secondary else 0.55
@@ -1421,12 +1710,12 @@ func _apply_color_effect(col: String, p: Dictionary, tgt: Dictionary, base_dmg: 
 			if nxt.is_empty():
 				break
 			hit_uids.append(int(nxt["uid"]))
-			_damage_enemy(nxt, cur_dmg, false, "white_pierce")
+			_damage_enemy(nxt, cur_dmg, false, "white_pierce", null, "white")
 			effects.append({"kind": "beam", "p0": cur_pos, "p1": nxt["pos"], "color": Color("#cbd5e1"), "timer": 0.16, "max_timer": 0.16})
 			cur_pos = nxt["pos"]
 	elif col == "orange":
 		var rad := 62.0 * res_mult * (1.0 + float(_wave_buffs.get("orange_aoe", 0.0)))
-		_trigger_aoe(tgt["pos"], rad, base_dmg * 0.60, Color("#f97316"), 0.0)
+		_trigger_aoe(tgt["pos"], rad, base_dmg * 0.60, Color("#f97316"), 0.0, 0.0, "orange")
 	elif col == "green":
 		var dur := 3.5 * res_mult + float(_wave_buffs.get("green_dur", 0.0))
 		zones.append({"pos": tgt["pos"], "radius": 58.0 * res_mult, "timer": dur, "max_timer": dur, "slow": 0.25, "dps": base_dmg * 0.45, "color": Color("#16a34a"), "freeze_on_end": false})
@@ -1446,29 +1735,29 @@ func _apply_color_effect(col: String, p: Dictionary, tgt: Dictionary, base_dmg: 
 			nxt["shocked_timer"] = 4.0
 			nxt["shocked_dmg"] = base_dmg
 			nxt["shocked_explosive"] = (col == "magenta")
-			_damage_enemy(nxt, base_dmg * 0.65, false, "lightning")
+			_damage_enemy(nxt, base_dmg * 0.65, false, "lightning", null, col)
 			effects.append({"kind": "beam", "p0": prev_p, "p1": nxt["pos"], "color": GameData.get_color_hex(col), "timer": 0.20, "max_timer": 0.20})
 			prev_p = nxt["pos"]
 	elif col == "brown":
 		var rad := 72.0 * res_mult * (1.0 + float(_wave_buffs.get("prism_radius", 0.0)))
 		var sdur := 4.5 * (1.0 + float(_wave_buffs.get("brown_shred_dur", 0.0)))
-		_trigger_aoe(tgt["pos"], rad, base_dmg * 0.70, Color("#92400e"), 0.30, sdur)
+		_trigger_aoe(tgt["pos"], rad, base_dmg * 0.70, Color("#92400e"), 0.30, sdur, "brown")
 	elif col == "turquoise":
 		var dur := 3.6 * res_mult
 		var fdur := 1.4 + float(_wave_buffs.get("turquoise_freeze", 0.0))
 		zones.append({"pos": tgt["pos"], "radius": 68.0 * res_mult, "timer": dur, "max_timer": dur, "slow": 0.35, "dps": base_dmg * 0.50, "color": Color("#0d9488"), "freeze_on_end": true, "freeze_dur": fdur})
 	return false
 
-func _trigger_aoe(pos: Vector2, rad: float, dmg: float, col: Color, shred_amt: float = 0.0, shred_dur: float = 0.0) -> void:
+func _trigger_aoe(pos: Vector2, rad: float, dmg: float, col: Color, shred_amt: float = 0.0, shred_dur: float = 0.0, color_tag: String = "") -> void:
 	effects.append({"kind": "ring", "pos": pos, "radius": rad, "color": col, "timer": 0.28, "max_timer": 0.28})
 	for e in enemies:
 		if float(e["hp"]) > 0.0 and Vector2(e["pos"]).distance_to(pos) <= rad:
 			if shred_amt > 0.0:
 				e["armor_shred"] = maxf(float(e["armor_shred"]), shred_amt)
 				e["shred_timer"] = maxf(float(e["shred_timer"]), shred_dur)
-			_damage_enemy(e, dmg, false, "aoe")
+			_damage_enemy(e, dmg, false, "aoe", null, color_tag)
 
-func _damage_enemy(e: Dictionary, raw_dmg: float, is_true: bool, source_tag: String, _soldier_ref = null) -> void:
+func _damage_enemy(e: Dictionary, raw_dmg: float, is_true: bool, source_tag: String, _soldier_ref = null, color_tag: String = "") -> void:
 	if float(e["hp"]) <= 0.0:
 		return
 	var eff_armor := 0.0 if is_true else maxf(0.0, float(e["armor"]) - float(e["armor_shred"]))
@@ -1483,6 +1772,13 @@ func _damage_enemy(e: Dictionary, raw_dmg: float, is_true: bool, source_tag: Str
 	var final_dmg := maxf(1.0, raw_dmg * mult)
 	e["hp"] = float(e["hp"]) - final_dmg
 	e["hit_flash"] = 0.14
+	var dsrc_map: Dictionary = wave_stats.get("damage_by_source", {})
+	dsrc_map[source_tag] = float(dsrc_map.get(source_tag, 0.0)) + final_dmg
+	wave_stats["damage_by_source"] = dsrc_map
+	if color_tag != "":
+		var dcol_map: Dictionary = wave_stats.get("damage_by_color", {})
+		dcol_map[color_tag] = float(dcol_map.get(color_tag, 0.0)) + final_dmg
+		wave_stats["damage_by_color"] = dcol_map
 	if (source_tag == "tower" or source_tag == "ari" or source_tag == "nami" or source_tag == "soldier") and raw_dmg > 0.0:
 		restore_color_at_world(Vector2(e["pos"]), 0.38, 0.0)
 	effects.append({
@@ -1497,6 +1793,10 @@ func _damage_enemy(e: Dictionary, raw_dmg: float, is_true: bool, source_tag: Str
 		_on_enemy_killed(e, source_tag)
 
 func _on_enemy_killed(e: Dictionary, source_tag: String) -> void:
+	var ek_map: Dictionary = wave_stats.get("enemies_killed", {})
+	var ek_kind := String(e["kind"])
+	ek_map[ek_kind] = int(ek_map.get(ek_kind, 0)) + 1
+	wave_stats["enemies_killed"] = ek_map
 	restore_color_at_world(Vector2(e["pos"]), 1.0, 0.55)
 	effects.append({
 		"kind": "poof",
@@ -1654,6 +1954,10 @@ func _step_enemies(delta: float) -> void:
 				e["pos"] = ep
 				if ep.x < 30.0 or ep.x > FIELD_W - 30.0 or ep.y < 30.0 or ep.y > FIELD_H - 30.0:
 					# Thief escaped with the stolen pigment!
+					var st_map: Dictionary = wave_stats.get("pigments_stolen_escaped", {})
+					var st_c := String(e["stolen_color"])
+					st_map[st_c] = int(st_map.get(st_c, 0)) + 1
+					wave_stats["pigments_stolen_escaped"] = st_map
 					continue
 				kept.append(e)
 				continue
@@ -1672,11 +1976,13 @@ func _step_enemies(delta: float) -> void:
 				kept.append(e)
 				continue
 
-		# Standard attack/siege progression toward Citadel / blocking soldier / Nami / walls
-		var target_wall := _nearest_intact_wall(ep)
+		# Standard attack/siege progression toward Citadel / blocking soldier / Nami / 16 wall tiles
+		var breached_gap := _nearest_breached_wall(ep)
+		var through_breach := (not breached_gap.is_empty()) and ep.distance_to(Vector2(breached_gap["pos"])) <= 30.0
+		var target_wall := {} if through_breach else _nearest_intact_wall(ep)
 		var wall_dist := dist_to_segment(ep, target_wall["p0"], target_wall["p1"]) if not target_wall.is_empty() else 9999.0
 
-		if not bool(e["flying"]) and not target_wall.is_empty() and wall_dist <= 26.0:
+		if not bool(e["flying"]) and not through_breach and not target_wall.is_empty() and wall_dist <= 26.0:
 			if float(e["cd_timer"]) <= 0.0:
 				_damage_wall(target_wall, float(e["dmg"]))
 				e["cd_timer"] = 1.15
@@ -1684,6 +1990,10 @@ func _step_enemies(delta: float) -> void:
 				effects.append({"kind": "slash", "pos": Vector2(target_wall["pos"]), "p0": ep, "color": Color("#cbd5e1"), "timer": 0.18, "max_timer": 0.18})
 		elif ep.distance_to(CITADEL_POS) <= 44.0:
 			city_dmg_accum += 1
+			var el_map: Dictionary = wave_stats.get("enemies_leaked", {})
+			var el_kind := String(e["kind"])
+			el_map[el_kind] = int(el_map.get(el_kind, 0)) + 1
+			wave_stats["enemies_leaked"] = el_map
 			continue
 		else:
 			# Check Nami or blocking melee soldier
@@ -1715,24 +2025,30 @@ func _damage_wall(w: Dictionary, raw_dmg: float) -> void:
 		var abs_d := minf(float(w["shield_hp"]), dmg)
 		w["shield_hp"] = float(w["shield_hp"]) - abs_d
 		dmg -= abs_d
+	var wname := String(w["name"])
+	var wd_map: Dictionary = wave_stats.get("wall_dmg_taken", {})
+	wd_map[wname] = float(wd_map.get(wname, 0.0)) + dmg
+	wave_stats["wall_dmg_taken"] = wd_map
 	w["hp"] = maxf(0.0, float(w["hp"]) - dmg)
 	if float(w["hp"]) <= 0.0 and not bool(w["breached"]):
 		w["breached"] = true
-		_destroy_random_tower_on_breach(w["pos"])
+		w["repair_in_progress"] = false
+		w["repair_pct"] = 0.0
+		var wb_arr: Array = wave_stats.get("walls_breached", [])
+		wb_arr.append(wname)
+		wave_stats["walls_breached"] = wb_arr
+		var wpid := String(w.get("plot_id", ""))
+		if wpid != "":
+			_destroy_tower_on_plot(wpid)
 
-func _destroy_random_tower_on_breach(wpos: Vector2) -> void:
-	var best_tp := {}
-	var best_d := 130.0
-	for tp in tower_plots:
-		if not tp["tower"].is_empty():
-			var d := Vector2(tp["pos"]).distance_to(wpos)
-			if d < best_d:
-				best_d = d
-				best_tp = tp
-	if not best_tp.is_empty():
-		var tw: Dictionary = best_tp["tower"]
-		_drop_invested_pigments(tw.get("invested_colors", {}), best_tp["pos"])
-		best_tp["tower"] = {}
+func _destroy_tower_on_plot(plot_id: String) -> void:
+	var tp := get_tower_plot(plot_id)
+	if not tp.is_empty() and not tp["tower"].is_empty():
+		var tw: Dictionary = tp["tower"]
+		_drop_invested_pigments(tw.get("invested_colors", {}), tp["pos"])
+		tp["tower"] = {}
+		sync_wall_tower_bonus(plot_id)
+		wave_stats["towers_destroyed_breach"] = int(wave_stats.get("towers_destroyed_breach", 0)) + 1
 
 func _drop_invested_pigments(invested: Dictionary, pos: Vector2) -> void:
 	var flat: Array[String] = []
@@ -1797,6 +2113,7 @@ func _spawn_projectile(origin: Vector2, target_uid: int, dmg: float, speed: floa
 		"secondary": sec,
 		"res_stacks": res_stacks,
 		"soldier": meta.get("soldier", null),
+		"source_tag": "ari" if is_ari else ("nami" if is_nami else ("soldier" if is_soldier else "tower")),
 	})
 
 func _find_enemy_by_uid(uid: int) -> Dictionary:
@@ -1872,6 +2189,17 @@ func _nearest_intact_wall(ep: Vector2) -> Dictionary:
 	for w in walls:
 		if not bool(w["breached"]):
 			var d := dist_to_segment(ep, Vector2(w["p0"]), Vector2(w["p1"]))
+			if d < best_d:
+				best_d = d
+				best = w
+	return best
+
+func _nearest_breached_wall(ep: Vector2) -> Dictionary:
+	var best := {}
+	var best_d := 99999.0
+	for w in walls:
+		if bool(w["breached"]):
+			var d := ep.distance_to(Vector2(w["pos"]))
 			if d < best_d:
 				best_d = d
 				best = w
