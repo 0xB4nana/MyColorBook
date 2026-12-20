@@ -303,4 +303,21 @@ static func build_theme() -> Theme:
 	t.set_color("font_color", "RichTextLabel", COL_INK)
 	t.set_font_size("font_size", "Label", 12)
 	t.set_stylebox("panel", "PanelContainer", make_paper_card_3d(COL_PAPER, COL_INK, 8, 6, 8, 4))
+	var tip_sb := StyleBoxFlat.new()
+	tip_sb.bg_color = Color("#fcf7ea")
+	tip_sb.border_color = COL_INK
+	tip_sb.set_border_width_all(2)
+	tip_sb.set_corner_radius_all(6)
+	tip_sb.content_margin_left = 8
+	tip_sb.content_margin_right = 8
+	tip_sb.content_margin_top = 4
+	tip_sb.content_margin_bottom = 4
+	tip_sb.shadow_color = COL_SHADOW
+	tip_sb.shadow_size = 3
+	tip_sb.shadow_offset = Vector2(2, 2)
+	t.set_stylebox("panel", "TooltipPanel", tip_sb)
+	t.set_color("font_color", "TooltipLabel", COL_INK)
+	t.set_color("font_outline_color", "TooltipLabel", Color(0, 0, 0, 0))
+	t.set_font("font", "TooltipLabel", bf)
+	t.set_font_size("font_size", "TooltipLabel", 11)
 	return t

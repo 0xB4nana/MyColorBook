@@ -164,6 +164,107 @@ func _check_ui() -> void:
 		for bad_tok in ["(S", "(C)", "(U)", "(R)", "S38", "S39"]:
 			_check(not r_ds.contains(bad_tok), "Relic %s desc must not contain %s" % [rid, bad_tok])
 
+	# Overlay anchor_right must leave CYCLE 1/6 bookmark badge unclipped
+	_check(ui._draft_overlay.anchor_right <= 0.40, "Draft overlay must not clip CYCLE bookmark badge")
+	_check(ui._deck_dialog.anchor_right <= 0.40, "Deck dialog must not clip CYCLE bookmark badge")
+
+	# Escape closes Deck dialog
+	ui._deck_open = true
+	ui._rebuild_deck_dialog()
+	_check(ui._deck_dialog.visible, "Deck dialog should open before Escape test")
+	var esc_ev := InputEventKey.new()
+	esc_ev.pressed = true
+	esc_ev.keycode = KEY_ESCAPE
+	ui._unhandled_input(esc_ev)
+	_check(not ui._deck_open and not ui._deck_dialog.visible, "Escape key must close Deck dialog")
+
+	# Dev Feedback modal open -> save redacted report -> Escape close restores pause state
+	_check(ui._dev_feedback_btn != null, "Dev feedback BUG button must exist in debug build")
+	ui.paused = false
+	ui._open_feedback_modal()
+	_check(ui._feedback_modal.visible and ui.paused, "Feedback modal must open and pause simulation")
+	ui._fb_title_edit.text = "UI Test Feedback"
+	ui._fb_expected_edit.text = "Works cleanly"
+	ui._fb_notes_edit.text = "qa@example.com sk-testsecret1234567890 C:\\Users\\UiUser\\x.log 192.168.1.79"
+	var fb_res := ui._submit_feedback_report("user://test_ui_bug_reports")
+	_check(bool(fb_res.get("ok", false)), "Feedback report bundle save must succeed")
+	var md_txt := FileAccess.get_file_as_string(String(fb_res["markdown_path"]))
+	for secret in ["qa@example.com", "sk-testsecret1234567890", "UiUser", "192.168.1.79"]:
+		_check(not md_txt.contains(secret), "Saved UI feedback report must redact %s" % secret)
+	_check(not md_txt.contains("]]"), "Saved UI feedback report must not contain ]] double-redaction artifact")
+	var fb_dir := String(fb_res["dir"])
+	for fn in ["bug_report.md", "bug_report.json", "screenshot.png"]:
+		var fp := fb_dir.path_join(fn)
+		if FileAccess.file_exists(fp):
+			DirAccess.remove_absolute(fp)
+	DirAccess.remove_absolute(fb_dir)
+	var fb_base_abs := ProjectSettings.globalize_path("user://test_ui_bug_reports")
+	if DirAccess.dir_exists_absolute(fb_base_abs):
+		DirAccess.remove_absolute(fb_base_abs)
+	ui._unhandled_input(esc_ev)
+	_check(not ui._feedback_modal.visible and not ui.paused, "Escape key must close Feedback modal and restore pause state")
+
+	# Unaffordable vs affordable SHOP offers
+	ui.run.pending_symbol_draft.clear()
+	ui.run.pending_builder_draft.clear()
+	ui.run.pending_relic_draft.clear()
+	ui.run.phase = "SHOP"
+	ui.run.pigments["black"] = 3
+	ui.run.pigments["white"] = 3
+	ui.run.shop_offers = [
+		{"kind": "removal", "cost_black": 2, "cost_white": 2, "bought": false},
+		{"kind": "removal", "cost_black": 9, "cost_white": 9, "bought": false},
+	]
+	ui._refresh_all()
+	var shop_btns: Array[Button] = []
+	for ch in ui._draft_body.get_children():
+		if ch is Button and (ch as Button).text == "":
+			shop_btns.append(ch as Button)
+	_check(shop_btns.size() == 2, "Shop must render 2 offer buttons")
+	if shop_btns.size() == 2:
+		_check(not shop_btns[0].disabled, "Affordable shop offer must be enabled")
+		_check(shop_btns[1].disabled, "Unaffordable shop offer must be disabled")
+
+	# GAME_OVER and VICTORY overlays + _restart_run()
+	ui.run.phase = "GAME_OVER"
+	ui._refresh_all()
+	_check(ui._draft_overlay.visible, "GAME_OVER must display end-of-run overlay")
+	ui.run.phase = "VICTORY"
+	ui._refresh_all()
+	_check(ui._draft_overlay.visible, "VICTORY must display end-of-run overlay")
+	ui._restart_run(504)
+	_check(ui.run.wave == 1 and ui.run.phase == "PREP" and not ui._draft_overlay.visible, "_restart_run must reset to Wave 1 PREP")
+
+	# Always-visible Replay HUD button & PlaytestLogger lifecycle (start -> defeat closes -> replay starts new log -> mid-run replay closes with RESTARTED)
+	_check(ui._replay_btn != null and ui._replay_btn.visible, "HUD Replay button must exist and be visible")
+	var test_log_dir := "user://test_replay_logs"
+	var log_a := ui.run.start_logging(test_log_dir, "playtest")
+	_check(ui.run.logger.enabled and log_a != "" and FileAccess.file_exists(log_a), "Starting playgame log must create active JSONL file")
+	ui.run.phase = "COMBAT"
+	ui.run.city_hp = 1
+	ui.run.battle.city_dmg_accum = 1
+	ui.run.step(0.01)
+	_check(ui.run.phase == "GAME_OVER" and not ui.run.logger.enabled, "Defeat must close playtest logger automatically")
+	var txt_a := FileAccess.get_file_as_string(log_a)
+	_check(txt_a.contains("run_start") and txt_a.contains("GAME_OVER_HP"), "Defeat log must contain run_start and GAME_OVER_HP")
+	ui._restart_run(0, test_log_dir, true)
+	var log_b := ui.run.logger.file_path
+	_check(ui.run.phase == "PREP" and ui.run.wave == 1 and ui.run.logger.enabled, "Replay after defeat must reset run and start a new active log")
+	_check(log_b != log_a and FileAccess.file_exists(log_b), "Replay log must be a distinct new file")
+	_check(FileAccess.get_file_as_string(log_b).contains("run_start"), "Replay log must start with run_start")
+	ui._restart_run(0, test_log_dir, true)
+	var log_c := ui.run.logger.file_path
+	_check(log_c != log_b and ui.run.logger.enabled, "Mid-run Replay must rotate to a third distinct log file")
+	_check(FileAccess.get_file_as_string(log_b).contains("RESTARTED"), "Interrupted run log must record RESTARTED outcome")
+	_check(FileAccess.get_file_as_string(log_c).contains("run_start"), "New mid-run Replay log must contain run_start")
+	ui.run.stop_logging("TEST_DONE")
+	var log_dir_abs := ProjectSettings.globalize_path(test_log_dir)
+	for fn in [log_a, log_b, log_c, log_dir_abs.path_join("latest_path.txt")]:
+		if FileAccess.file_exists(fn):
+			DirAccess.remove_absolute(fn)
+	if DirAccess.dir_exists_absolute(log_dir_abs):
+		DirAccess.remove_absolute(log_dir_abs)
+
 	ui.queue_free()
 	await process_frame
 	print("Popup UI failures: ", failures)

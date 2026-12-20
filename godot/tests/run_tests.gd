@@ -21,9 +21,10 @@ func _init() -> void:
 	_test_11_color_economy_playtest_logger()
 	_test_12_unified_build_plan_and_cycle2_researcher()
 	_test_13_16_walls_tower_bonus_and_builders()
+	_test_14_dev_feedback_collector()
 
 	if _failures.is_empty():
-		print("ALL_TESTS_PASSED (13 suites)")
+		print("ALL_TESTS_PASSED (14 suites)")
 		quit(0)
 	else:
 		print("TESTS_FAILED: %d" % _failures.size())
@@ -529,3 +530,160 @@ func _test_13_16_walls_tower_bonus_and_builders() -> void:
 	_assert_true(bb.contains("[img=15x15]res://assets_zine/symbols/s01_red.png[/img]"), "iconize_bbcode should replace color name with ink icon")
 	_assert_true(bb.contains("[img=15x15]res://assets_zine/symbols/s37_builder.png[/img]"), "iconize_bbcode should replace symbol name with icon")
 	_assert_true(not bb.contains("@@IC_"), "iconize_bbcode must resolve all tokens")
+
+func _test_14_dev_feedback_collector() -> void:
+	var fc := DevFeedbackCollector.new()
+	# Ring buffers + non-String Variant metadata safety
+	for i in range(DevFeedbackCollector.MAX_ACTIONS + 15):
+		fc.record_action("click", "btn_%d" % i, {"idx": i}, {"wave": 1, "cycle": 1, "phase": 99 if i == 0 else "PREP"})
+	_assert_true(fc.recent_actions.size() == DevFeedbackCollector.MAX_ACTIONS, "recent_actions must be capped at MAX_ACTIONS")
+	_assert_true(String(fc.recent_actions[0]["target"]) == "btn_15", "recent_actions must keep newest entries")
+
+	for j in range(DevFeedbackCollector.MAX_LOGS + 20):
+		fc.record_log("INFO", "msg_%d" % j, "test")
+	_assert_true(fc.console_logs.size() == DevFeedbackCollector.MAX_LOGS, "console_logs must be capped at MAX_LOGS")
+	_assert_true(String(fc.console_logs[0]["message"]) == "msg_20", "console_logs must keep newest entries")
+
+	# Redaction tests (basic + JSON-quoted + single-quoted + quoted spaces + prefixed + mixed slash + Basic/gho/xoxb/AKIA)
+	var sample := "email=qa.user@example.com key=sk-testsecret1234567890 gh=ghp_abcdefghij123456 go=gho_abcdefghij123456 g=AIzaSyExampleKey12345 x=xoxb-1234567890-abc a=AKIAIOSFODNN7EXAMPLE auth: Bearer mytoken.jwt.sig bauth: Basic dXNlcjpwYXNz password=SuperSecret! win=C:\\Users\\Alice\\file.log mix=C:\\Users/AliceMix/file.txt nix=/home/bob/game.log ip=192.168.1.79:8080 version=4.8.0.1"
+	var red := DevFeedbackCollector.redact_text(sample, ["CUSTOM_SECRET_XYZ"])
+	_assert_true(not red.contains("qa.user@example.com") and red.contains("[REDACTED_EMAIL]"), "Must redact email")
+	_assert_true(not red.contains("sk-testsecret1234567890") and red.contains("[REDACTED_API_KEY]"), "Must redact sk- API key")
+	_assert_true(not red.contains("ghp_abcdefghij123456"), "Must redact ghp_ API key")
+	_assert_true(not red.contains("gho_abcdefghij123456"), "Must redact gho_ API key")
+	_assert_true(not red.contains("AIzaSyExampleKey12345"), "Must redact AIza API key")
+	_assert_true(not red.contains("xoxb-1234567890-abc"), "Must redact xoxb- token")
+	_assert_true(not red.contains("AKIAIOSFODNN7EXAMPLE"), "Must redact AKIA key")
+	_assert_true(not red.contains("mytoken.jwt.sig") and red.contains("[REDACTED_TOKEN]"), "Must redact Bearer token")
+	_assert_true(not red.contains("dXNlcjpwYXNz"), "Must redact Basic token")
+	_assert_true(not red.contains("SuperSecret!"), "Must redact password key-value")
+	_assert_true(not red.contains("Alice") and red.contains("[REDACTED_USER]"), "Must redact Windows user path")
+	_assert_true(not red.contains("AliceMix"), "Must redact mixed-slash Windows user path")
+	_assert_true(not red.contains("bob"), "Must redact Unix user path")
+	_assert_true(not red.contains("192.168.1.79") and red.contains("[REDACTED_IP]"), "Must redact IPv4:port")
+	_assert_true(red.contains("version=4.8.0.1"), "Must NOT over-redact version strings as IPv4")
+	_assert_true(not DevFeedbackCollector.redact_text("leak=CUSTOM_SECRET_XYZ", ["CUSTOM_SECRET_XYZ"]).contains("CUSTOM_SECRET_XYZ"), "Must redact extra_secrets")
+
+	var edge_txt := '{"password": "JsonSecret99", "token": "JsonTok99", "api_key": "JsonKey99"} \'secret\': \'SingleQuotedSecret\' password="my secret phrase with spaces" client_secret=ClientSecVal db_password=DbPassVal my_token=MyTokVal api_key=sk-testsecret1234567890'
+	var edge_red := DevFeedbackCollector.redact_text(edge_txt)
+	for leaked in ["JsonSecret99", "JsonTok99", "JsonKey99", "SingleQuotedSecret", "my secret phrase with spaces", "ClientSecVal", "DbPassVal", "MyTokVal", "sk-testsecret1234567890"]:
+		_assert_true(not edge_red.contains(leaked), "Edge-case secret leaked: %s (in: %s)" % [leaked, edge_red])
+	_assert_true(not edge_red.contains("]]"), "Double-redaction must not produce ]] artifacts: %s" % edge_red)
+	_assert_true(not DevFeedbackCollector.redact_text(edge_red).contains("]]"), "Idempotent redact_text must not produce ]] artifacts")
+
+	var nested: Dictionary = DevFeedbackCollector.redact_variant({
+		"safe": "hello",
+		"api_key": "raw-secret-key",
+		"api-key": "hyphen-secret",
+		"private-key": "priv-hyphen",
+		"sn": &"sn_leak@example.com",
+		"psa": PackedStringArray(["psa_leak@example.com", "C:\\Users\\PsaUser\\a.txt"]),
+		123: "intkey_leak@example.com",
+		"list": [{"email": "a@b.com", "note": "C:\\Users\\Charlie\\x.png"}],
+	})
+	_assert_true(String(nested["safe"]) == "hello", "Safe dict values must remain intact")
+	_assert_true(String(nested["api_key"]) == "[REDACTED_SECRET]", "Sensitive dict key values must be redacted")
+	_assert_true(String(nested["api-key"]) == "[REDACTED_SECRET]", "Hyphenated api-key must be redacted")
+	_assert_true(String(nested["private-key"]) == "[REDACTED_SECRET]", "Hyphenated private-key must be redacted")
+	_assert_true(not str(nested["sn"]).contains("sn_leak@example.com"), "StringName must be redacted")
+	_assert_true(not str(nested["psa"][0]).contains("psa_leak@example.com") and not str(nested["psa"][1]).contains("PsaUser"), "PackedStringArray must be redacted")
+	_assert_true(not str(nested[123]).contains("intkey_leak@example.com"), "Non-String dict keys must not crash and values must be redacted")
+	_assert_true(String(nested["list"][0]["email"]) == "[REDACTED_SECRET]", "Nested sensitive dict key must be redacted")
+	_assert_true(not String(nested["list"][0]["note"]).contains("Charlie"), "Nested string path must be redacted")
+
+	# read_engine_log_tail trailing newline & zero lines check
+	var tmp_log := "user://test_godot_tail.log"
+	var lf := FileAccess.open(tmp_log, FileAccess.WRITE)
+	lf.store_string("line1\nline2\nline3\n")
+	lf.close()
+	var tail_2 := fc.read_engine_log_tail(2, tmp_log)
+	_assert_true(tail_2.size() == 2 and tail_2[0] == "line2" and tail_2[1] == "line3", "read_engine_log_tail must skip trailing empty line")
+	var tail_0 := fc.read_engine_log_tail(0, tmp_log)
+	_assert_true(tail_0.is_empty(), "read_engine_log_tail(0) must return empty array")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_log))
+
+	# State capture (including counter preservation + bad ari/nami pos guard) & repro steps
+	var run := RunState.new(504)
+	run.reroll_tokens = 3
+	run.removal_tokens = 2
+	run.battle.nami = {"pos": "bad"}
+	fc.clear()
+	fc.record_action("spin", "lever", {"cost": 1}, {"wave": run.wave, "cycle": run.tax_cycle, "phase": run.phase})
+	fc.record_log("INFO", "Test log for user@example.com with sk-1234567890abcdef", "ui")
+	var snap := DevFeedbackCollector.capture_app_state(run, {"left_tab": "item", "deck_open": false})
+	_assert_true(int(snap["run"]["seed"]) == 504, "State snapshot must capture seed")
+	_assert_true(String(snap["run"]["phase"]) == "PREP", "State snapshot must capture phase")
+	_assert_true(typeof(snap["run"]["reroll_tokens"]) == TYPE_INT and int(snap["run"]["reroll_tokens"]) == 3, "reroll_tokens must NOT be redacted")
+	_assert_true(typeof(snap["run"]["removal_tokens"]) == TYPE_INT and int(snap["run"]["removal_tokens"]) == 2, "removal_tokens must NOT be redacted")
+	_assert_true(snap["battle"].has("board") and snap["ui"]["left_tab"] == "item", "State snapshot must capture battle board and ui meta")
+
+	var steps := fc.generate_repro_steps(snap)
+	_assert_true(steps.size() == 3 and steps[0].contains("504") and steps[1].contains("spin"), "Repro steps must include seed, actions, and final state")
+
+	# Non-String feedback values safety
+	var bad_fb_payload := fc.build_report_payload({"title": 42, "category": null, "notes": "ok"}, snap, "")
+	_assert_true(str(bad_fb_payload["feedback"]["title"]) == "42", "Non-String feedback fields must not crash")
+
+	# Bundle save (with screenshot) & on-disk redaction + no double-redaction artifacts
+	var img := Image.create(8, 8, false, Image.FORMAT_RGBA8)
+	img.fill(Color.CORNFLOWER_BLUE)
+	var test_base := "user://test_bug_reports"
+	var res := fc.save_report_bundle(test_base, {
+		"title": "Crash for qa@example.com",
+		"category": "Bug",
+		"severity": "High",
+		"expected": "No crash",
+		"notes": "password=mysecret123 token=tok123 api_key=sk-testsecret1234567890 path C:\\Users\\Tester\\doc.txt ip 192.168.1.79",
+	}, snap, img)
+	_assert_true(bool(res.get("ok", false)), "save_report_bundle must succeed")
+	_assert_true(FileAccess.file_exists(String(res["markdown_path"])), "bug_report.md must exist")
+	_assert_true(FileAccess.file_exists(String(res["json_path"])), "bug_report.json must exist")
+	_assert_true(FileAccess.file_exists(String(res["screenshot_path"])), "screenshot.png must exist")
+	var md_disk := FileAccess.get_file_as_string(String(res["markdown_path"]))
+	var json_disk := FileAccess.get_file_as_string(String(res["json_path"]))
+	for raw_secret in ["qa@example.com", "mysecret123", "tok123", "sk-testsecret1234567890", "Tester", "192.168.1.79", "sk-1234567890abcdef", "user@example.com"]:
+		_assert_true(not md_disk.contains(raw_secret), "Markdown on disk must not contain raw secret: %s" % raw_secret)
+		_assert_true(not json_disk.contains(raw_secret), "JSON on disk must not contain raw secret: %s" % raw_secret)
+	_assert_true(not md_disk.contains("]]"), "Markdown on disk must not contain double-redaction ]] artifacts")
+	_assert_true(not md_disk.contains("\"reroll_tokens\": \"[REDACTED"), "Markdown must preserve reroll_tokens integer")
+
+	# Bundle save without screenshot
+	var res_no_shot := fc.save_report_bundle(test_base, {"title": "No Shot", "category": "Bug", "severity": "Low", "expected": "", "notes": ""}, snap, null)
+	_assert_true(bool(res_no_shot.get("ok", false)) and String(res_no_shot["screenshot_path"]) == "", "save_report_bundle(null) must succeed without screenshot")
+
+	# Cleanup temporary test directories
+	for bundle in [res, res_no_shot]:
+		var dir_path := String(bundle["dir"])
+		for fname in ["bug_report.md", "bug_report.json", "screenshot.png"]:
+			var fp := dir_path.path_join(fname)
+			if FileAccess.file_exists(fp):
+				DirAccess.remove_absolute(fp)
+		DirAccess.remove_absolute(dir_path)
+	var base_abs := ProjectSettings.globalize_path(test_base)
+	if DirAccess.dir_exists_absolute(base_abs):
+		DirAccess.remove_absolute(base_abs)
+
+	# Regression: smoothed spin cost curve, tightened tax schedule, and one-shot new swatch draft offer
+	_assert_true(GameData.calc_spin_cost(0) == 1, "Spin 1 cost must remain 1")
+	_assert_true(GameData.calc_spin_cost(1) == 1, "Spin 2 cost must be smoothed to 1")
+	_assert_true(GameData.calc_spin_cost(2) == 2, "Spin 3 cost must be 2")
+	_assert_true(GameData.calc_spin_cost(3) == 3, "Spin 4 cost must be 3")
+	_assert_true(GameData.get_tax_due(5) == 3, "W5 tax must remain 3")
+	_assert_true(GameData.get_tax_due(10) == 7, "W10 tax must be 7")
+	_assert_true(GameData.get_tax_due(15) == 12, "W15 tax must be 12")
+	_assert_true(GameData.get_tax_due(30) == 28, "W30 tax must be 28")
+
+	var sw_run := RunState.new(504)
+	sw_run.pending_new_swatch_offers = ["purple"]
+	sw_run.pending_symbol_draft = SlotEngine.roll_symbol_draft(sw_run, sw_run.rng)
+	_assert_true(sw_run.pending_symbol_draft.has("s08_purple"), "Newly discovered purple swatch must be offered in draft")
+	sw_run.skip_symbol_draft()
+	_assert_true(not sw_run.pending_new_swatch_offers.has("purple"), "Skipping draft must consume pending_new_swatch_offers")
+
+	var rr_run := RunState.new(504)
+	rr_run.reroll_tokens = 1
+	rr_run.pending_new_swatch_offers = ["purple"]
+	rr_run.pending_symbol_draft = SlotEngine.roll_symbol_draft(rr_run, rr_run.rng)
+	_assert_true(rr_run.pending_symbol_draft.has("s08_purple"), "Newly discovered purple swatch must be offered before reroll")
+	_assert_true(rr_run.reroll_symbol_draft(), "Reroll must succeed with reroll_tokens=1")
+	_assert_true(not rr_run.pending_new_swatch_offers.has("purple"), "Rerolling draft must consume pending_new_swatch_offers before rolling new options")

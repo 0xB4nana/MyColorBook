@@ -1090,23 +1090,24 @@ func _spawn_barracks_units() -> void:
 			_next_uid += 1
 
 func _build_wave_spawns(w: int) -> void:
-	# Monster flood scaling x1.3 per wave
-	var count := mini(240, maxi(6, int(round(6.0 * pow(1.3, float(w - 1))))))
+	# Smooth quadratic monster curve (W1=6, W5=16, W10=32, W15=52, W20=77, W30=137)
+	var wf := float(w - 1)
+	var count := mini(140, maxi(6, int(round(6.0 + 2.2 * wf + 0.08 * wf * wf))))
 	var t := 0.4
 	for i in range(count):
 		var kind := "e01_bug"
 		if w >= 2 and i % 3 == 1:
 			kind = "e02_frog"
-		if w >= 3 and i % 5 == 2:
+		if w >= 4 and i % 5 == 2:
 			kind = "e03_bird"
-		if w >= 4 and i % 6 == 3:
+		if w >= 5 and i % 6 == 3:
 			kind = "e06_thief"
 		if w >= 6 and i % 7 == 4:
 			kind = "e04_cat_mage"
 		if w >= 8 and i % 8 == 5:
 			kind = "e05_hippo"
 		spawn_queue.append({"kind": kind, "time": t})
-		t += maxf(0.10, 0.92 / pow(1.10, float(w - 1)))
+		t += maxf(0.18, 0.96 / pow(1.06, wf))
 	if w % 5 == 0 and w < 30:
 		spawn_queue.append({"kind": "mini_boss", "time": t + 0.5})
 	elif w == 30:
@@ -1114,7 +1115,7 @@ func _build_wave_spawns(w: int) -> void:
 
 func _spawn_enemy(kind: String) -> void:
 	var edef: Dictionary = GameData.ENEMIES[kind]
-	var scale := 1.0 + float(wave - 1) * 0.14
+	var scale := 1.0 + float(wave - 1) * 0.12
 	var can_swim := bool(edef.get("aquatic", false))
 	var is_fly := bool(edef["flying"])
 	var candidates: Array[Vector2i] = []
@@ -1156,7 +1157,7 @@ func _spawn_enemy(kind: String) -> void:
 		"marked_timer": 10.0 if marked else 0.0,
 		"color_amp": 0.0,
 		"speed": float(edef["speed"]),
-		"dmg": float(edef["dmg"]) * (1.0 + float(wave - 1) * 0.08),
+		"dmg": float(edef["dmg"]) * (1.0 + float(wave - 1) * 0.07),
 		"cd_timer": 0.0,
 		"flying": bool(edef["flying"]),
 		"aquatic": can_swim,

@@ -1,6 +1,9 @@
 # Godot 4 cache & temporary files
 godot/.godot/
 godot/.mono/
+godot/bug_reports/
+godot/logs/playtest_*.jsonl
+godot/logs/qa_session_*.md
 *.tmp
 *.bak
 *.log

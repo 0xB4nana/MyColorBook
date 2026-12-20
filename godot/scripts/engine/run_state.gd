@@ -393,6 +393,14 @@ func _unlock_next_research_building() -> String:
 		return first_t
 	return _try_unlock_next_barracks()
 
+func _consume_offered_new_swatches(offered: Array) -> void:
+	for oid in offered:
+		var osym: Dictionary = GameData.SYMBOLS.get(String(oid), {})
+		if String(osym.get("group", "")) == "swatch":
+			var ocol := String(osym.get("color", ""))
+			if ocol != "":
+				pending_new_swatch_offers.erase(ocol)
+
 func pick_symbol_draft(sym_id: String) -> bool:
 	if pending_symbol_draft.is_empty() or not pending_symbol_draft.has(sym_id):
 		return false
@@ -401,9 +409,7 @@ func pick_symbol_draft(sym_id: String) -> bool:
 	deck.append(SlotEngine.make_card(_next_card_uid, sym_id))
 	_next_card_uid += 1
 	var sym: Dictionary = GameData.SYMBOLS.get(sym_id, {})
-	if String(sym.get("group", "")) == "swatch":
-		var col := String(sym.get("color", ""))
-		pending_new_swatch_offers.erase(col)
+	_consume_offered_new_swatches(offered)
 	pending_symbol_draft.clear()
 	draft_skips_since_drawer = 0
 	logger.log_event("draft_symbol", _log_meta(), {
@@ -426,6 +432,7 @@ func skip_symbol_draft() -> void:
 		return
 	var offered := pending_symbol_draft.duplicate()
 	var from_tax := (phase == "TAX_SYMBOL_DRAFT")
+	_consume_offered_new_swatches(offered)
 	pending_symbol_draft.clear()
 	draft_skips_since_drawer += 1
 	logger.log_event("draft_symbol", _log_meta(), {
@@ -447,6 +454,7 @@ func reroll_symbol_draft() -> bool:
 		return false
 	var old_offered := pending_symbol_draft.duplicate()
 	var from_tax := (phase == "TAX_SYMBOL_DRAFT")
+	_consume_offered_new_swatches(old_offered)
 	reroll_tokens -= 1
 	pending_symbol_draft = SlotEngine.roll_symbol_draft(self, rng)
 	logger.log_event("draft_symbol", _log_meta(), {

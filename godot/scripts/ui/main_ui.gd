@@ -25,6 +25,7 @@ var _ink_count_lbls: Dictionary = {}
 var _visible_ink_colors: Array[String] = []
 var _spd_btn: Button
 var _pause_btn: Button
+var _replay_btn: Button
 var _story_back: Control
 var _story_top: Control
 var _items_banner_rect: TextureRect
@@ -48,6 +49,24 @@ var _tip_icon: TextureRect
 var _tip_title: Label
 var _tip_meta: Label
 var _tip_desc: RichTextLabel
+
+# Dev-only feedback collector & modal (guarded by DevFeedbackCollector.is_dev_enabled())
+var feedback: DevFeedbackCollector = DevFeedbackCollector.new()
+var _dev_feedback_btn: Button
+var _feedback_modal: PanelContainer
+var _fb_preview_tex: TextureRect
+var _fb_summary_lbl: Label
+var _fb_title_edit: LineEdit
+var _fb_category_opt: OptionButton
+var _fb_severity_opt: OptionButton
+var _fb_expected_edit: LineEdit
+var _fb_notes_edit: TextEdit
+var _fb_status_lbl: Label
+var _fb_open: bool = false
+var _paused_before_feedback: bool = false
+var _pending_feedback_shot: Image = null
+var _pending_feedback_state: Dictionary = {}
+var _last_status_logged: String = ""
 
 class SpinCostBanner extends Control:
 	var cost_bw: int = 1
@@ -645,33 +664,41 @@ var _wave_cta_btn: Button
 
 func _ready() -> void:
 	theme = UITheme.build_theme()
-	run = RunState.new()
-	_build_ui()
-
+	var seed_arg := 0
 	var is_demo_or_shot := false
 	for earg in OS.get_cmdline_args():
 		if String(earg) == "--script" or String(earg).begins_with("--screenshot="):
 			is_demo_or_shot = true
 			break
 	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--screenshot="):
+		if arg.begins_with("--seed="):
+			seed_arg = int(arg.substr(7))
+		elif arg.begins_with("--screenshot="):
 			_screenshot_path = arg.substr(13)
 			_screenshot_frames = 4
 			is_demo_or_shot = true
 		elif arg == "--demo-battle":
-			_setup_demo_battle()
 			is_demo_or_shot = true
 		elif arg == "--demo-spin":
-			_setup_demo_spin()
 			is_demo_or_shot = true
 		elif arg == "--no-log":
 			is_demo_or_shot = true
+
+	run = RunState.new(seed_arg)
+	_build_ui()
+
+	for arg in OS.get_cmdline_user_args():
+		if arg == "--demo-battle":
+			_setup_demo_battle()
+		elif arg == "--demo-spin":
+			_setup_demo_spin()
 		elif arg.begins_with("--rot="):
 			_battlefield.set_camera_rotation_immediate(int(arg.substr(6)))
 
 	if not is_demo_or_shot:
 		run.start_logging("res://logs", "playtest")
 
+	_log_dev("INFO", "Session initialized (seed=%d, dev_feedback=%s)" % [run.seed_used, str(DevFeedbackCollector.is_dev_enabled())], "main_ui")
 	_refresh_all()
 
 func _exit_tree() -> void:
@@ -798,6 +825,7 @@ func _build_ui() -> void:
 		left_tab = "mix" if left_tab != "mix" else "item"
 		if left_tab == "mix":
 			_recipes_alert = false
+		_track_action("toggle_tab", "recipes_btn", {"left_tab": left_tab})
 		_refresh_all()
 	)
 	left_stage.add_child(_btn_recipes)
@@ -825,6 +853,7 @@ func _build_ui() -> void:
 	UITheme.style_image_button(_btn_deck)
 	_btn_deck.pressed.connect(func() -> void:
 		_deck_open = not _deck_open
+		_track_action("toggle_dialog", "deck_btn", {"deck_open": _deck_open})
 		_refresh_all()
 	)
 	left_stage.add_child(_btn_deck)
@@ -942,6 +971,7 @@ func _build_ui() -> void:
 		speed_2x = not speed_2x
 		_spd_btn.modulate = Color("#fde047") if speed_2x else Color.WHITE
 		_spd_btn.tooltip_text = "Fast Forward (2x ON)" if speed_2x else "Fast Forward (1x)"
+		_track_action("toggle_speed", "fast_forward_btn", {"speed_2x": speed_2x})
 	)
 	right_hdr.add_child(_spd_btn)
 
@@ -962,8 +992,36 @@ func _build_ui() -> void:
 			_pause_btn.icon = load(ip) as Texture2D
 		_pause_btn.modulate = Color("#bbf7d0") if paused else Color.WHITE
 		_pause_btn.tooltip_text = "Resume" if paused else "Pause"
+		_track_action("toggle_pause", "pause_btn", {"paused": paused})
 	)
 	right_hdr.add_child(_pause_btn)
+
+	_replay_btn = Button.new()
+	_replay_btn.text = "Replay"
+	_replay_btn.custom_minimum_size = Vector2(62, 32)
+	_replay_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_replay_btn.focus_mode = Control.FOCUS_NONE
+	_replay_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_replay_btn.tooltip_text = "Replay — Start a new run (ends current log & starts a fresh playtest log)"
+	UITheme.style_button(_replay_btn, Color("#e0f2fe"), Color("#bae6fd"), Color("#7dd3fc"), UITheme.COL_INK, 8)
+	_replay_btn.add_theme_font_override("font", UITheme.get_display_font())
+	_replay_btn.add_theme_font_size_override("font_size", 11)
+	_replay_btn.pressed.connect(func() -> void: _restart_run())
+	right_hdr.add_child(_replay_btn)
+
+	if DevFeedbackCollector.is_dev_enabled():
+		_dev_feedback_btn = Button.new()
+		_dev_feedback_btn.text = "BUG"
+		_dev_feedback_btn.custom_minimum_size = Vector2(46, 32)
+		_dev_feedback_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_dev_feedback_btn.focus_mode = Control.FOCUS_NONE
+		_dev_feedback_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		_dev_feedback_btn.tooltip_text = "Report Bug / Feedback (Dev Only · F9)"
+		UITheme.style_button(_dev_feedback_btn, Color("#fef08a"), Color("#fde047"), Color("#facc15"), UITheme.COL_INK, 8)
+		_dev_feedback_btn.add_theme_font_override("font", UITheme.get_display_font())
+		_dev_feedback_btn.add_theme_font_size_override("font_size", 11)
+		_dev_feedback_btn.pressed.connect(_open_feedback_modal)
+		right_hdr.add_child(_dev_feedback_btn)
 
 	var rh_end_pad := Control.new()
 	rh_end_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1052,7 +1110,7 @@ func _build_ui() -> void:
 	_draft_overlay.add_theme_stylebox_override("panel", UITheme.make_paper_card_3d(Color(0.968, 0.938, 0.862, 0.94), UITheme.COL_INK, 14, 16, 12, 8))
 	_draft_overlay.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_draft_overlay.anchor_left = 0.070
-	_draft_overlay.anchor_right = 0.418
+	_draft_overlay.anchor_right = 0.398
 	_draft_overlay.anchor_top = 0.048
 	_draft_overlay.anchor_bottom = 0.930
 	add_child(_draft_overlay)
@@ -1075,7 +1133,7 @@ func _build_ui() -> void:
 	_deck_dialog.add_theme_stylebox_override("panel", UITheme.make_paper_card_3d(Color(0.972, 0.945, 0.875, 0.97), UITheme.COL_INK, 14, 14, 14, 8))
 	_deck_dialog.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_deck_dialog.anchor_left = 0.070
-	_deck_dialog.anchor_right = 0.418
+	_deck_dialog.anchor_right = 0.398
 	_deck_dialog.anchor_top = 0.048
 	_deck_dialog.anchor_bottom = 0.930
 	add_child(_deck_dialog)
@@ -1179,6 +1237,9 @@ func _build_ui() -> void:
 	_paint_popover_grid.add_theme_constant_override("v_separation", 6)
 	pop_v.add_child(_paint_popover_grid)
 
+	if DevFeedbackCollector.is_dev_enabled():
+		_build_feedback_modal()
+
 func _on_console_rects_changed(tray_r: Rect2, rec_r: Rect2, deck_r: Rect2) -> void:
 	if _items_wrap != null and tray_r.size.x >= 40.0 and tray_r.size.y >= 30.0:
 		_items_wrap.position = tray_r.position
@@ -1213,8 +1274,11 @@ func _on_spin_requested() -> void:
 	if _draft_overlay != null:
 		_draft_overlay.visible = false
 	var res := run.do_spin()
+	_track_action("spin", "slot_lever", {"ok": bool(res.get("ok", false)), "total_spins": run.total_spins})
 	if bool(res.get("ok", false)):
 		_reel_board.set_result(res["result"], true)
+	else:
+		_log_dev("WARN", "Spin blocked: %s" % String(res.get("reason", "")), "spin")
 	_refresh_all()
 
 func _show_hold_tooltip(info: Dictionary, gpos: Vector2) -> void:
@@ -1277,9 +1341,11 @@ func _on_slot_cell_clicked(idx: int) -> void:
 		if _swap_pick_a < 0:
 			_swap_pick_a = idx
 			_reel_board.swap_idx_a = idx
+			_track_action("swap_pick_a", "slot_cell_%d" % idx, {"idx": idx})
 			_reel_board.queue_redraw()
 		else:
 			run.swap_grid_cells_r10(_swap_pick_a, idx)
+			_track_action("swap_cells", "slot_cell_%d_%d" % [_swap_pick_a, idx], {"a": _swap_pick_a, "b": idx})
 			_swap_pick_a = -1
 			_swap_mode = false
 			_reel_board.swap_mode = false
@@ -1289,41 +1355,52 @@ func _on_slot_cell_clicked(idx: int) -> void:
 	var grid: Array = run.last_spin_result.get("grid", [])
 	if idx < grid.size() and grid[idx] != null and run.relics.has("r09"):
 		run.toggle_pin_relic(int(grid[idx]["uid"]))
+		_track_action("toggle_pin", "slot_cell_%d" % idx, {"uid": int(grid[idx]["uid"])})
 		_refresh_all()
 
 func _on_plot_clicked(plot_id: String) -> void:
 	if selected_bench_idx >= 0:
 		_on_bench_dropped_on_plot(selected_bench_idx, plot_id)
 		return
+	_track_action("select_plot", plot_id)
 	_paint_mode_open = false
 	_refresh_all()
 
 func _on_wall_clicked(_seg_idx: int) -> void:
+	_track_action("select_wall", "wall_%d" % _seg_idx, {"wall_idx": _seg_idx})
 	selected_bench_idx = -1
 	_paint_mode_open = false
 	_battlefield.drag_bench_idx = -1
 	_refresh_all()
 
 func _on_plot_drag_merged(src_pid: String, dst_pid: String) -> void:
-	run.merge_plot_onto_plot(src_pid, dst_pid)
+	var ok := run.merge_plot_onto_plot(src_pid, dst_pid)
+	_track_action("merge_plots", "%s->%s" % [src_pid, dst_pid], {"ok": ok})
 	_refresh_all()
 
 func _on_bench_dropped_on_plot(b_idx: int, plot_id: String) -> void:
+	var ok := false
+	var act_kind := "deploy_bench"
 	if run.battle.can_place_tower_on(plot_id) or run.battle.can_place_barracks_on(plot_id):
-		run.deploy_bench_card(b_idx, plot_id)
+		ok = run.deploy_bench_card(b_idx, plot_id)
 	else:
-		run.merge_bench_onto_plot(b_idx, plot_id)
+		act_kind = "merge_bench"
+		ok = run.merge_bench_onto_plot(b_idx, plot_id)
+	_track_action(act_kind, plot_id, {"bench_idx": b_idx, "ok": ok})
 	selected_bench_idx = -1
 	_battlefield.drag_bench_idx = -1
 	_refresh_all()
 
 func _on_wave_cta_pressed() -> void:
 	if run.phase == "PREP":
-		run.start_wave()
+		var ok := run.start_wave()
+		_track_action("start_wave", "wave_cta_btn", {"wave": run.wave, "ok": ok})
 	elif run.phase == "TAX":
 		run.resolve_tax()
+		_track_action("resolve_tax", "wave_cta_btn", {"cycle": run.tax_cycle})
 	elif run.phase == "SHOP":
 		run.finish_shop()
+		_track_action("finish_shop", "wave_cta_btn", {"next_wave": run.wave})
 	_refresh_all()
 
 func _compute_visible_inks() -> Array[String]:
@@ -1492,6 +1569,9 @@ func _refresh_hud() -> void:
 		_tax_badge.has_debt = (run.debt_strikes > 0)
 		_tax_badge.tooltip_text = "Cycle Tax Due: %dB / %dW · Debt Strikes: %d/3" % [tdue, tdue, run.debt_strikes]
 		_tax_badge.queue_redraw()
+	if run != null and run.status_log != _last_status_logged:
+		_last_status_logged = run.status_log
+		_log_dev("INFO", run.status_log, "run_state")
 	_sync_wall_repair()
 
 func _refresh_all() -> void:
@@ -1507,7 +1587,7 @@ func _refresh_all() -> void:
 	_reel_board.deck_symbol_ids = d_ids
 	_reel_board.pinned_uid = run.pinned_uid
 	_reel_board.crayon_box_color = run.crayon_box_color
-	_reel_board.tray_empty = run.relics.is_empty() if left_tab == "item" else run.recipes.is_empty()
+	_reel_board.tray_empty = (left_tab == "mix" and run.recipes.is_empty())
 	if not _reel_board.is_spinning:
 		_reel_board.ari_samples = run.current_ari_colors.duplicate()
 		_battlefield.brush_colors = _reel_board.ari_samples
@@ -1625,6 +1705,8 @@ func _add_ribbon_slot(rarity: String, icon_path: String, title_txt: String, desc
 func _compute_draft_sig() -> String:
 	if _reel_board != null and _reel_board.is_spinning:
 		return ""
+	if run.phase == "GAME_OVER" or run.phase == "VICTORY":
+		return "end:%s:%d:%d" % [run.phase, run.wave, run.total_spins]
 	if run.phase == "TAX":
 		return "tax:%d:%d:%d" % [run.tax_cycle, run.debt_black, run.debt_white]
 	if run.phase == "RELIC_DRAFT":
@@ -1674,6 +1756,49 @@ func _rebuild_draft_overlay() -> void:
 		_deck_dialog.visible = false
 	_clear_children(_draft_body)
 
+	if run.phase == "GAME_OVER" or run.phase == "VICTORY":
+		_draft_overlay.visible = true
+		var is_win := run.phase == "VICTORY"
+		var end_hdr := Label.new()
+		end_hdr.text = "PAGE RESTORED — VICTORY!" if is_win else "CITADEL FALLEN — GAME OVER"
+		end_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		end_hdr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		end_hdr.add_theme_font_override("font", UITheme.get_display_font())
+		end_hdr.add_theme_font_size_override("font_size", 20)
+		end_hdr.add_theme_color_override("font_color", UITheme.COL_GREEN if is_win else UITheme.COL_RED)
+		_draft_body.add_child(end_hdr)
+
+		var end_sub := Label.new()
+		var pct := int(round(run.battle.get_restored_color_ratio() * 100.0)) if run.battle != null else 0
+		end_sub.text = "Wave %d/30 · Cycle %d/6\nCity HP: %d/%d · Total Spins: %d\nPage Color Restored: %d%%\nRelics: %d · Deck: %d cards" % [
+			run.wave, run.tax_cycle, run.city_hp, run.max_city_hp,
+			run.total_spins, pct, run.relics.size(), run.deck.size()
+		]
+		end_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		end_sub.add_theme_font_size_override("font_size", 13)
+		end_sub.add_theme_color_override("font_color", UITheme.COL_INK)
+		_draft_body.add_child(end_sub)
+
+		if run.logger != null and run.logger.file_path != "":
+			var log_lbl := Label.new()
+			log_lbl.text = "Log saved: %s" % run.logger.file_path.get_file()
+			log_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			log_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			log_lbl.add_theme_font_size_override("font_size", 11)
+			log_lbl.add_theme_color_override("font_color", UITheme.COL_INK_SOFT)
+			_draft_body.add_child(log_lbl)
+
+		var restart_btn := Button.new()
+		restart_btn.text = "Play Again (New Run)"
+		restart_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		restart_btn.custom_minimum_size = Vector2(210, 42)
+		UITheme.style_button(restart_btn, Color("#bbf7d0") if is_win else Color("#fde047"), Color("#86efac") if is_win else Color("#facc15"), UITheme.COL_INK, UITheme.COL_INK, 12)
+		restart_btn.add_theme_font_override("font", UITheme.get_display_font())
+		restart_btn.add_theme_font_size_override("font_size", 14)
+		restart_btn.pressed.connect(_restart_run)
+		_draft_body.add_child(restart_btn)
+		return
+
 	if run.phase == "TAX":
 		_draft_overlay.visible = true
 		var lbl := Label.new()
@@ -1711,6 +1836,7 @@ func _rebuild_draft_overlay() -> void:
 		_style_icon_option_btn(pay_btn, "res://assets_zine/ui/ui_tax_scroll.png", "Confirm Tax Payment", Color("#fde047"), Color("#facc15"))
 		pay_btn.pressed.connect(func() -> void:
 			run.resolve_tax()
+			_track_action("confirm_tax", "tax_confirm_btn", {"cycle": run.tax_cycle})
 			_refresh_all()
 		)
 		_draft_body.add_child(pay_btn)
@@ -1730,6 +1856,7 @@ func _rebuild_draft_overlay() -> void:
 			var r_id := String(rid)
 			var rb := _add_ribbon_slot(String(rdef.get("rarity", "U")), _relic_icon_path(r_id), String(rdef["name"]), String(rdef["desc"]), func() -> void:
 				run.pick_relic(r_id)
+				_track_action("pick_relic", r_id)
 				_refresh_all()
 			)
 			cards.append(rb)
@@ -1740,6 +1867,7 @@ func _rebuild_draft_overlay() -> void:
 		UITheme.style_button(skip_r)
 		skip_r.pressed.connect(func() -> void:
 			run.pick_relic("")
+			_track_action("skip_relic", "skip_item_btn")
 			_refresh_all()
 		)
 		_draft_body.add_child(skip_r)
@@ -1780,6 +1908,8 @@ func _rebuild_draft_overlay() -> void:
 			else:
 				label = "Buy +1 Symbol Removal"
 				ip = "res://assets_zine/symbols/s27_eraser.png"
+			var can_afford := int(run.pigments.get("black", 0)) >= int(off["cost_black"]) and int(run.pigments.get("white", 0)) >= int(off["cost_white"])
+			var purchasable := ok and can_afford
 			var trailing_box := HBoxContainer.new()
 			trailing_box.add_theme_constant_override("separation", 6)
 			trailing_box.add_child(_make_cost_row([["black", str(int(off["cost_black"]))], ["white", str(int(off["cost_white"]))]], 17, 12, "+"))
@@ -1790,11 +1920,18 @@ func _rebuild_draft_overlay() -> void:
 				sold_l.add_theme_font_size_override("font_size", 11)
 				sold_l.add_theme_color_override("font_color", UITheme.COL_INK_SOFT)
 				trailing_box.add_child(sold_l)
-			var sb := _make_rich_option_btn(ip, label, trailing_box, Color("#fce7f3") if ok else Color("#f5f5f4"), Color("#fbcfe8"), 24)
-			sb.disabled = not ok
+			var sb := _make_rich_option_btn(ip, label, trailing_box, Color("#fce7f3") if purchasable else Color("#f5f5f4"), Color("#fbcfe8"), 24)
+			sb.disabled = not purchasable
+			if not ok:
+				sb.tooltip_text = "Already purchased"
+			elif not can_afford:
+				sb.tooltip_text = "Need %d Black & %d White ink" % [int(off["cost_black"]), int(off["cost_white"])]
+			else:
+				sb.tooltip_text = "%s (-%dB / -%dW)" % [label, int(off["cost_black"]), int(off["cost_white"])]
 			var oi := i
 			sb.pressed.connect(func() -> void:
-				run.buy_shop_offer(oi)
+				var ok_buy := run.buy_shop_offer(oi)
+				_track_action("buy_shop_offer", "offer_%d" % oi, {"ok": ok_buy})
 				_refresh_all()
 			)
 			_draft_body.add_child(sb)
@@ -1806,6 +1943,7 @@ func _rebuild_draft_overlay() -> void:
 		UITheme.style_button(done_b, Color("#dcfce7"), Color("#bbf7d0"))
 		done_b.pressed.connect(func() -> void:
 			run.finish_shop()
+			_track_action("finish_shop", "shop_continue_btn", {"next_wave": run.wave})
 			_refresh_all()
 		)
 		_draft_body.add_child(done_b)
@@ -1842,6 +1980,7 @@ func _rebuild_draft_overlay() -> void:
 			var idx_c := i
 			var ob := _add_ribbon_slot(tier_str, "res://assets_zine/%s/%s.png" % [folder, tex_oid], String(info["name"]), desc_txt, func() -> void:
 				run.pick_builder_draft(idx_c)
+				_track_action("pick_builder_draft", oid, {"kind": opt_kind, "idx": idx_c})
 				_refresh_all()
 			)
 			cards.append(ob)
@@ -1891,6 +2030,7 @@ func _rebuild_draft_overlay() -> void:
 		UITheme.style_button(rbtn)
 		rbtn.pressed.connect(func() -> void:
 			run.reroll_symbol_draft()
+			_track_action("reroll_symbol_draft", "reroll_btn", {"reroll_tokens": run.reroll_tokens})
 			_refresh_all()
 		)
 		sh.add_child(rbtn)
@@ -1902,6 +2042,7 @@ func _rebuild_draft_overlay() -> void:
 			var rar := String(sdef.get("rarity", "C"))
 			var sb := _add_ribbon_slot(rar, "res://assets_zine/symbols/%s.png" % s_id, String(sdef["name"]), String(sdef["desc"]), func() -> void:
 				run.pick_symbol_draft(s_id)
+				_track_action("pick_symbol", s_id)
 				_refresh_all()
 			, slot_h)
 			cards.append(sb)
@@ -1912,6 +2053,7 @@ func _rebuild_draft_overlay() -> void:
 		UITheme.style_button(skip_s)
 		skip_s.pressed.connect(func() -> void:
 			run.skip_symbol_draft()
+			_track_action("skip_symbol_draft", "skip_symbol_btn")
 			_refresh_all()
 		)
 		_draft_body.add_child(skip_s)
@@ -1986,8 +2128,24 @@ func _rebuild_left_tab() -> void:
 					"desc": String(rdef["desc"]),
 				})
 				r_grid.add_child(charm_box)
+		else:
+			var empty_r := Label.new()
+			empty_r.text = "No relics yet — earn one every 5 waves (Tax Cycle)."
+			empty_r.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			empty_r.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			empty_r.add_theme_font_size_override("font_size", 10)
+			empty_r.add_theme_color_override("font_color", UITheme.COL_INK_SOFT)
+			_left_tab_body.add_child(empty_r)
 
 	elif left_tab == "mix":
+		if run.recipes.is_empty():
+			var empty_m := Label.new()
+			empty_m.text = "Spin Painters or visit Cycle Shop for recipes."
+			empty_m.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			empty_m.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			empty_m.add_theme_font_size_override("font_size", 10)
+			empty_m.add_theme_color_override("font_color", UITheme.COL_INK_SOFT)
+			_left_tab_body.add_child(empty_m)
 		for i in range(run.recipes.size()):
 			var rec: Dictionary = run.recipes[i]
 			var cost_pairs: Array = []
@@ -2000,7 +2158,8 @@ func _rebuild_left_tab() -> void:
 			btn.disabled = not ok
 			var ri := i
 			btn.pressed.connect(func() -> void:
-				run.mix_recipe(ri)
+				var mix_res := run.mix_recipe(ri)
+				_track_action("mix_recipe", out_c, {"idx": ri, "ok": bool(mix_res.get("ok", false))})
 				_refresh_all()
 			)
 			_left_tab_body.add_child(btn)
@@ -2147,7 +2306,8 @@ func _rebuild_deck_dialog() -> void:
 			rm.add_theme_color_override("font_outline_color", Color("#fffef9"))
 			var cuid := int(uids[uids.size() - 1])
 			rm.pressed.connect(func() -> void:
-				run.remove_deck_card(cuid)
+				var ok_rm := run.remove_deck_card(cuid)
+				_track_action("remove_deck_card", sid, {"uid": cuid, "ok": ok_rm})
 				_refresh_all()
 			)
 			cell.add_child(rm)
@@ -2182,6 +2342,7 @@ func _rebuild_bench() -> void:
 		btn.pressed.connect(func() -> void:
 			selected_bench_idx = -1 if selected_bench_idx == bi else bi
 			_battlefield.drag_bench_idx = selected_bench_idx
+			_track_action("select_bench", String(card["id"]), {"bench_idx": selected_bench_idx})
 			_refresh_all()
 		)
 		_bench_flow.add_child(btn)
@@ -2195,6 +2356,7 @@ func _rebuild_bench() -> void:
 		UITheme.style_button(rec_b, Color("#e2e8f0"), Color("#cbd5e1"), UITheme.COL_INK, UITheme.COL_INK, 10)
 		rec_b.pressed.connect(func() -> void:
 			run.recycle_bench_card(selected_bench_idx, true)
+			_track_action("recycle_bench", "bench_%d" % selected_bench_idx)
 			selected_bench_idx = -1
 			_battlefield.drag_bench_idx = -1
 			_refresh_all()
@@ -2336,6 +2498,7 @@ func _ensure_wall_repair_ui() -> void:
 			return
 		var wcol := String(run.battle.walls[wi].get("color", "red"))
 		if run.repair_wall(wi, wcol):
+			_track_action("repair_wall", "wall_%d" % wi, {"color": wcol})
 			_refresh_all()
 			if _battlefield != null:
 				_battlefield.queue_redraw()
@@ -2449,7 +2612,8 @@ func _rebuild_paint_popover(pid: String) -> void:
 			q_lbl.add_theme_color_override("font_outline_color", Color("#fffef9"))
 			cb.add_child(q_lbl)
 			cb.pressed.connect(func() -> void:
-				run.paint_tower_secondary(pid, c_id)
+				var ok_p := run.paint_tower_secondary(pid, c_id)
+				_track_action("paint_secondary", pid, {"color": c_id, "ok": ok_p})
 				_paint_mode_open = false
 				_paint_popover.visible = false
 				_refresh_all()
@@ -2516,7 +2680,8 @@ func _rebuild_inspector() -> void:
 				up_b.text = "Upgrade ★"
 				UITheme.style_button(up_b, Color("#fef08a"), Color("#fde047"))
 				up_b.pressed.connect(func() -> void:
-					run.upgrade_barracks_with_pigments(pid)
+					var ok_u := run.upgrade_barracks_with_pigments(pid)
+					_track_action("upgrade_barracks", pid, {"ok": ok_u})
 					_refresh_all()
 				)
 				_inspector_row.add_child(up_b)
@@ -2525,13 +2690,382 @@ func _rebuild_inspector() -> void:
 				rr_b.text = "Roll Skill"
 				UITheme.style_button(rr_b)
 				rr_b.pressed.connect(func() -> void:
-					run.reroll_barracks_skill(pid)
+					var ok_rr := run.reroll_barracks_skill(pid)
+					_track_action("reroll_barracks_skill", pid, {"ok": ok_rr})
 					_refresh_all()
 				)
 				_inspector_row.add_child(rr_b)
 			return
 	if _paint_popover != null:
 		_paint_popover.visible = false
+
+func _track_action(action_type: String, target: String, details: Dictionary = {}) -> void:
+	if feedback == null:
+		return
+	var meta := {}
+	if run != null:
+		meta = {"wave": run.wave, "cycle": run.tax_cycle, "phase": run.phase}
+	feedback.record_action(action_type, target, details, meta)
+
+func _log_dev(level: String, message: String, source: String = "app") -> void:
+	if feedback == null:
+		return
+	feedback.record_log(level, message, source)
+
+func _collect_ui_state_meta() -> Dictionary:
+	return {
+		"left_tab": left_tab,
+		"paused": paused,
+		"speed_2x": speed_2x,
+		"deck_open": _deck_open,
+		"draft_visible": _draft_overlay != null and _draft_overlay.visible,
+		"paint_popover_open": _paint_mode_open,
+		"selected_bench_idx": selected_bench_idx,
+		"selected_plot_id": _battlefield.selected_plot_id if _battlefield != null else "",
+		"selected_wall_idx": _battlefield.selected_wall_idx if _battlefield != null else -1,
+		"swap_mode": _swap_mode,
+		"viewport_size": [int(get_viewport_rect().size.x), int(get_viewport_rect().size.y)],
+	}
+
+func _restart_run(seed_val: int = 0, log_dir: String = "res://logs", force_log: bool = false) -> void:
+	if _fb_open:
+		_close_feedback_modal()
+	if run != null:
+		run.stop_logging("RESTARTED")
+	run = RunState.new(seed_val)
+	left_tab = "item"
+	paused = false
+	speed_2x = false
+	selected_bench_idx = -1
+	_swap_pick_a = -1
+	_swap_mode = false
+	_paint_mode_open = false
+	_deck_open = false
+	_last_draft_sig = ""
+	_recipes_alert = false
+	_last_status_logged = ""
+	if _paint_popover != null:
+		_paint_popover.visible = false
+	if _deck_dialog != null:
+		_deck_dialog.visible = false
+	if _spd_btn != null:
+		_spd_btn.modulate = Color.WHITE
+		_spd_btn.tooltip_text = "Fast Forward (1x)"
+	if _pause_btn != null:
+		if ResourceLoader.exists("res://assets_zine/ui/ui_icon_pause.png"):
+			_pause_btn.icon = load("res://assets_zine/ui/ui_icon_pause.png") as Texture2D
+		_pause_btn.modulate = Color.WHITE
+		_pause_btn.tooltip_text = "Pause"
+	if _battlefield != null:
+		_battlefield.run_state = run
+		_battlefield.selected_plot_id = ""
+		_battlefield.selected_wall_idx = 10
+		_battlefield._dragging_plot_id = ""
+		_battlefield.drag_bench_idx = -1
+		_battlefield.motion_paused = false
+	if _reel_board != null:
+		_reel_board.swap_mode = false
+		_reel_board.swap_idx_a = -1
+	if feedback != null:
+		feedback.clear()
+	var should_log := true
+	if not force_log:
+		for earg in OS.get_cmdline_args():
+			if String(earg) == "--script" or String(earg).begins_with("--screenshot="):
+				should_log = false
+				break
+		for arg in OS.get_cmdline_user_args():
+			if arg == "--no-log" or arg.begins_with("--screenshot="):
+				should_log = false
+				break
+	if should_log:
+		run.start_logging(log_dir, "playtest")
+	_log_dev("INFO", "Run restarted (seed=%d)" % run.seed_used, "main_ui")
+	_refresh_all()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_F9 and DevFeedbackCollector.is_dev_enabled():
+			if _fb_open:
+				_close_feedback_modal()
+			else:
+				_open_feedback_modal()
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_ESCAPE:
+			if _fb_open:
+				_close_feedback_modal()
+				get_viewport().set_input_as_handled()
+			elif _deck_open:
+				_deck_open = false
+				_rebuild_deck_dialog()
+				if _reel_board != null:
+					_reel_board.props_visible = not _draft_overlay.visible
+				get_viewport().set_input_as_handled()
+			elif _paint_mode_open:
+				_paint_mode_open = false
+				if _paint_popover != null:
+					_paint_popover.visible = false
+				get_viewport().set_input_as_handled()
+			elif selected_bench_idx >= 0 or _swap_mode:
+				selected_bench_idx = -1
+				_swap_mode = false
+				_swap_pick_a = -1
+				if _battlefield != null:
+					_battlefield.drag_bench_idx = -1
+				if _reel_board != null:
+					_reel_board.swap_mode = false
+					_reel_board.swap_idx_a = -1
+				_refresh_all()
+				get_viewport().set_input_as_handled()
+
+func _make_light_input_style(bg: Color = Color("#fffef9"), border: Color = UITheme.COL_INK) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	sb.content_margin_left = 8
+	sb.content_margin_right = 8
+	sb.content_margin_top = 5
+	sb.content_margin_bottom = 5
+	return sb
+
+func _build_feedback_modal() -> void:
+	_feedback_modal = PanelContainer.new()
+	_feedback_modal.visible = false
+	_feedback_modal.z_index = 60
+	_feedback_modal.custom_minimum_size = Vector2(560, 490)
+	_feedback_modal.set_anchors_preset(Control.PRESET_CENTER)
+	_feedback_modal.offset_left = -280.0
+	_feedback_modal.offset_right = 280.0
+	_feedback_modal.offset_top = -255.0
+	_feedback_modal.offset_bottom = 255.0
+	_feedback_modal.add_theme_stylebox_override("panel", UITheme.make_paper_card_3d(Color("#fcf7ea"), UITheme.COL_INK, 16, 14, 14, 8))
+	add_child(_feedback_modal)
+
+	var input_normal := _make_light_input_style(Color("#fffef9"), UITheme.COL_INK)
+	var input_focus := _make_light_input_style(Color("#ffffff"), UITheme.COL_BLUE)
+	var placeholder_col := Color("#78716c")
+
+	var root_v := VBoxContainer.new()
+	root_v.add_theme_constant_override("separation", 8)
+	_feedback_modal.add_child(root_v)
+
+	var hdr_h := HBoxContainer.new()
+	hdr_h.add_theme_constant_override("separation", 8)
+	root_v.add_child(hdr_h)
+
+	var hdr_lbl := Label.new()
+	hdr_lbl.text = "DEV BUG REPORT & FEEDBACK"
+	hdr_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hdr_lbl.add_theme_font_override("font", UITheme.get_display_font())
+	hdr_lbl.add_theme_font_size_override("font_size", 16)
+	hdr_lbl.add_theme_color_override("font_color", UITheme.COL_INK)
+	hdr_h.add_child(hdr_lbl)
+
+	var close_x := Button.new()
+	close_x.text = "×"
+	close_x.custom_minimum_size = Vector2(30, 28)
+	close_x.focus_mode = Control.FOCUS_NONE
+	UITheme.style_button(close_x, Color("#fee2e2"), Color("#fecaca"))
+	close_x.pressed.connect(_close_feedback_modal)
+	hdr_h.add_child(close_x)
+
+	var sum_h := HBoxContainer.new()
+	sum_h.add_theme_constant_override("separation", 10)
+	root_v.add_child(sum_h)
+
+	var prev_frame := PanelContainer.new()
+	prev_frame.custom_minimum_size = Vector2(188, 108)
+	prev_frame.add_theme_stylebox_override("panel", UITheme.make_paper_card_3d(Color("#e5decb"), UITheme.COL_INK, 3, 3, 6, 2))
+	sum_h.add_child(prev_frame)
+
+	_fb_preview_tex = TextureRect.new()
+	_fb_preview_tex.custom_minimum_size = Vector2(180, 100)
+	_fb_preview_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_fb_preview_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	prev_frame.add_child(_fb_preview_tex)
+
+	_fb_summary_lbl = Label.new()
+	_fb_summary_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_fb_summary_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_fb_summary_lbl.add_theme_font_size_override("font_size", 12)
+	_fb_summary_lbl.add_theme_color_override("font_color", UITheme.COL_INK_SOFT)
+	sum_h.add_child(_fb_summary_lbl)
+
+	var title_lbl := Label.new()
+	title_lbl.text = "Title"
+	title_lbl.add_theme_font_size_override("font_size", 12)
+	root_v.add_child(title_lbl)
+
+	_fb_title_edit = LineEdit.new()
+	_fb_title_edit.placeholder_text = "Short summary of the bug or feedback..."
+	_fb_title_edit.add_theme_stylebox_override("normal", input_normal)
+	_fb_title_edit.add_theme_stylebox_override("focus", input_focus)
+	_fb_title_edit.add_theme_color_override("font_color", UITheme.COL_INK)
+	_fb_title_edit.add_theme_color_override("font_placeholder_color", placeholder_col)
+	_fb_title_edit.add_theme_color_override("caret_color", UITheme.COL_INK)
+	root_v.add_child(_fb_title_edit)
+
+	var meta_h := HBoxContainer.new()
+	meta_h.add_theme_constant_override("separation", 10)
+	root_v.add_child(meta_h)
+
+	var cat_v := VBoxContainer.new()
+	cat_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cat_v.add_theme_constant_override("separation", 2)
+	meta_h.add_child(cat_v)
+	var cat_l := Label.new()
+	cat_l.text = "Category"
+	cat_l.add_theme_font_size_override("font_size", 11)
+	cat_v.add_child(cat_l)
+	_fb_category_opt = OptionButton.new()
+	for cat_name in ["Bug", "Usability", "Balance", "Visual", "Performance"]:
+		_fb_category_opt.add_item(cat_name)
+	UITheme.style_button(_fb_category_opt, Color("#fffef9"), Color("#f5efe0"), Color("#ede3cc"), UITheme.COL_INK, 6)
+	cat_v.add_child(_fb_category_opt)
+
+	var sev_v := VBoxContainer.new()
+	sev_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sev_v.add_theme_constant_override("separation", 2)
+	meta_h.add_child(sev_v)
+	var sev_l := Label.new()
+	sev_l.text = "Severity"
+	sev_l.add_theme_font_size_override("font_size", 11)
+	sev_v.add_child(sev_l)
+	_fb_severity_opt = OptionButton.new()
+	for sev_name in ["Medium", "Low", "High", "Blocker"]:
+		_fb_severity_opt.add_item(sev_name)
+	UITheme.style_button(_fb_severity_opt, Color("#fffef9"), Color("#f5efe0"), Color("#ede3cc"), UITheme.COL_INK, 6)
+	sev_v.add_child(_fb_severity_opt)
+
+	var exp_lbl := Label.new()
+	exp_lbl.text = "Expected Behavior"
+	exp_lbl.add_theme_font_size_override("font_size", 12)
+	root_v.add_child(exp_lbl)
+
+	_fb_expected_edit = LineEdit.new()
+	_fb_expected_edit.placeholder_text = "What did you expect to happen?"
+	_fb_expected_edit.add_theme_stylebox_override("normal", input_normal)
+	_fb_expected_edit.add_theme_stylebox_override("focus", input_focus)
+	_fb_expected_edit.add_theme_color_override("font_color", UITheme.COL_INK)
+	_fb_expected_edit.add_theme_color_override("font_placeholder_color", placeholder_col)
+	_fb_expected_edit.add_theme_color_override("caret_color", UITheme.COL_INK)
+	root_v.add_child(_fb_expected_edit)
+
+	var notes_lbl := Label.new()
+	notes_lbl.text = "Actual Behavior & Notes (emails, tokens, keys, paths, IPs auto-redacted)"
+	notes_lbl.add_theme_font_size_override("font_size", 12)
+	root_v.add_child(notes_lbl)
+
+	_fb_notes_edit = TextEdit.new()
+	_fb_notes_edit.custom_minimum_size = Vector2(0, 96)
+	_fb_notes_edit.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_fb_notes_edit.placeholder_text = "Describe what happened and any extra context..."
+	_fb_notes_edit.add_theme_stylebox_override("normal", input_normal)
+	_fb_notes_edit.add_theme_stylebox_override("focus", input_focus)
+	_fb_notes_edit.add_theme_color_override("font_color", UITheme.COL_INK)
+	_fb_notes_edit.add_theme_color_override("font_placeholder_color", placeholder_col)
+	_fb_notes_edit.add_theme_color_override("caret_color", UITheme.COL_INK)
+	root_v.add_child(_fb_notes_edit)
+
+	var btn_h := HBoxContainer.new()
+	btn_h.add_theme_constant_override("separation", 8)
+	root_v.add_child(btn_h)
+
+	var submit_btn := Button.new()
+	submit_btn.text = "Generate Report & Copy MD"
+	submit_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	submit_btn.custom_minimum_size = Vector2(0, 36)
+	UITheme.style_button(submit_btn, Color("#bbf7d0"), Color("#86efac"), Color("#4ade80"), UITheme.COL_INK, 10)
+	submit_btn.pressed.connect(_submit_feedback_report)
+	btn_h.add_child(submit_btn)
+
+	var cancel_btn := Button.new()
+	cancel_btn.text = "Cancel"
+	cancel_btn.custom_minimum_size = Vector2(90, 36)
+	UITheme.style_button(cancel_btn)
+	cancel_btn.pressed.connect(_close_feedback_modal)
+	btn_h.add_child(cancel_btn)
+
+	_fb_status_lbl = Label.new()
+	_fb_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_fb_status_lbl.add_theme_font_size_override("font_size", 11)
+	_fb_status_lbl.add_theme_color_override("font_color", UITheme.COL_BLUE)
+	root_v.add_child(_fb_status_lbl)
+
+func _open_feedback_modal() -> void:
+	if _feedback_modal == null:
+		return
+	# Capture screenshot & app state BEFORE showing the modal
+	var shot: Image = null
+	var vp := get_viewport()
+	if DisplayServer.get_name() != "headless" and vp != null and vp.get_texture() != null:
+		shot = vp.get_texture().get_image()
+	_pending_feedback_shot = shot
+	_pending_feedback_state = DevFeedbackCollector.capture_app_state(run, _collect_ui_state_meta())
+
+	if _fb_preview_tex != null:
+		if shot != null and not shot.is_empty():
+			_fb_preview_tex.texture = ImageTexture.create_from_image(shot)
+		else:
+			_fb_preview_tex.texture = null
+
+	if _fb_summary_lbl != null:
+		var rinfo: Dictionary = _pending_feedback_state.get("run", {})
+		_fb_summary_lbl.text = "Seed: %s\nWave %s · Cycle %s · %s\nActions captured: %d\nApp logs captured: %d\nRedaction: ACTIVE (PII/keys/paths/IPs)" % [
+			str(rinfo.get("seed", 0)),
+			str(rinfo.get("wave", 1)),
+			str(rinfo.get("tax_cycle", 1)),
+			str(rinfo.get("phase", "")),
+			feedback.recent_actions.size(),
+			feedback.console_logs.size(),
+		]
+
+	_paused_before_feedback = paused
+	paused = true
+	if _battlefield != null:
+		_battlefield.motion_paused = true
+	_fb_open = true
+	_fb_status_lbl.text = ""
+	_feedback_modal.visible = true
+	_fb_title_edit.grab_focus()
+	_log_dev("INFO", "Opened dev feedback modal", "feedback")
+
+func _close_feedback_modal() -> void:
+	if _feedback_modal == null:
+		return
+	_fb_open = false
+	_feedback_modal.visible = false
+	paused = _paused_before_feedback
+	if _battlefield != null:
+		_battlefield.motion_paused = paused
+
+func _submit_feedback_report(report_base_dir: String = "res://bug_reports") -> Dictionary:
+	if _feedback_modal == null:
+		return {"ok": false, "error": "Feedback modal not initialized"}
+	var cat := _fb_category_opt.get_item_text(_fb_category_opt.selected) if _fb_category_opt.selected >= 0 else "Bug"
+	var sev := _fb_severity_opt.get_item_text(_fb_severity_opt.selected) if _fb_severity_opt.selected >= 0 else "Medium"
+	var user_fb := {
+		"title": _fb_title_edit.text.strip_edges() if _fb_title_edit.text.strip_edges() != "" else "Untitled Feedback",
+		"category": cat,
+		"severity": sev,
+		"expected": _fb_expected_edit.text.strip_edges(),
+		"notes": _fb_notes_edit.text.strip_edges(),
+	}
+	if _pending_feedback_state.is_empty():
+		_pending_feedback_state = DevFeedbackCollector.capture_app_state(run, _collect_ui_state_meta())
+	var res := feedback.save_report_bundle(report_base_dir, user_fb, _pending_feedback_state, _pending_feedback_shot)
+	if bool(res.get("ok", false)):
+		if DisplayServer.get_name() != "headless":
+			DisplayServer.clipboard_set(String(res.get("markdown", "")))
+		var saved_md := String(res.get("markdown_path", ""))
+		_fb_status_lbl.text = "Saved & copied MD: %s" % saved_md
+		_log_dev("INFO", "Saved dev feedback report to %s" % saved_md, "feedback")
+	else:
+		_fb_status_lbl.text = "Failed: %s" % String(res.get("error", "unknown error"))
+		_log_dev("ERROR", "Failed to save dev feedback report: %s" % String(res.get("error", "")), "feedback")
+	return res
 
 func _setup_demo_battle() -> void:
 	run.wave = 5
