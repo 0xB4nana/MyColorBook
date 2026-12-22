@@ -3,7 +3,7 @@ param(
     [int]$MaxSteps = 25,
     [int]$StepDelayMs = 1400,
     [string]$OutDir = "",
-    [string]$GodotPath = $(if ($env:GODOT_BIN) { $env:GODOT_BIN } else { "D:\Workspace\PERSONAL\antigravity\godot\Godot_v4.8-stable_win64.exe" }),
+    [string]$GodotPath = "",
     [string]$BaseUrl = $(if ($env:LOCAL_AI_BASE_URL) { $env:LOCAL_AI_BASE_URL } else { "http://192.168.1.79:8080" }),
     [string]$Model = $(if ($env:LOCAL_AI_MODEL) { $env:LOCAL_AI_MODEL } else { "qwen4-35b-a3b-ud-q4_k_xl" }),
     [int]$MaxTokens = 1024,
@@ -21,6 +21,49 @@ if (-not $OutDir) {
     $OutDir = Join-Path $projectDir "bug_reports\_vision_ai_$stamp"
 }
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+
+if (-not $GodotPath -and $env:GODOT_BIN) {
+    $GodotPath = $env:GODOT_BIN
+}
+if (-not $GodotPath) {
+    $candidates = @(
+        "E:\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64.exe",
+        "D:\Workspace\PERSONAL\antigravity\godot\Godot_v4.8-stable_win64.exe"
+    )
+    foreach ($candidate in $candidates) {
+        if (Test-Path -LiteralPath $candidate) {
+            $GodotPath = $candidate
+            break
+        }
+    }
+}
+if (-not $GodotPath) {
+    $globMatches = @()
+    foreach ($root in @("E:\Godot*", "D:\Workspace\PERSONAL\antigravity\godot")) {
+        $items = Get-ChildItem -Path $root -ErrorAction SilentlyContinue
+        foreach ($item in $items) {
+            if ($item.PSIsContainer) {
+                $globMatches += Get-ChildItem -LiteralPath $item.FullName -Filter "*win64.exe" -File -ErrorAction SilentlyContinue |
+                    Where-Object { $_.Name -notlike "*_console.exe" }
+            } elseif ($item.Name -like "*win64.exe" -and $item.Name -notlike "*_console.exe") {
+                $globMatches += $item
+            }
+        }
+    }
+    $bestMatch = $globMatches | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if ($bestMatch) {
+        $GodotPath = $bestMatch.FullName
+    }
+}
+if (-not $GodotPath) {
+    $cmd = Get-Command godot4, godot -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($cmd) {
+        $GodotPath = $cmd.Source
+    }
+}
+if (-not $GodotPath) {
+    throw "Godot executable not found. Pass -GodotPath <path> or set GODOT_BIN."
+}
 
 if (Test-Path -LiteralPath $GodotPath -PathType Container) {
     $guiItem = Get-ChildItem -LiteralPath $GodotPath -Filter "*win64.exe" -File | Where-Object { $_.Name -notlike "*_console.exe" } | Select-Object -First 1

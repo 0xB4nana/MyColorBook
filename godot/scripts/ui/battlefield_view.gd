@@ -12,16 +12,26 @@ signal plot_drag_merged(src_plot_id: String, dst_plot_id: String)
 signal bench_dropped_on_plot(bench_idx: int, plot_id: String)
 signal inspect_tooltip_show(info: Dictionary, global_pos: Vector2)
 signal inspect_tooltip_hide()
+signal tool_tile_clicked(tool_mode: String, gx: int, gy: int, wpos: Vector2)
+signal rally_requested(target_id: String, wpos: Vector2)
+signal nami_selected()
 
 var run_state: RunState
 var selected_plot_id: String = ""
 var selected_wall_idx: int = 10
+var selected_nami: bool = false
+var active_tool_mode: String = "" # "", "rally", "trap", "barricade", "hard_color"
+var active_tool_color: String = "red"
 var drag_bench_idx: int = -1
 var _dragging_plot_id: String = ""
 var _hover_plot_id: String = ""
 var _mouse_pos: Vector2 = Vector2.ZERO
 var _rmb_held: bool = false
 var _rmb_down_pos: Vector2 = Vector2.ZERO
+var _rmb_down_ms: int = 0
+var _rmb_tip_pending: bool = false
+var _rmb_tip_info: Dictionary = {}
+var _rmb_tip_gpos: Vector2 = Vector2.ZERO
 
 var cam_center: Vector2 = BattleEngine.CITADEL_POS
 var cam_zoom: float = 1.0
@@ -207,6 +217,10 @@ func _process(delta: float) -> void:
 	if not motion_paused:
 		_anim_clock += delta
 		_ink_pulse = maxf(0.0, _ink_pulse - delta)
+	if _rmb_held and _rmb_tip_pending and not _panning and (Time.get_ticks_msec() - _rmb_down_ms) >= 220:
+		_rmb_tip_pending = false
+		if not _rmb_tip_info.is_empty():
+			inspect_tooltip_show.emit(_rmb_tip_info, _rmb_tip_gpos)
 	_cam_yaw = lerpf(_cam_yaw, _cam_target_yaw, minf(1.0, delta * 12.0))
 	_update_camera_3d()
 	if run_state != null:
@@ -561,14 +575,17 @@ func _sync_dynamic_scene() -> void:
 			var btid := String(bd["barracks_id"])
 			var btex := _get_tex("res://assets_zine/barracks/%s.png" % btid)
 			if bnode == null and btex != null:
-				bnode = _make_billboard_sprite(btex, 0.0105)
+				bnode = _make_billboard_sprite(btex, 0.0112)
 				_barracks_holder.add_child(bnode)
 				_barracks_nodes[bid] = bnode
 			if bnode != null and btex != null:
 				bnode.texture = btex
 				bnode.visible = true
 				bnode.modulate = Color(1.18, 1.15, 0.96) if is_sel_b else Color.WHITE
-				bnode.position = Diorama3DBuilder.world2d_to_3d(bp["pos"], Diorama3DBuilder.CITADEL_Y + float(btex.get_height()) * 0.0105 * 0.44)
+				var b_cp := cos(_cam_pitch)
+				var b_sp := sin(_cam_pitch)
+				var b_toward_cam := Vector3(sin(_cam_yaw) * b_cp, b_sp, cos(_cam_yaw) * b_cp) * 0.22
+				bnode.position = Diorama3DBuilder.world2d_to_3d(bp["pos"], Diorama3DBuilder.CITADEL_Y + float(btex.get_height()) * 0.0112 * 0.46) + b_toward_cam
 
 	# Forest silhouette subtle zoom breathing (burning tint & color restoration come from tile_state_tex shader)
 	for fkey in _forest_sprites.keys():
@@ -636,11 +653,13 @@ func _sync_dynamic_scene() -> void:
 		if col_active:
 			unit_entries.append(["c_%d" % int(col_u["uid"]), "unit_collector", col_u])
 	for bld_u in battle.builders:
-		unit_entries.append(["b_%d" % int(bld_u["uid"]), "unit_builder", bld_u])
+		var bld_active := (int(bld_u.get("target_wall_idx", -1)) >= 0) or (String(bld_u.get("target_struct_id", "")) != "") or bool(bld_u.get("working", false)) or (float(bld_u.get("build_timer", 0.0)) > 0.0) or (Vector2(bld_u["pos"]).distance_to(battle.CITADEL_POS) > 10.0)
+		if bld_active:
+			unit_entries.append(["b_%d" % int(bld_u["uid"]), "unit_builder", bld_u])
 	for e in battle.enemies:
 		if float(e["hp"]) > 0.0:
 			var kind := String(e["kind"])
-			var ekind := "boss_ink_tyrant" if kind == "mini_boss" else kind
+			var ekind := "boss_ink_tyrant" if kind == "mini_boss" else ("unit_b01" if kind == "corrupted_soldier" else kind)
 			unit_entries.append(["e_%d" % int(e["uid"]), ekind, e])
 
 	for ue in unit_entries:
@@ -688,7 +707,21 @@ func _sync_dynamic_scene() -> void:
 			_apply_sheet_or_single(sp, sp.texture, frame if moving or frame == 3 else 0, float(obj.get("facing_x", 1.0)))
 			var hop := absf(sin(phase)) * 0.11 if moving else 0.0
 			sp.position = foot + Vector3.UP * (sp.texture.get_height() * sp.pixel_size * 0.44 + hop)
-		sp.modulate = Color(1.42, 0.72, 0.72) if float(obj.get("hit_flash", 0.0)) > 0.0 else Color.WHITE
+		if float(obj.get("hit_flash", 0.0)) > 0.0:
+			sp.modulate = Color(1.42, 0.72, 0.72)
+		elif String(obj.get("kind", "")) == "corrupted_soldier":
+			sp.modulate = Color(0.20, 0.16, 0.24)
+		elif ukey.begins_with("s_"):
+			var ci := clampf(float(obj.get("color_integrity", 100.0)) / 100.0, 0.0, 1.0)
+			var coat_s := String(obj.get("coat_color", ""))
+			if coat_s != "":
+				sp.modulate = Color.WHITE.lerp(GameData.get_color_hex(coat_s), 0.28)
+			elif ci < 0.99:
+				sp.modulate = Color(0.42, 0.42, 0.44).lerp(Color.WHITE, ci)
+			else:
+				sp.modulate = Color.WHITE
+		else:
+			sp.modulate = Color.WHITE
 
 	for k in _unit_sprites.keys():
 		if not active_keys.has(k):
@@ -893,16 +926,184 @@ func _draw_hud_overlay(cv: CanvasItem) -> void:
 			_project(Diorama3DBuilder.visual_position(Vector3(hx0, hy, hz0 + 1.0))),
 		])
 		if pts[0].x >= 0.0 and pts[1].x >= 0.0 and pts[2].x >= 0.0 and pts[3].x >= 0.0:
-			cv.draw_colored_polygon(pts, Color(0.98, 0.90, 0.58, 0.18))
+			var h_fill := Color(0.98, 0.90, 0.58, 0.18)
+			var h_line := Color(0.22, 0.16, 0.11, 0.45)
+			if active_tool_mode == "trap" or active_tool_mode == "barricade":
+				var ok_def := battle.can_place_outer_defense(_hover_tile.x, _hover_tile.y, active_tool_mode)
+				h_fill = Color(0.13, 0.77, 0.37, 0.32) if ok_def else Color(0.94, 0.27, 0.27, 0.32)
+				h_line = Color("#16a34a") if ok_def else Color("#dc2626")
+			elif active_tool_mode == "hard_color":
+				var ok_hc := battle.can_hard_color_tile(_hover_tile.x, _hover_tile.y, run_state.difficulty == "HARD")
+				h_fill = Color(0.05, 0.65, 0.91, 0.32) if ok_hc else Color(0.94, 0.27, 0.27, 0.32)
+				h_line = Color("#0284c7") if ok_hc else Color("#dc2626")
+			elif active_tool_mode == "rally":
+				var ok_r := battle.is_tile_colored_for_rally(_hover_tile.x, _hover_tile.y) and battle.is_tile_walkable(_hover_tile.x, _hover_tile.y, false)
+				h_fill = Color(0.13, 0.77, 0.37, 0.30) if ok_r else Color(0.94, 0.27, 0.27, 0.30)
+				h_line = Color("#16a34a") if ok_r else Color("#dc2626")
+			cv.draw_colored_polygon(pts, h_fill)
 			pts.append(pts[0])
-			cv.draw_polyline(pts, Color(0.22, 0.16, 0.11, 0.45), 1.6, true)
+			cv.draw_polyline(pts, h_line, 2.0 if active_tool_mode != "" else 1.6, true)
+			# Ghost preview for trap / barricade placement
+			if active_tool_mode == "trap" or active_tool_mode == "barricade":
+				var g_ctr := _project(Diorama3DBuilder.tile_center_3d(_hover_tile.x, _hover_tile.y, hy + 0.08))
+				var ok_g := battle.can_place_outer_defense(_hover_tile.x, _hover_tile.y, active_tool_mode)
+				if g_ctr.x >= 0.0:
+					if ok_g:
+						var gcol := GameData.get_color_hex(active_tool_color)
+						gcol.a = 0.65
+						if active_tool_mode == "trap":
+							var gs := 10.0 * z
+							for sp_dir in [Vector2(0, -1), Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0)]:
+								var perp := Vector2(-sp_dir.y, sp_dir.x) * (3.0 * z)
+								var tri_g := PackedVector2Array([g_ctr + sp_dir * gs, g_ctr + perp, g_ctr - perp])
+								cv.draw_colored_polygon(tri_g, gcol)
+						else:
+							for px_off in [-8.0, 0.0, 8.0]:
+								cv.draw_rect(Rect2(g_ctr + Vector2(px_off * z - 2.5 * z, -11.0 * z), Vector2(5.0 * z, 15.0 * z)), gcol, true)
+							cv.draw_rect(Rect2(g_ctr + Vector2(-10.0 * z, -5.0 * z), Vector2(20.0 * z, 4.0 * z)), gcol, true)
+					else:
+						var xs := 7.0 * z
+						cv.draw_line(g_ctr + Vector2(-xs, -xs), g_ctr + Vector2(xs, xs), Color("#dc2626"), 2.4)
+						cv.draw_line(g_ctr + Vector2(xs, -xs), g_ctr + Vector2(-xs, xs), Color("#dc2626"), 2.4)
 
-	# 16 Individual Wall Tile HP, Shield & Builder Repair Progress Bars
+	# Outer Defenses: Stylized 4-spike Ink Traps & 3-post Palisade Barricades
+	for tr in battle.outer_traps:
+		var t_sc := _project(Diorama3DBuilder.world2d_to_3d(tr["pos"], Diorama3DBuilder.surface_y_at_world2d(battle.grid_tiles, tr["pos"]) + 0.08))
+		if t_sc.x >= 0.0:
+			var tcol := GameData.get_color_hex(String(tr.get("color", "red")))
+			var t_fl := clampf(float(tr.get("flash", 0.0)) / 0.25, 0.0, 1.0)
+			var rs := (10.0 + t_fl * 4.0) * z
+			var plate_pts := PackedVector2Array([t_sc + Vector2(0, -rs * 0.65), t_sc + Vector2(rs * 0.95, 0), t_sc + Vector2(0, rs * 0.65), t_sc + Vector2(-rs * 0.95, 0)])
+			cv.draw_colored_polygon(plate_pts, Color("#292524") if t_fl < 0.2 else tcol.lightened(0.4))
+			plate_pts.append(plate_pts[0])
+			cv.draw_polyline(plate_pts, UITheme.COL_INK, 1.5, true)
+			for sp_dir in [Vector2(-0.55, -0.7), Vector2(0.55, -0.7), Vector2(-0.55, 0.45), Vector2(0.55, 0.45)]:
+				var base_p := t_sc + Vector2(sp_dir.x * rs * 0.7, sp_dir.y * rs * 0.35)
+				var tip_p := base_p + Vector2(0.0, -(7.5 + t_fl * 4.0) * z)
+				var tri_s := PackedVector2Array([tip_p, base_p + Vector2(-3.0 * z, 2.0 * z), base_p + Vector2(3.0 * z, 2.0 * z)])
+				cv.draw_colored_polygon(tri_s, tcol.lightened(t_fl * 0.45))
+				tri_s.append(tri_s[0])
+				cv.draw_polyline(tri_s, UITheme.COL_INK, 1.1, true)
+			var th_r := clampf(float(tr["hp"]) / maxf(1.0, float(tr["max_hp"])), 0.0, 1.0)
+			if th_r < 0.99:
+				cv.draw_rect(Rect2(t_sc + Vector2(-10.0 * z, -rs - 6.0), Vector2(20.0 * z, 3.0)), Color("#1c1917"), true)
+				cv.draw_rect(Rect2(t_sc + Vector2(-10.0 * z, -rs - 6.0), Vector2(20.0 * z * th_r, 3.0)), tcol, true)
+	for bar in battle.outer_barricades:
+		var b_sc := _project(Diorama3DBuilder.world2d_to_3d(bar["pos"], Diorama3DBuilder.surface_y_at_world2d(battle.grid_tiles, bar["pos"]) + 0.14))
+		if b_sc.x >= 0.0:
+			var bcol := GameData.get_color_hex(String(bar.get("color", "sky_blue")))
+			var b_fl := clampf(float(bar.get("hit_flash", 0.0)) / 0.18, 0.0, 1.0)
+			var fill_c := bcol.darkened(0.08).lerp(Color.WHITE, b_fl * 0.65)
+			# Drop shadow
+			cv.draw_rect(Rect2(b_sc + Vector2(-10.0 * z, 2.0 * z), Vector2(22.0 * z, 5.0 * z)), Color(0.08, 0.06, 0.05, 0.30), true)
+			# 3 vertical palisade posts
+			for px_off in [-8.0, 0.0, 8.0]:
+				var post_r := Rect2(b_sc + Vector2(px_off * z - 3.0 * z, -12.0 * z), Vector2(6.0 * z, 16.0 * z))
+				cv.draw_rect(post_r, fill_c, true)
+				cv.draw_rect(post_r, UITheme.COL_INK, false, 1.4)
+			# Horizontal crossbeam
+			var beam_r := Rect2(b_sc + Vector2(-11.0 * z, -6.0 * z), Vector2(22.0 * z, 4.5 * z))
+			cv.draw_rect(beam_r, fill_c.darkened(0.15), true)
+			cv.draw_rect(beam_r, UITheme.COL_INK, false, 1.4)
+			var bh_r := clampf(float(bar["hp"]) / maxf(1.0, float(bar["max_hp"])), 0.0, 1.0)
+			if bh_r < 0.99:
+				cv.draw_rect(Rect2(b_sc + Vector2(-11.0 * z, -17.0 * z), Vector2(22.0 * z, 3.0)), Color("#1c1917"), true)
+				cv.draw_rect(Rect2(b_sc + Vector2(-11.0 * z, -17.0 * z), Vector2(22.0 * z * bh_r, 3.0)), Color("#facc15"), true)
+
+	# Active Tool Mode instructional pill banner
+	if active_tool_mode != "":
+		var cname := GameData.get_color_name(active_tool_color)
+		var b_msg := ""
+		var b_col := Color("#1e293b")
+		if active_tool_mode == "trap":
+			var eff_s := "18 DPS + 30% Slow" if active_tool_color == "red" else ("60% Slow + 8 DPS" if active_tool_color == "sky_blue" else "12 DPS + 20% Shred + Fire")
+			b_msg = "TRAP (%s -2): %s · Click green tile (ESC cancel)" % [cname, eff_s]
+			b_col = Color("#b45309")
+		elif active_tool_mode == "barricade":
+			b_msg = "WALL (%s -3): 180 HP Blocks Ground · Click green tile (ESC cancel)" % cname
+			b_col = Color("#0369a1")
+		elif active_tool_mode == "hard_color":
+			b_msg = "COLOR TILE (%s): Lock plot vs normal drain · Click tile (ESC cancel)" % cname
+			b_col = Color("#be185d")
+		elif active_tool_mode == "rally":
+			b_msg = "RALLY FLAG: Click a colored ground tile (ESC cancel)"
+			b_col = Color("#15803d")
+		if b_msg != "":
+			var bmw := font.get_string_size(b_msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 16.0
+			var br_ban := Rect2(10.0, 76.0, bmw, 22.0)
+			cv.draw_rect(Rect2(br_ban.position + Vector2(1.5, 2.0), br_ban.size), UITheme.COL_SHADOW, true)
+			cv.draw_rect(br_ban, b_col, true)
+			cv.draw_rect(br_ban, UITheme.COL_INK, false, 1.6)
+			cv.draw_string(font, br_ban.position + Vector2(8.0, 14.5), b_msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#fffef9"))
+
+	# Directional Swarm Warnings during PREP
+	if run_state.phase == "PREP" and not battle.upcoming_wave_dirs.is_empty():
+		var pulse_a := 0.55 + 0.45 * sin(_anim_clock * 5.0)
+		var dir_tiles := {"N": Vector2i(7, 0), "S": Vector2i(7, 14), "W": Vector2i(0, 7), "E": Vector2i(14, 7)}
+		for d_str in battle.upcoming_wave_dirs:
+			var dt: Vector2i = dir_tiles.get(String(d_str), Vector2i(7, 0))
+			var ds := _project(Diorama3DBuilder.tile_center_3d(dt.x, dt.y, 0.55))
+			var cs := _project(Diorama3DBuilder.tile_center_3d(7, 7, 0.55))
+			if ds.x >= 0.0 and cs.x >= 0.0:
+				var ind := (cs - ds).normalized()
+				var tip := ds + ind * (14.0 * z)
+				var perp := Vector2(-ind.y, ind.x) * (8.0 * z)
+				var tri := PackedVector2Array([tip, ds - ind * (6.0 * z) + perp, ds - ind * (6.0 * z) - perp])
+				cv.draw_colored_polygon(tri, Color(0.88, 0.11, 0.28, pulse_a))
+				tri.append(tri[0])
+				cv.draw_polyline(tri, Color(1, 1, 1, pulse_a), 1.6, true)
+				Fortress25DRenderer._draw_tag_pill(cv, font, ds + Vector2(0, -14.0 * z), "W%d %s" % [run_state.wave, String(d_str)], Color("#be123c"), 8)
+		if run_state.wave >= 30:
+			Fortress25DRenderer._draw_tag_pill(cv, font, Vector2(size.x * 0.5, 58.0), "ALL SIDES!", Color("#be123c"), 10)
+
+	# Rally Flags & Guard Radius Rings
+	if battle.nami_rally_custom or selected_nami:
+		var nrp := battle.nami_rally_pos if battle.nami_rally_custom else Vector2(battle.nami["home_pos"])
+		var nsc := _project(Diorama3DBuilder.world2d_to_3d(nrp, Diorama3DBuilder.surface_y_at_world2d(battle.grid_tiles, nrp) + 0.10))
+		if nsc.x >= 0.0:
+			if selected_nami:
+				cv.draw_arc(nsc, 58.0 * z, 0.0, TAU, 24, Color(0.96, 0.25, 0.37, 0.65), 2.0)
+			cv.draw_line(nsc, nsc + Vector2(0, -20.0 * z), UITheme.COL_INK, 2.2)
+			cv.draw_colored_polygon(PackedVector2Array([nsc + Vector2(0, -20.0 * z), nsc + Vector2(12.0 * z, -15.0 * z), nsc + Vector2(0, -10.0 * z)]), Color("#f43f5e"))
+	for bp_r in battle.barracks_plots:
+		if Dictionary(bp_r["barracks"]).is_empty():
+			continue
+		var rpid := String(bp_r["id"])
+		var show_rf := bool(bp_r.get("rally_custom", false)) or (selected_plot_id == rpid)
+		if show_rf:
+			var rpos := Vector2(bp_r["rally_pos"]) if bool(bp_r.get("rally_custom", false)) else Vector2(bp_r["pos"])
+			var rsc := _project(Diorama3DBuilder.world2d_to_3d(rpos, Diorama3DBuilder.surface_y_at_world2d(battle.grid_tiles, rpos) + 0.10))
+			if rsc.x >= 0.0:
+				if selected_plot_id == rpid:
+					cv.draw_arc(rsc, 58.0 * z, 0.0, TAU, 24, Color(0.13, 0.77, 0.37, 0.60), 2.0)
+				if bool(bp_r.get("rally_custom", false)):
+					cv.draw_line(rsc, rsc + Vector2(0, -20.0 * z), UITheme.COL_INK, 2.2)
+					cv.draw_colored_polygon(PackedVector2Array([rsc + Vector2(0, -20.0 * z), rsc + Vector2(12.0 * z, -15.0 * z), rsc + Vector2(0, -10.0 * z)]), Color("#22c55e"))
+
+	# Soldier Veterancy Stars & Color Integrity thin bar
+	for s_hud in battle.soldiers:
+		if float(s_hud["hp"]) <= 0.0:
+			continue
+		var ssp: Sprite3D = _unit_sprites.get("s_%d" % int(s_hud["uid"]))
+		if ssp == null:
+			continue
+		var sh_top := _project(ssp.position) + Vector2(0.0, -22.0 * z)
+		if sh_top.x < 0.0:
+			continue
+		var vstar := int(s_hud.get("vet_star", 0))
+		if vstar > 0:
+			var st_txt := "★".repeat(vstar)
+			var stw := font.get_string_size(st_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
+			cv.draw_string(font, sh_top + Vector2(-stw * 0.5, 0.0), st_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color("#facc15"))
+		var sci := float(s_hud.get("color_integrity", 100.0))
+		if sci < 95.0:
+			var ciw := 18.0 * z
+			cv.draw_rect(Rect2(sh_top + Vector2(-ciw * 0.5, 2.0), Vector2(ciw, 2.5)), Color("#1c1917"), true)
+			cv.draw_rect(Rect2(sh_top + Vector2(-ciw * 0.5, 2.0), Vector2(ciw * clampf(sci / 100.0, 0.0, 1.0), 2.5)), Color("#38bdf8").lerp(Color("#6b7280"), 1.0 - sci / 100.0), true)
+
+	# Wall Breach / Active Builder Repair Progress Indicators (wall HP bars removed per user request)
 	for wi in range(battle.walls.size()):
 		var w: Dictionary = battle.walls[wi]
-		var hp := float(w["hp"])
-		var max_hp := maxf(1.0, float(w["max_hp"]))
-		var sh_hp := float(w.get("shield_hp", 0.0))
 		var breached := bool(w["breached"])
 		var in_prog := bool(w.get("repair_in_progress", false))
 		var rpct := float(w.get("repair_pct", 1.0))
@@ -919,14 +1120,6 @@ func _draw_hud_overlay(cv: CanvasItem) -> void:
 			var btxt := "LOCKED!" if battle.is_wall_breach_locked(wi) else "BREACH!"
 			var bcol := Color("#e11d48") if battle.is_wall_breach_locked(wi) else Color("#f97316")
 			Fortress25DRenderer._draw_tag_pill(cv, font, m_sc, btxt, bcol, 8)
-		elif hp < max_hp - 0.5 or sh_hp > 0.0 or wi == selected_wall_idx:
-			var bw := 28.0 * z
-			cv.draw_rect(Rect2(m_sc - Vector2(bw * 0.5, 2.0), Vector2(bw, 4.0)), Color("#1c1917"), true)
-			var bar_col := GameData.get_color_hex(String(w.get("color", "green"))) if hp >= max_hp - 0.5 else Color("#22c55e")
-			cv.draw_rect(Rect2(m_sc - Vector2(bw * 0.5, 2.0), Vector2(bw * clampf(hp / max_hp, 0.0, 1.0), 4.0)), bar_col, true)
-			if sh_hp > 0.0:
-				var sr := clampf(sh_hp / max_hp, 0.14, 1.0)
-				cv.draw_rect(Rect2(m_sc - Vector2(bw * 0.5, 6.0), Vector2(bw * sr, 2.8)), Color("#38bdf8"), true)
 
 	# Tower Plot badges & highlights
 	var placement := _placement_kind()
@@ -950,6 +1143,22 @@ func _draw_hud_overlay(cv: CanvasItem) -> void:
 			if star > 1 or extra != "" or is_sel:
 				var top_sc := _project(Diorama3DBuilder.world2d_to_3d(tp["pos"], 2.05))
 				Fortress25DRenderer._draw_stars_badge(cv, font, top_sc, star, extra, 9)
+			var t_hp := float(tw.get("hp", 140.0))
+			var t_max := maxf(1.0, float(tw.get("max_hp", 140.0)))
+			if bool(tw.get("repair_in_progress", false)):
+				var t_rpct := float(tw.get("repair_pct", 0.0))
+				var tr_sc := _project(Diorama3DBuilder.world2d_to_3d(tp["pos"], 1.92))
+				if tr_sc.x >= 0.0:
+					Fortress25DRenderer._draw_tag_pill(cv, font, tr_sc + Vector2(0.0, -9.0), "%d%%" % int(round(t_rpct * 100.0)), Color("#d97706"), 8)
+					var tbw_r := 26.0 * z
+					cv.draw_rect(Rect2(tr_sc - Vector2(tbw_r * 0.5, 2.0), Vector2(tbw_r, 3.5)), Color("#1c1917"), true)
+					cv.draw_rect(Rect2(tr_sc - Vector2(tbw_r * 0.5, 2.0), Vector2(tbw_r * clampf(t_rpct, 0.0, 1.0), 3.5)), Color("#facc15"), true)
+			elif t_hp < t_max - 0.5:
+				var th_sc := _project(Diorama3DBuilder.world2d_to_3d(tp["pos"], 1.92))
+				if th_sc.x >= 0.0:
+					var tbw := 24.0 * z
+					cv.draw_rect(Rect2(th_sc - Vector2(tbw * 0.5, 2.0), Vector2(tbw, 3.5)), Color("#1c1917"), true)
+					cv.draw_rect(Rect2(th_sc - Vector2(tbw * 0.5, 2.0), Vector2(tbw * clampf(t_hp / t_max, 0.0, 1.0), 3.5)), Color("#f97316"), true)
 			var can_show_merge := (placement == "tower" or (_dragging_plot_id != "" and _dragging_plot_id != pid)) and run_state.phase == "PREP"
 			if can_show_merge:
 				var prev_b := drag_bench_idx
@@ -985,6 +1194,20 @@ func _draw_hud_overlay(cv: CanvasItem) -> void:
 		else:
 			if int(bd.get("star", 0)) >= 1 or is_sel:
 				Fortress25DRenderer._draw_stars_badge(cv, font, sc + Vector2(0, -34.0 * z), int(bd["star"]), "", 8)
+			var b_hp := float(bd.get("hp", 150.0))
+			var b_max := maxf(1.0, float(bd.get("max_hp", 150.0)))
+			if bool(bd.get("repair_in_progress", false)):
+				var b_rpct := float(bd.get("repair_pct", 0.0))
+				var br_sc := sc + Vector2(0.0, -28.0 * z)
+				Fortress25DRenderer._draw_tag_pill(cv, font, br_sc + Vector2(0.0, -9.0), "%d%%" % int(round(b_rpct * 100.0)), Color("#d97706"), 8)
+				var bbw_r := 26.0 * z
+				cv.draw_rect(Rect2(br_sc - Vector2(bbw_r * 0.5, 2.0), Vector2(bbw_r, 3.5)), Color("#1c1917"), true)
+				cv.draw_rect(Rect2(br_sc - Vector2(bbw_r * 0.5, 2.0), Vector2(bbw_r * clampf(b_rpct, 0.0, 1.0), 3.5)), Color("#facc15"), true)
+			elif b_hp < b_max - 0.5:
+				var bh_sc := sc + Vector2(0.0, -28.0 * z)
+				var bbw := 24.0 * z
+				cv.draw_rect(Rect2(bh_sc - Vector2(bbw * 0.5, 2.0), Vector2(bbw, 3.5)), Color("#1c1917"), true)
+				cv.draw_rect(Rect2(bh_sc - Vector2(bbw * 0.5, 2.0), Vector2(bbw * clampf(b_hp / b_max, 0.0, 1.0), 3.5)), Color("#f97316"), true)
 			if placement == "barracks" and run_state.phase == "PREP" and drag_bench_idx >= 0 and drag_bench_idx < run_state.bench.size():
 				var bc: Dictionary = run_state.bench[drag_bench_idx]
 				if String(bc["id"]) == String(bd.get("barracks_id", "")) and int(bd.get("star", 0)) < 3:
@@ -1090,7 +1313,8 @@ func _draw_hud_overlay(cv: CanvasItem) -> void:
 
 	# Compact Page Color Restoration pill below camera controls
 	var color_ratio := battle.get_restored_color_ratio()
-	var pill_r := Rect2(size.x - 150, 46, 138, 22)
+	var lock_ratio := battle.get_hard_colored_ratio()
+	var pill_r := Rect2(size.x - 166, 46, 154, 22)
 	cv.draw_rect(Rect2(pill_r.position + Vector2(1.5, 2.0), pill_r.size), UITheme.COL_SHADOW, true)
 	cv.draw_rect(pill_r, UITheme.COL_CARD, true)
 	cv.draw_rect(pill_r, UITheme.COL_INK, false, 1.6)
@@ -1098,7 +1322,11 @@ func _draw_hud_overlay(cv: CanvasItem) -> void:
 	if bar_w > 0.5:
 		var bar_r := Rect2(pill_r.position.x + 3.0, pill_r.position.y + pill_r.size.y - 5.0, bar_w, 3.0)
 		cv.draw_rect(bar_r, Color("#65a30d").lerp(Color("#0ea5e9"), color_ratio), true)
-	var pct_txt := "Page Color: %d%%" % int(round(color_ratio * 100.0))
+	var lbar_w := clampf(lock_ratio, 0.0, 1.0) * (pill_r.size.x - 6.0)
+	if lbar_w > 0.5:
+		var lbar_r := Rect2(pill_r.position.x + 3.0, pill_r.position.y + pill_r.size.y - 5.0, lbar_w, 3.0)
+		cv.draw_rect(lbar_r, Color("#facc15"), true)
+	var pct_txt := "Color: %d%% (Lock %d%%)" % [int(round(color_ratio * 100.0)), int(round(lock_ratio * 100.0))]
 	var ptw := font.get_string_size(pct_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
 	cv.draw_string(font, Vector2(pill_r.get_center().x - ptw * 0.5, pill_r.position.y + 13.5), pct_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, UITheme.COL_INK)
 
@@ -1114,11 +1342,13 @@ func _hit_plot(spos: Vector2) -> String:
 	# closest visible anchor instead of letting the first tower consume the hit.
 	var placement := _placement_kind()
 	var closest := ""
-	var distance := 22.0 * _effective_zoom()
+	var distance := maxf(22.0, 25.0 * _effective_zoom()) if placement != "" else (22.0 * _effective_zoom())
 	if placement != "barracks":
 		for tp in run_state.battle.tower_plots:
 			var base := _project(Diorama3DBuilder.world2d_to_3d(tp.pos, 1.12))
 			var d := base.distance_to(spos)
+			if placement != "" and tp.tower.is_empty():
+				d = minf(d, (base + Vector2(0.0, -12.0)).distance_to(spos))
 			if not tp.tower.is_empty():
 				var top := _project(Diorama3DBuilder.world2d_to_3d(tp.pos, 1.55))
 				d = minf(d, top.distance_to(spos))
@@ -1129,6 +1359,8 @@ func _hit_plot(spos: Vector2) -> String:
 		for bp in run_state.battle.barracks_plots:
 			var base := _project(Diorama3DBuilder.world2d_to_3d(bp.pos, 0.06))
 			var d := base.distance_to(spos)
+			if placement != "" and bp.barracks.is_empty():
+				d = minf(d, (base + Vector2(0.0, -12.0)).distance_to(spos))
 			if d < distance:
 				distance = d
 				closest = bp.id
@@ -1176,6 +1408,7 @@ func _build_inspect_info(spos: Vector2) -> Dictionary:
 				"title": "%s ★%d" % [String(tdef.get("name", tid)), int(tw.get("star", 1))],
 				"meta": "%s%s · DMG %d · CD %.2fs" % [GameData.get_color_name(String(tw["primary_color"])), sec_s, int(tdef.get("dmg", 0)), float(tdef.get("cd", 1.0))],
 				"desc": String(tdef.get("desc", "")),
+				"rarity": String(tdef.get("tier", "C")),
 			}
 		var bp := run_state.battle.get_barracks_plot(pid)
 		if not bp.is_empty():
@@ -1189,6 +1422,7 @@ func _build_inspect_info(spos: Vector2) -> Dictionary:
 				"title": "%s ★%d" % [String(bdef.get("name", bid)), int(bd.get("star", 0))],
 				"meta": "Units: %d · Skills: %d" % [int(bdef.get("unit_counts", [1])[clampi(int(bd.get("star", 0)), 0, 3)]), bd.get("skills", []).size()],
 				"desc": String(bdef.get("role", "")),
+				"rarity": String(bdef.get("tier", "C")),
 			}
 
 	for e in run_state.battle.enemies:
@@ -1219,6 +1453,29 @@ func _build_inspect_info(spos: Vector2) -> Dictionary:
 			"meta": "HP %d/%d · Shield %d" % [int(w["hp"]), int(w["max_hp"]), int(w.get("shield_hp", 0.0))],
 			"desc": "Blocks ground enemies. Repair with White ink when no enemy stands inside breach radius.",
 		}
+
+	for tr in run_state.battle.outer_traps:
+		var t_sc := _project(Diorama3DBuilder.world2d_to_3d(tr["pos"], Diorama3DBuilder.surface_y_at_world2d(run_state.battle.grid_tiles, tr["pos"]) + 0.08))
+		if t_sc.x >= 0.0 and t_sc.distance_to(spos) <= 22.0 * z:
+			var tc_id := String(tr.get("color", "red"))
+			var td := "18 DPS + 30% Slow" if tc_id == "red" else ("60% Slow + 8 DPS" if tc_id == "sky_blue" else "12 DPS + 20% Shred + Ignites grass/forest")
+			return {
+				"icon": "",
+				"title": "%s Ink Spikes Trap" % GameData.get_color_name(tc_id),
+				"meta": "HP %d/%d · Outer Trap" % [int(ceil(float(tr["hp"]))), int(tr["max_hp"])],
+				"desc": "%s. Wears down 9 HP/s per enemy; does not harm allies." % td,
+			}
+
+	for bar in run_state.battle.outer_barricades:
+		var b_sc := _project(Diorama3DBuilder.world2d_to_3d(bar["pos"], Diorama3DBuilder.surface_y_at_world2d(run_state.battle.grid_tiles, bar["pos"]) + 0.14))
+		if b_sc.x >= 0.0 and b_sc.distance_to(spos) <= 22.0 * z:
+			var bc_id := String(bar.get("color", "sky_blue"))
+			return {
+				"icon": "",
+				"title": "%s Choke Barricade" % GameData.get_color_name(bc_id),
+				"meta": "HP %d/%d · Outer Wall" % [int(ceil(float(bar["hp"]))), int(bar["max_hp"])],
+				"desc": "Blocks ground enemies until smashed. Allied soldiers and Nami walk right through.",
+			}
 
 	var gt := _pick_ground_tile(spos)
 	if gt.x >= 0:
@@ -1286,6 +1543,7 @@ func _gui_input(event: InputEvent) -> void:
 		_mouse_pos = event.position
 		if _rmb_held and not _panning and event.position.distance_to(_rmb_down_pos) > 8.0:
 			_panning = true
+			_rmb_tip_pending = false
 			_pan_last = event.position
 			inspect_tooltip_hide.emit()
 		if _orbiting:
@@ -1312,12 +1570,33 @@ func _gui_input(event: InputEvent) -> void:
 			if event.pressed:
 				_rmb_held = true
 				_rmb_down_pos = event.position
+				_rmb_down_ms = Time.get_ticks_msec()
 				_panning = false
 				var info := _build_inspect_info(event.position)
-				if not info.is_empty():
-					inspect_tooltip_show.emit(info, get_global_mouse_position())
+				var has_rally_sel := selected_nami or (selected_plot_id != "" and run_state != null and not run_state.battle.get_barracks_plot(selected_plot_id).is_empty() and not Dictionary(run_state.battle.get_barracks_plot(selected_plot_id)["barracks"]).is_empty())
+				if has_rally_sel:
+					_rmb_tip_pending = true
+					_rmb_tip_info = info
+					_rmb_tip_gpos = get_global_mouse_position()
+				else:
+					_rmb_tip_pending = false
+					if not info.is_empty():
+						inspect_tooltip_show.emit(info, get_global_mouse_position())
 			else:
+				var elapsed_ms := Time.get_ticks_msec() - _rmb_down_ms
+				var drag_d: float = Vector2(event.position).distance_to(_rmb_down_pos)
 				_rmb_held = false
+				_rmb_tip_pending = false
+				if elapsed_ms < 220 and drag_d < 8.0 and not _panning and run_state != null:
+					var gt_r := _pick_ground_tile(event.position)
+					if gt_r.x >= 0:
+						var wpos_r := BattleEngine.tile_center_world(gt_r.x, gt_r.y)
+						if selected_nami:
+							rally_requested.emit("nami", wpos_r)
+						elif selected_plot_id != "":
+							var bp_chk := run_state.battle.get_barracks_plot(selected_plot_id)
+							if not bp_chk.is_empty() and not Dictionary(bp_chk["barracks"]).is_empty():
+								rally_requested.emit(selected_plot_id, wpos_r)
 				_panning = false
 				inspect_tooltip_hide.emit()
 		elif event.button_index == MOUSE_BUTTON_LEFT:
@@ -1337,6 +1616,22 @@ func _gui_input(event: InputEvent) -> void:
 					_cam_pitch = 0.610
 					set_camera_rotation_immediate(0)
 					return
+				if drag_bench_idx >= 0:
+					var pid_b := _hit_plot(event.position)
+					if pid_b != "":
+						bench_dropped_on_plot.emit(drag_bench_idx, pid_b)
+						return
+				if active_tool_mode != "":
+					var gt_t := _pick_ground_tile(event.position)
+					if gt_t.x >= 0:
+						var wpos_t := BattleEngine.tile_center_world(gt_t.x, gt_t.y)
+						if active_tool_mode == "rally":
+							var target_id := "nami" if selected_nami else selected_plot_id
+							if target_id != "":
+								rally_requested.emit(target_id, wpos_t)
+						else:
+							tool_tile_clicked.emit(active_tool_mode, gt_t.x, gt_t.y, wpos_t)
+					return
 				var pid := _hit_plot(event.position)
 				if pid != "":
 					if drag_bench_idx >= 0:
@@ -1345,14 +1640,41 @@ func _gui_input(event: InputEvent) -> void:
 					var tp := run_state.battle.get_tower_plot(pid)
 					if not tp.is_empty() and not tp["tower"].is_empty() and run_state.phase == "PREP":
 						_dragging_plot_id = pid
+					selected_nami = false
 					selected_plot_id = pid
 					plot_clicked.emit(pid)
 					return
+				# Check clicking Nami or a Barracks soldier directly
+				if run_state != null and not bool(run_state.battle.nami.get("ko", false)):
+					var n_sp: Sprite3D = _unit_sprites.get("nami")
+					if n_sp != null:
+						var n_sc := _project(n_sp.position)
+						if n_sc.x >= 0.0 and n_sc.distance_to(event.position) <= 22.0 * _effective_zoom():
+							selected_nami = true
+							selected_plot_id = ""
+							nami_selected.emit()
+							return
+				if run_state != null:
+					for s_c in run_state.battle.soldiers:
+						if float(s_c["hp"]) <= 0.0:
+							continue
+						var s_sp: Sprite3D = _unit_sprites.get("s_%d" % int(s_c["uid"]))
+						if s_sp != null:
+							var s_sc := _project(s_sp.position)
+							if s_sc.x >= 0.0 and s_sc.distance_to(event.position) <= 20.0 * _effective_zoom():
+								selected_nami = false
+								selected_plot_id = String(s_c["plot_id"])
+								plot_clicked.emit(selected_plot_id)
+								return
 				var wi := _hit_wall(event.position)
 				if wi >= 0:
 					selected_wall_idx = wi
 					wall_clicked.emit(wi)
 					return
+				if selected_plot_id != "" or selected_nami:
+					selected_plot_id = ""
+					selected_nami = false
+					plot_clicked.emit("")
 			else:
 				if _dragging_plot_id != "":
 					var dst := _hit_plot(event.position)

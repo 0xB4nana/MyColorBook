@@ -5,12 +5,55 @@ param(
     [switch]$Playgame,
     [switch]$LocalAiPlay,
     [switch]$Reimport,
-    [string]$GodotPath = $(if ($env:GODOT_BIN) { $env:GODOT_BIN } else { "D:\Workspace\PERSONAL\antigravity\godot\Godot_v4.8-stable_win64.exe" }),
+    [string]$GodotPath = "",
     [string[]]$UserArgs = @()
 )
 
 $ErrorActionPreference = "Stop"
 $projectDir = Join-Path $PSScriptRoot "godot"
+
+if (-not $GodotPath -and $env:GODOT_BIN) {
+    $GodotPath = $env:GODOT_BIN
+}
+if (-not $GodotPath) {
+    $candidates = @(
+        "E:\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64.exe",
+        "D:\Workspace\PERSONAL\antigravity\godot\Godot_v4.8-stable_win64.exe"
+    )
+    foreach ($candidate in $candidates) {
+        if (Test-Path -LiteralPath $candidate) {
+            $GodotPath = $candidate
+            break
+        }
+    }
+}
+if (-not $GodotPath) {
+    $globMatches = @()
+    foreach ($root in @("E:\Godot*", "D:\Workspace\PERSONAL\antigravity\godot")) {
+        $items = Get-ChildItem -Path $root -ErrorAction SilentlyContinue
+        foreach ($item in $items) {
+            if ($item.PSIsContainer) {
+                $globMatches += Get-ChildItem -LiteralPath $item.FullName -Filter "*win64.exe" -File -ErrorAction SilentlyContinue |
+                    Where-Object { $_.Name -notlike "*_console.exe" }
+            } elseif ($item.Name -like "*win64.exe" -and $item.Name -notlike "*_console.exe") {
+                $globMatches += $item
+            }
+        }
+    }
+    $bestMatch = $globMatches | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if ($bestMatch) {
+        $GodotPath = $bestMatch.FullName
+    }
+}
+if (-not $GodotPath) {
+    $cmd = Get-Command godot4, godot -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($cmd) {
+        $GodotPath = $cmd.Source
+    }
+}
+if (-not $GodotPath) {
+    throw "Godot executable not found. Pass -GodotPath <path> or set GODOT_BIN."
+}
 
 if (Test-Path -LiteralPath $GodotPath -PathType Container) {
     $guiItem = Get-ChildItem -LiteralPath $GodotPath -Filter "*win64.exe" -File | Where-Object { $_.Name -notlike "*_console.exe" } | Select-Object -First 1
@@ -31,7 +74,25 @@ if (-not (Test-Path -LiteralPath $godotGui -PathType Leaf)) {
 }
 
 $classCache = Join-Path $projectDir ".godot\global_script_class_cache.cfg"
-if ($Reimport -or (($Play -or $HeadlessTests -or $UiTests -or $Playgame -or $LocalAiPlay) -and -not (Test-Path -LiteralPath $classCache -PathType Leaf))) {
+$needsClassCache = -not (Test-Path -LiteralPath $classCache -PathType Leaf)
+if (-not $needsClassCache) {
+    $cacheText = Get-Content -LiteralPath $classCache -Raw -ErrorAction SilentlyContinue
+    $scriptsDir = Join-Path $projectDir "scripts"
+    if (Test-Path -LiteralPath $scriptsDir -PathType Container) {
+        $gdFiles = Get-ChildItem -LiteralPath $scriptsDir -Filter "*.gd" -File -Recurse -ErrorAction SilentlyContinue
+        foreach ($gdFile in $gdFiles) {
+            $match = Select-String -LiteralPath $gdFile.FullName -Pattern '^\s*class_name\s+([A-Za-z_][A-Za-z0-9_]*)' | Select-Object -First 1
+            if ($match) {
+                $clsName = $match.Matches[0].Groups[1].Value
+                if (-not $cacheText -or ($cacheText -notmatch ('"class"\s*:\s*&"' + [regex]::Escape($clsName) + '"'))) {
+                    $needsClassCache = $true
+                    break
+                }
+            }
+        }
+    }
+}
+if ($Reimport -or (($Play -or $HeadlessTests -or $UiTests -or $Playgame -or $LocalAiPlay) -and $needsClassCache)) {
     Write-Output "Importing Godot project assets and class cache..."
     & $godotCli --headless --path $projectDir --import
     if ($LASTEXITCODE -ne 0) {

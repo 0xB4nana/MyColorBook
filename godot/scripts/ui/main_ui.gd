@@ -9,6 +9,15 @@ var selected_bench_idx: int = -1
 var _swap_pick_a: int = -1
 var _swap_mode: bool = false
 var _paint_mode_open: bool = false
+var _coat_mode_open: bool = false
+var _tactical_color: String = "red"
+var _tactical_toolbar: HBoxContainer
+var _diff_btn: Button
+var _trap_tool_btn: Button
+var _bar_tool_btn: Button
+var _hc_tool_btn: Button
+var _tcol_btn: Button
+var _tac_pause_lbl: Label
 
 var _screenshot_path: String = ""
 var _screenshot_frames: int = 0
@@ -158,8 +167,11 @@ class CycleBookmarkBadge extends Control:
 		var cx := w * 0.51
 		var lsz := bfont.get_string_size("CYCLE", HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
 		draw_string(bfont, Vector2(cx - lsz.x * 0.5, 42.0), "CYCLE", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, UITheme.COL_INK)
-		var vsz := dfont.get_string_size(cycle_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17)
-		draw_string(dfont, Vector2(cx - vsz.x * 0.5, 63.0), cycle_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, UITheme.COL_INK)
+		var c_fs := 16
+		while c_fs > 10 and dfont.get_string_size(cycle_text, HORIZONTAL_ALIGNMENT_LEFT, -1, c_fs).x > w - 14.0:
+			c_fs -= 1
+		var vsz := dfont.get_string_size(cycle_text, HORIZONTAL_ALIGNMENT_LEFT, -1, c_fs)
+		draw_string(dfont, Vector2(cx - vsz.x * 0.5, 63.0), cycle_text, HORIZONTAL_ALIGNMENT_LEFT, -1, c_fs, UITheme.COL_INK)
 
 class WaveRibbonBanner extends Control:
 	var wave_text: String = "WAVE 1/30"
@@ -215,11 +227,17 @@ class TaxBookmarkBadge extends Control:
 		var cx := w * 0.51
 		var lsz := bfont.get_string_size("TAX", HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
 		draw_string(bfont, Vector2(cx - lsz.x * 0.5, 35.0), "TAX", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, UITheme.COL_INK)
-		var tsz := dfont.get_string_size(tax_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15)
-		draw_string(dfont, Vector2(cx - tsz.x * 0.5, 52.0), tax_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UITheme.COL_INK)
+		var t_fs := 14
+		while t_fs > 9 and dfont.get_string_size(tax_text, HORIZONTAL_ALIGNMENT_LEFT, -1, t_fs).x > w - 14.0:
+			t_fs -= 1
+		var tsz := dfont.get_string_size(tax_text, HORIZONTAL_ALIGNMENT_LEFT, -1, t_fs)
+		draw_string(dfont, Vector2(cx - tsz.x * 0.5, 52.0), tax_text, HORIZONTAL_ALIGNMENT_LEFT, -1, t_fs, UITheme.COL_INK)
 		var d_str := "D:%s" % debt_text
-		var dsz := bfont.get_string_size(d_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 9)
-		draw_string(bfont, Vector2(cx - dsz.x * 0.5, 65.0), d_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, UITheme.COL_RED if has_debt else UITheme.COL_INK_SOFT)
+		var d_fs := 9
+		while d_fs > 7 and bfont.get_string_size(d_str, HORIZONTAL_ALIGNMENT_LEFT, -1, d_fs).x > w - 12.0:
+			d_fs -= 1
+		var dsz := bfont.get_string_size(d_str, HORIZONTAL_ALIGNMENT_LEFT, -1, d_fs)
+		draw_string(bfont, Vector2(cx - dsz.x * 0.5, 65.0), d_str, HORIZONTAL_ALIGNMENT_LEFT, -1, d_fs, UITheme.COL_RED if has_debt else UITheme.COL_INK_SOFT)
 
 class StorybookBackLayer extends Control:
 	var split_ratio: float = 0.40
@@ -442,7 +460,7 @@ class RibbonChoiceButton extends Button:
 		focus_mode = Control.FOCUS_NONE
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		custom_minimum_size = Vector2(0, 102)
+		custom_minimum_size = Vector2(0, 108)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 		var pad := MarginContainer.new()
@@ -498,29 +516,6 @@ class RibbonChoiceButton extends Button:
 		tlbl.add_theme_color_override("font_color", UITheme.COL_INK)
 		hdr.add_child(tlbl)
 
-		var badge := PanelContainer.new()
-		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var b_sb := StyleBoxFlat.new()
-		b_sb.bg_color = accent
-		b_sb.border_color = UITheme.COL_INK
-		b_sb.set_border_width_all(1)
-		b_sb.set_corner_radius_all(6)
-		b_sb.content_margin_left = 7
-		b_sb.content_margin_right = 7
-		b_sb.content_margin_top = 1
-		b_sb.content_margin_bottom = 2
-		badge.add_theme_stylebox_override("panel", b_sb)
-		hdr.add_child(badge)
-
-		var blbl := Label.new()
-		blbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		blbl.text = rarity_label
-		blbl.add_theme_font_override("font", UITheme.get_body_font())
-		blbl.add_theme_font_size_override("font_size", 10)
-		blbl.add_theme_color_override("font_color", Color("#ffffff"))
-		badge.add_child(blbl)
-
 		var dlbl := RichTextLabel.new()
 		dlbl.bbcode_enabled = true
 		dlbl.fit_content = true
@@ -530,8 +525,9 @@ class RibbonChoiceButton extends Button:
 		dlbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		dlbl.add_theme_font_override("normal_font", UITheme.get_body_font())
 		dlbl.add_theme_font_size_override("normal_font_size", 12)
+		dlbl.add_theme_constant_override("line_separation", 2)
 		dlbl.add_theme_color_override("default_color", Color("#3a3531"))
-		dlbl.text = UITheme.iconize_bbcode(desc_text, 15)
+		dlbl.text = UITheme.iconize_bbcode(desc_text, 22)
 		col.add_child(dlbl)
 
 		mouse_entered.connect(func() -> void:
@@ -653,13 +649,24 @@ var _recipes_run_id: int = -1
 # Right Page
 var _battlefield: BattlefieldView
 var _bench_flow: HBoxContainer
+var _bench_scroll: ScrollContainer
+var _inspector_wrap: CenterContainer
+var _inspector_panel: PanelContainer
 var _inspector_row: HBoxContainer
 var _wall_repair_box: HBoxContainer
 var _wr_lbl: Label
 var _wr_bar: ProgressBar
 var _wr_bar_fill: StyleBoxFlat
+var _wr_ink_icon: TextureRect
+var _wr_cost_lbl: Label
 var _wr_rep_btn: Button
+var _wr_rep_all_btn: Button
 var _wr_styled_col: String = ""
+var _bench_zoom_card: PanelContainer
+var _bench_zoom_tween: Tween
+var _last_zoom_bench_idx: int = -1
+var _insp_rep_btn: Button
+var _insp_rep_pid: String = ""
 var _wave_cta_btn: Button
 
 func _ready() -> void:
@@ -760,10 +767,11 @@ func _build_ui() -> void:
 	add_child(book_pad)
 
 	# Open Storybook Spread (Left Spin Console Page + Center Sewn Spine / Lever + Right Battle Page)
-	var split := HBoxContainer.new()
+	# Use anchored Control instead of HBoxContainer so right-page content can never push or shrink the left Slot Machine.
+	var split := Control.new()
 	split.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	split.add_theme_constant_override("separation", 8)
 	book_pad.add_child(split)
 
 	# LEFT PAGE (~41.2%, draws over sewn spine so protruding lever straddles cleanly between Spin & Battle)
@@ -771,8 +779,14 @@ func _build_ui() -> void:
 	left_panel.z_index = 2
 	left_panel.clip_contents = false
 	left_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	left_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_panel.size_flags_stretch_ratio = 0.412
+	left_panel.anchor_left = 0.0
+	left_panel.anchor_right = 0.412
+	left_panel.anchor_top = 0.0
+	left_panel.anchor_bottom = 1.0
+	left_panel.offset_left = 0.0
+	left_panel.offset_right = 0.0
+	left_panel.offset_top = 0.0
+	left_panel.offset_bottom = 0.0
 	left_panel.add_theme_stylebox_override("panel", UITheme.make_transparent_panel(2, 2))
 	split.add_child(left_panel)
 
@@ -871,12 +885,15 @@ func _build_ui() -> void:
 	_tab_scroll.offset_right = -4.0
 	_tab_scroll.offset_top = 14.0
 	_tab_scroll.offset_bottom = -4.0
+	_tab_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_items_wrap.add_child(_tab_scroll)
 
 	var tab_card := PanelContainer.new()
 	tab_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tab_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	tab_card.add_theme_stylebox_override("panel", UITheme.make_transparent_panel(6, 4))
+	var tab_sb := UITheme.make_transparent_panel(6, 4)
+	tab_sb.content_margin_right = 12
+	tab_card.add_theme_stylebox_override("panel", tab_sb)
 	_tab_scroll.add_child(tab_card)
 
 	_left_tab_body = VBoxContainer.new()
@@ -909,11 +926,18 @@ func _build_ui() -> void:
 		_items_banner_lbl.add_theme_color_override("font_color", UITheme.COL_INK)
 		_items_banner_rect.add_child(_items_banner_lbl)
 
-	# RIGHT PAGE (~58.8%)
+	# RIGHT PAGE (~58.2%)
 	var right_panel := PanelContainer.new()
+	right_panel.clip_contents = true
 	right_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	right_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_panel.size_flags_stretch_ratio = 0.588
+	right_panel.anchor_left = 0.418
+	right_panel.anchor_right = 1.0
+	right_panel.anchor_top = 0.0
+	right_panel.anchor_bottom = 1.0
+	right_panel.offset_left = 0.0
+	right_panel.offset_right = 0.0
+	right_panel.offset_top = 0.0
+	right_panel.offset_bottom = 0.0
 	right_panel.add_theme_stylebox_override("panel", UITheme.make_transparent_panel(4, 2))
 	split.add_child(right_panel)
 
@@ -924,43 +948,41 @@ func _build_ui() -> void:
 
 	# Right Page Top HUD: Spine/Ribbon Clear Spacer + Heart + HP · Ink-Pot Bottles · Fast-Forward · Pause
 	var right_hdr := HBoxContainer.new()
-	right_hdr.add_theme_constant_override("separation", 7)
+	right_hdr.add_theme_constant_override("separation", 5)
 	right_v.add_child(right_hdr)
 
 	var rh_spine_pad := Control.new()
 	rh_spine_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rh_spine_pad.custom_minimum_size = Vector2(96, 0)
+	rh_spine_pad.custom_minimum_size = Vector2(78, 0)
 	right_hdr.add_child(rh_spine_pad)
 
 	var hearts_box := HBoxContainer.new()
-	hearts_box.add_theme_constant_override("separation", 5)
+	hearts_box.add_theme_constant_override("separation", 4)
 	right_hdr.add_child(hearts_box)
 	var h_tex: Texture2D = load("res://assets_zine/ui/ui_heart.png") as Texture2D if ResourceLoader.exists("res://assets_zine/ui/ui_heart.png") else null
 	_heart_rect = TextureRect.new()
 	_heart_rect.texture = h_tex
-	_heart_rect.custom_minimum_size = Vector2(30, 30)
+	_heart_rect.custom_minimum_size = Vector2(26, 26)
 	_heart_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_heart_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	hearts_box.add_child(_heart_rect)
 
 	_hud_hp_lbl = Label.new()
 	_hud_hp_lbl.add_theme_font_override("font", UITheme.get_display_font())
-	_hud_hp_lbl.add_theme_font_size_override("font_size", 15)
+	_hud_hp_lbl.add_theme_font_size_override("font_size", 14)
 	_hud_hp_lbl.add_theme_color_override("font_color", UITheme.COL_RED)
 	hearts_box.add_child(_hud_hp_lbl)
 
-	var rh_sp := Control.new()
-	rh_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_hdr.add_child(rh_sp)
-
-	# Dynamic Ink-Pot Bottles HUD (5 basic + auto-adds discovered/owned mixed inks)
+	# Dynamic Ink-Pot Bottles HUD spread wide across the header (no scrollbar)
 	_inks_h = HBoxContainer.new()
-	_inks_h.add_theme_constant_override("separation", 5)
+	_inks_h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_inks_h.alignment = BoxContainer.ALIGNMENT_CENTER
+	_inks_h.add_theme_constant_override("separation", 6)
 	right_hdr.add_child(_inks_h)
 
 	_spd_btn = Button.new()
 	_spd_btn.text = ""
-	_spd_btn.custom_minimum_size = Vector2(38, 38)
+	_spd_btn.custom_minimum_size = Vector2(34, 34)
 	_spd_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_spd_btn.expand_icon = true
 	_spd_btn.tooltip_text = "Fast Forward (1x)"
@@ -977,7 +999,7 @@ func _build_ui() -> void:
 
 	_pause_btn = Button.new()
 	_pause_btn.text = ""
-	_pause_btn.custom_minimum_size = Vector2(38, 38)
+	_pause_btn.custom_minimum_size = Vector2(34, 34)
 	_pause_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pause_btn.expand_icon = true
 	_pause_btn.tooltip_text = "Pause"
@@ -992,13 +1014,15 @@ func _build_ui() -> void:
 			_pause_btn.icon = load(ip) as Texture2D
 		_pause_btn.modulate = Color("#bbf7d0") if paused else Color.WHITE
 		_pause_btn.tooltip_text = "Resume" if paused else "Pause"
+		if _tac_pause_lbl != null:
+			_tac_pause_lbl.visible = paused and run.phase == "COMBAT"
 		_track_action("toggle_pause", "pause_btn", {"paused": paused})
 	)
 	right_hdr.add_child(_pause_btn)
 
 	_replay_btn = Button.new()
 	_replay_btn.text = "Replay"
-	_replay_btn.custom_minimum_size = Vector2(62, 32)
+	_replay_btn.custom_minimum_size = Vector2(54, 30)
 	_replay_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_replay_btn.focus_mode = Control.FOCUS_NONE
 	_replay_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -1012,7 +1036,7 @@ func _build_ui() -> void:
 	if DevFeedbackCollector.is_dev_enabled():
 		_dev_feedback_btn = Button.new()
 		_dev_feedback_btn.text = "BUG"
-		_dev_feedback_btn.custom_minimum_size = Vector2(46, 32)
+		_dev_feedback_btn.custom_minimum_size = Vector2(42, 30)
 		_dev_feedback_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_dev_feedback_btn.focus_mode = Control.FOCUS_NONE
 		_dev_feedback_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -1037,7 +1061,109 @@ func _build_ui() -> void:
 	_battlefield.bench_dropped_on_plot.connect(_on_bench_dropped_on_plot)
 	_battlefield.inspect_tooltip_show.connect(_show_hold_tooltip)
 	_battlefield.inspect_tooltip_hide.connect(_hide_hold_tooltip)
+	_battlefield.tool_tile_clicked.connect(_on_tool_tile_clicked)
+	_battlefield.rally_requested.connect(_on_rally_requested)
+	_battlefield.nami_selected.connect(func() -> void:
+		_paint_mode_open = false
+		_coat_mode_open = false
+		_refresh_all()
+	)
 	right_v.add_child(_battlefield)
+
+	# Tactical Pause Banner
+	_tac_pause_lbl = Label.new()
+	_tac_pause_lbl.visible = false
+	_tac_pause_lbl.text = "TACTICAL PAUSE (Space)"
+	_tac_pause_lbl.z_index = 9
+	_tac_pause_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tac_pause_lbl.add_theme_font_override("font", UITheme.get_display_font())
+	_tac_pause_lbl.add_theme_font_size_override("font_size", 13)
+	_tac_pause_lbl.add_theme_color_override("font_color", Color("#fef08a"))
+	_tac_pause_lbl.add_theme_constant_override("outline_size", 4)
+	_tac_pause_lbl.add_theme_color_override("font_outline_color", Color("#1c1917"))
+	_battlefield.add_child(_tac_pause_lbl)
+	_tac_pause_lbl.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_tac_pause_lbl.offset_left = -110.0
+	_tac_pause_lbl.offset_right = 110.0
+	_tac_pause_lbl.offset_top = 74.0
+	_tac_pause_lbl.offset_bottom = 94.0
+
+	# Compact Battlefield Tactical Toolbar (Difficulty + Outer Defenses + Hard-Color)
+	_tactical_toolbar = HBoxContainer.new()
+	_tactical_toolbar.z_index = 7
+	_tactical_toolbar.add_theme_constant_override("separation", 4)
+	_tactical_toolbar.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_tactical_toolbar.offset_left = 10.0
+	_tactical_toolbar.offset_top = 48.0
+	_tactical_toolbar.offset_right = 290.0
+	_tactical_toolbar.offset_bottom = 72.0
+	_battlefield.add_child(_tactical_toolbar)
+
+	_diff_btn = Button.new()
+	_diff_btn.text = "NORMAL"
+	_diff_btn.custom_minimum_size = Vector2(58, 24)
+	_diff_btn.focus_mode = Control.FOCUS_NONE
+	_diff_btn.tooltip_text = "Hard-Color Mode: NORMAL (any plot) / HARD (adjacent only)"
+	_diff_btn.add_theme_font_size_override("font_size", 9)
+	UITheme.style_button(_diff_btn, Color("#dcfce7"), Color("#bbf7d0"), UITheme.COL_INK, UITheme.COL_INK, 6)
+	_diff_btn.pressed.connect(func() -> void:
+		run.difficulty = "HARD" if run.difficulty == "NORMAL" else "NORMAL"
+		_diff_btn.text = run.difficulty
+		UITheme.style_button(_diff_btn, Color("#fee2e2") if run.difficulty == "HARD" else Color("#dcfce7"), Color("#fecaca") if run.difficulty == "HARD" else Color("#bbf7d0"), UITheme.COL_INK, UITheme.COL_INK, 6)
+		_track_action("toggle_difficulty", run.difficulty)
+		_refresh_all()
+	)
+	_tactical_toolbar.add_child(_diff_btn)
+
+	_trap_tool_btn = Button.new()
+	_trap_tool_btn.text = "Trap -2"
+	_trap_tool_btn.custom_minimum_size = Vector2(54, 24)
+	_trap_tool_btn.focus_mode = Control.FOCUS_NONE
+	_trap_tool_btn.tooltip_text = "Place Ink Spikes Trap (-2 R/Y/B, cap 12)"
+	_trap_tool_btn.add_theme_font_size_override("font_size", 9)
+	UITheme.style_button(_trap_tool_btn, Color("#fef3c7"), Color("#fde68a"), UITheme.COL_INK, UITheme.COL_INK, 6)
+	_trap_tool_btn.pressed.connect(func() -> void: _toggle_battle_tool("trap"))
+	_tactical_toolbar.add_child(_trap_tool_btn)
+
+	_bar_tool_btn = Button.new()
+	_bar_tool_btn.text = "Wall -3"
+	_bar_tool_btn.custom_minimum_size = Vector2(52, 24)
+	_bar_tool_btn.focus_mode = Control.FOCUS_NONE
+	_bar_tool_btn.tooltip_text = "Place Choke Barricade (-3 R/Y/B, cap 8)"
+	_bar_tool_btn.add_theme_font_size_override("font_size", 9)
+	UITheme.style_button(_bar_tool_btn, Color("#e0f2fe"), Color("#bae6fd"), UITheme.COL_INK, UITheme.COL_INK, 6)
+	_bar_tool_btn.pressed.connect(func() -> void: _toggle_battle_tool("barricade"))
+	_tactical_toolbar.add_child(_bar_tool_btn)
+
+	_hc_tool_btn = Button.new()
+	_hc_tool_btn.text = "Color Tile"
+	_hc_tool_btn.custom_minimum_size = Vector2(62, 24)
+	_hc_tool_btn.focus_mode = Control.FOCUS_NONE
+	_hc_tool_btn.tooltip_text = "Hard-Color Plot (locks against normal drain! C=1 tile, U=+, R=3x3, Prism=5x5)"
+	_hc_tool_btn.add_theme_font_size_override("font_size", 9)
+	UITheme.style_button(_hc_tool_btn, Color("#fce7f3"), Color("#fbcfe8"), UITheme.COL_INK, UITheme.COL_INK, 6)
+	_hc_tool_btn.pressed.connect(func() -> void: _toggle_battle_tool("hard_color"))
+	_tactical_toolbar.add_child(_hc_tool_btn)
+
+	_tcol_btn = Button.new()
+	_tcol_btn.text = "Red"
+	_tcol_btn.custom_minimum_size = Vector2(40, 24)
+	_tcol_btn.focus_mode = Control.FOCUS_NONE
+	_tcol_btn.tooltip_text = "Cycle ink color for Trap / Barricade / Color Tile"
+	_tcol_btn.add_theme_font_size_override("font_size", 9)
+	UITheme.style_button(_tcol_btn, Color("#ffe4e6"), Color("#fecdd3"), UITheme.COL_INK, UITheme.COL_INK, 6)
+	_tcol_btn.pressed.connect(func() -> void:
+		var pool: Array[String] = []
+		for cid in GameData.COLOR_ORDER:
+			if int(run.pigments.get(cid, 0)) > 0 or GameData.CHROMATIC_COMMON.has(cid):
+				pool.append(String(cid))
+		if pool.is_empty():
+			return
+		var idx := pool.find(_tactical_color)
+		_tactical_color = pool[(idx + 1) % pool.size()]
+		_sync_tactical_toolbar()
+	)
+	_tactical_toolbar.add_child(_tcol_btn)
 
 	_wave_ribbon = WaveRibbonBanner.new()
 	_battlefield.add_child(_wave_ribbon)
@@ -1047,22 +1173,46 @@ func _build_ui() -> void:
 	_wave_ribbon.offset_top = 0.0
 	_wave_ribbon.offset_bottom = 46.0
 
-	# Unified Right Page Bottom Bar: Mini Cards L->R (left) · Plot Inspector · Wall Repair (right-adj) · War Button (far right)
+	# Compact centered floating plot inspector pill inside battlefield
+	_inspector_wrap = CenterContainer.new()
+	_inspector_wrap.visible = false
+	_inspector_wrap.z_index = 6
+	_inspector_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_inspector_wrap.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_inspector_wrap.offset_top = -54.0
+	_inspector_wrap.offset_bottom = -6.0
+	_battlefield.add_child(_inspector_wrap)
+
+	_inspector_panel = PanelContainer.new()
+	_inspector_panel.visible = false
+	_inspector_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_inspector_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_inspector_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_inspector_panel.add_theme_stylebox_override("panel", UITheme.make_paper_card_3d(Color("#fcf7ea"), UITheme.COL_INK, 10, 5, 10, 3))
+	_inspector_wrap.add_child(_inspector_panel)
+
+	_inspector_row = HBoxContainer.new()
+	_inspector_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_inspector_row.add_theme_constant_override("separation", 8)
+	_inspector_panel.add_child(_inspector_row)
+
+	# Unified Right Page Bottom Bar: Mini Cards L->R in horizontal scroll (left) · Compact Wall Repair (right-adj) · War Button (far right)
 	var bottom_h := HBoxContainer.new()
-	bottom_h.custom_minimum_size = Vector2(0, 52)
+	bottom_h.custom_minimum_size = Vector2(0, 76)
 	bottom_h.add_theme_constant_override("separation", 8)
 	right_v.add_child(bottom_h)
+
+	_bench_scroll = ScrollContainer.new()
+	_bench_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bench_scroll.custom_minimum_size = Vector2(0, 76)
+	_bench_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_bench_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	bottom_h.add_child(_bench_scroll)
 
 	_bench_flow = HBoxContainer.new()
 	_bench_flow.alignment = BoxContainer.ALIGNMENT_BEGIN
 	_bench_flow.add_theme_constant_override("separation", 6)
-	bottom_h.add_child(_bench_flow)
-
-	_inspector_row = HBoxContainer.new()
-	_inspector_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_inspector_row.alignment = BoxContainer.ALIGNMENT_BEGIN
-	_inspector_row.add_theme_constant_override("separation", 6)
-	bottom_h.add_child(_inspector_row)
+	_bench_scroll.add_child(_bench_flow)
 
 	_wall_repair_box = HBoxContainer.new()
 	_wall_repair_box.alignment = BoxContainer.ALIGNMENT_END
@@ -1095,13 +1245,30 @@ func _build_ui() -> void:
 	_tax_badge = TaxBookmarkBadge.new()
 	_tax_badge.z_index = 12
 	_tax_badge.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_tax_badge.anchor_left = 0.470
-	_tax_badge.anchor_right = 0.470
-	_tax_badge.offset_left = -28.0
-	_tax_badge.offset_right = 28.0
+	_tax_badge.anchor_left = 0.474
+	_tax_badge.anchor_right = 0.474
+	_tax_badge.offset_left = -32.0
+	_tax_badge.offset_right = 32.0
 	_tax_badge.offset_top = 4.0
 	_tax_badge.offset_bottom = 94.0
 	add_child(_tax_badge)
+
+	# Zoomed Bench Playing-Card Preview (pushes to screen center near book spine when a bench card is selected)
+	_bench_zoom_card = PanelContainer.new()
+	_bench_zoom_card.visible = false
+	_bench_zoom_card.z_index = 26
+	_bench_zoom_card.custom_minimum_size = Vector2(178, 242)
+	_bench_zoom_card.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_bench_zoom_card.anchor_left = 0.455
+	_bench_zoom_card.anchor_right = 0.455
+	_bench_zoom_card.anchor_top = 0.50
+	_bench_zoom_card.anchor_bottom = 0.50
+	_bench_zoom_card.offset_left = -89.0
+	_bench_zoom_card.offset_right = 89.0
+	_bench_zoom_card.offset_top = -121.0
+	_bench_zoom_card.offset_bottom = 121.0
+	_bench_zoom_card.pivot_offset = Vector2(89.0, 121.0)
+	add_child(_bench_zoom_card)
 
 	# Full-Left-Spinner-Page Draft Overlay (pops open over the entire left page after reel spin finishes)
 	_draft_overlay = PanelContainer.new()
@@ -1212,6 +1379,7 @@ func _build_ui() -> void:
 	_tip_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_tip_desc.add_theme_font_override("normal_font", UITheme.get_body_font())
 	_tip_desc.add_theme_font_size_override("normal_font_size", 11)
+	_tip_desc.add_theme_constant_override("line_separation", 2)
 	_tip_desc.add_theme_color_override("default_color", UITheme.COL_INK)
 	tip_v.add_child(_tip_desc)
 
@@ -1225,7 +1393,7 @@ func _build_ui() -> void:
 	pop_v.add_theme_constant_override("separation", 6)
 	_paint_popover.add_child(pop_v)
 	var pop_hdr := Label.new()
-	pop_hdr.text = "Secondary Color (-1 Ink)"
+	pop_hdr.text = "Secondary Color (-2 Ink)"
 	pop_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pop_hdr.add_theme_font_override("font", UITheme.get_display_font())
 	pop_hdr.add_theme_font_size_override("font_size", 12)
@@ -1290,10 +1458,26 @@ func _show_hold_tooltip(info: Dictionary, gpos: Vector2) -> void:
 		_tip_icon.visible = true
 	else:
 		_tip_icon.visible = false
+	var rar := String(info.get("rarity", ""))
+	if rar != "":
+		var pal := RibbonChoiceButton.rarity_palette(rar)
+		var accent: Color = pal["accent"]
+		var tip_sb := UITheme.make_paper_card_3d(pal["bg"], accent, 10, 8, 8, 5)
+		tip_sb.border_width_left = 2
+		tip_sb.border_width_top = 2
+		tip_sb.border_width_right = 2
+		tip_sb.border_width_bottom = 4
+		_hold_tooltip.add_theme_stylebox_override("panel", tip_sb)
+		_tip_title.add_theme_color_override("font_color", accent.darkened(0.32))
+		_tip_meta.add_theme_color_override("font_color", accent.darkened(0.10))
+	else:
+		_hold_tooltip.add_theme_stylebox_override("panel", UITheme.make_tooltip_card())
+		_tip_title.add_theme_color_override("font_color", UITheme.COL_INK)
+		_tip_meta.add_theme_color_override("font_color", UITheme.COL_BLUE)
 	_tip_title.text = String(info.get("title", ""))
 	_tip_meta.text = String(info.get("meta", ""))
 	_tip_meta.visible = _tip_meta.text != ""
-	_tip_desc.text = UITheme.iconize_bbcode(String(info.get("desc", "")), 15)
+	_tip_desc.text = UITheme.iconize_bbcode(String(info.get("desc", "")), 22)
 	_hold_tooltip.visible = true
 	_hold_tooltip.reset_size()
 	var vp := get_viewport_rect().size
@@ -1324,7 +1508,7 @@ func _on_slot_cell_tooltip_show(idx: int, gpos: Vector2) -> void:
 	var card: Dictionary = grid[idx]
 	var sid := String(card["id"])
 	var sym: Dictionary = GameData.SYMBOLS.get(sid, {})
-	var meta_parts: Array[String] = ["Rarity: %s" % String(RibbonChoiceButton.rarity_palette(String(sym.get("rarity", sym.get("tier", "C"))))["badge"])]
+	var meta_parts: Array[String] = []
 	if int(card.get("permanent_bonus", 0)) > 0:
 		meta_parts.append("Bonus +%d" % int(card["permanent_bonus"]))
 	if int(card.get("progress", 0)) > 0:
@@ -1334,6 +1518,7 @@ func _on_slot_cell_tooltip_show(idx: int, gpos: Vector2) -> void:
 		"title": String(sym.get("name", sid)),
 		"meta": " · ".join(meta_parts),
 		"desc": String(sym.get("desc", "")),
+		"rarity": String(sym.get("rarity", sym.get("tier", "C"))),
 	}, gpos)
 
 func _on_slot_cell_clicked(idx: int) -> void:
@@ -1359,6 +1544,10 @@ func _on_slot_cell_clicked(idx: int) -> void:
 		_refresh_all()
 
 func _on_plot_clicked(plot_id: String) -> void:
+	if plot_id == "":
+		_paint_mode_open = false
+		_refresh_all()
+		return
 	if selected_bench_idx >= 0:
 		_on_bench_dropped_on_plot(selected_bench_idx, plot_id)
 		return
@@ -1386,6 +1575,16 @@ func _on_bench_dropped_on_plot(b_idx: int, plot_id: String) -> void:
 	else:
 		act_kind = "merge_bench"
 		ok = run.merge_bench_onto_plot(b_idx, plot_id)
+	if not ok:
+		var p_pos := BattleEngine.CITADEL_POS
+		var tp_f := run.battle.get_tower_plot(plot_id)
+		var bp_f := run.battle.get_barracks_plot(plot_id)
+		if not tp_f.is_empty():
+			p_pos = Vector2(tp_f["pos"])
+		elif not bp_f.is_empty():
+			p_pos = Vector2(bp_f["pos"])
+		var msg := run.status_log if run.status_log != "" else "Cannot build here!"
+		run.battle.effects.append({"kind": "dmg_num", "pos": p_pos + Vector2(0.0, -22.0), "text": msg, "color": Color("#ef4444"), "timer": 0.90, "max_timer": 0.90})
 	_track_action(act_kind, plot_id, {"bench_idx": b_idx, "ok": ok})
 	selected_bench_idx = -1
 	_battlefield.drag_bench_idx = -1
@@ -1463,7 +1662,7 @@ func _make_cost_row(costs: Array, icon_px: int = 17, font_px: int = 12, join_str
 func _make_rich_option_btn(lead_icon_path: String, title_txt: String, trailing_node: Control, bg: Color, hover_bg: Color, lead_px: int = 24) -> Button:
 	var btn := Button.new()
 	btn.text = ""
-	btn.custom_minimum_size = Vector2(0, 36)
+	btn.custom_minimum_size = Vector2(0, 40)
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	UITheme.style_button(btn, bg, hover_bg)
 	var m := MarginContainer.new()
@@ -1491,7 +1690,7 @@ func _make_rich_option_btn(lead_icon_path: String, title_txt: String, trailing_n
 	lbl.fit_content = true
 	lbl.scroll_active = false
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lbl.text = UITheme.iconize_bbcode(title_txt, 16)
+	lbl.text = UITheme.iconize_bbcode(title_txt, 22)
 	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -1519,8 +1718,11 @@ func _sync_ink_bottles() -> void:
 	_ink_count_lbls.clear()
 	_clear_children(_inks_h)
 
-	var icon_px := 30 if target.size() <= 6 else (26 if target.size() <= 9 else 22)
-	_inks_h.add_theme_constant_override("separation", 6 if target.size() <= 6 else 3)
+	var n_inks := target.size()
+	var icon_px := 28 if n_inks <= 6 else (24 if n_inks <= 8 else (20 if n_inks <= 10 else 18))
+	var sep_px := 6 if n_inks <= 6 else (4 if n_inks <= 8 else (2 if n_inks <= 10 else 1))
+	var lbl_fs := 11 if n_inks <= 8 else (10 if n_inks <= 10 else 9)
+	_inks_h.add_theme_constant_override("separation", sep_px)
 	for cid in target:
 		var col_v := VBoxContainer.new()
 		col_v.add_theme_constant_override("separation", -1)
@@ -1536,7 +1738,7 @@ func _sync_ink_bottles() -> void:
 		var clbl := Label.new()
 		clbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		clbl.add_theme_font_override("font", UITheme.get_display_font())
-		clbl.add_theme_font_size_override("font_size", 11 if target.size() <= 8 else 10)
+		clbl.add_theme_font_size_override("font_size", lbl_fs)
 		clbl.add_theme_color_override("font_color", _ink_label_color(cid))
 		col_v.add_child(clbl)
 		_ink_count_lbls[cid] = clbl
@@ -1688,7 +1890,7 @@ func _animate_draft_cards(cards: Array[Control], header: Control, footer: Contro
 		tw_f.tween_interval(0.06 + float(cards.size()) * 0.14)
 		tw_f.tween_property(footer, "modulate:a", 1.0, 0.20).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
-func _add_ribbon_slot(rarity: String, icon_path: String, title_txt: String, desc_txt: String, on_click: Callable, min_h: float = 102.0) -> RibbonChoiceButton:
+func _add_ribbon_slot(rarity: String, icon_path: String, title_txt: String, desc_txt: String, on_click: Callable, min_h: float = 108.0) -> RibbonChoiceButton:
 	var slot := Control.new()
 	slot.custom_minimum_size = Vector2(0, min_h + 4.0)
 	slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1760,7 +1962,10 @@ func _rebuild_draft_overlay() -> void:
 		_draft_overlay.visible = true
 		var is_win := run.phase == "VICTORY"
 		var end_hdr := Label.new()
-		end_hdr.text = "PAGE RESTORED — VICTORY!" if is_win else "CITADEL FALLEN — GAME OVER"
+		if is_win:
+			end_hdr.text = "100% COLOR RESTORED — VICTORY!" if run.victory_reason == "COLOR_100" else "WAVE 30 CLEARED — VICTORY!"
+		else:
+			end_hdr.text = "CITADEL FALLEN — GAME OVER"
 		end_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		end_hdr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		end_hdr.add_theme_font_override("font", UITheme.get_display_font())
@@ -2126,6 +2331,7 @@ func _rebuild_left_tab() -> void:
 					"title": String(rdef["name"]),
 					"meta": "Relic Charm",
 					"desc": String(rdef["desc"]),
+					"rarity": String(rdef.get("rarity", "C")),
 				})
 				r_grid.add_child(charm_box)
 		else:
@@ -2153,8 +2359,8 @@ func _rebuild_left_tab() -> void:
 				cost_pairs.append([String(c), str(int(rec["inputs"][c]))])
 			var ok := run.can_mix_recipe(i)
 			var out_c := String(rec["out_color"])
-			var trailing := _make_cost_row(cost_pairs, 17, 12, "+")
-			var btn := _make_rich_option_btn(_ink_bottle_tex_path(out_c), "Mix %s (+%d) · %d%%" % [GameData.get_color_name(out_c), int(rec["out_qty"]), int(round(float(rec["rate"]) * 100.0))], trailing, Color("#ffedd5") if ok else Color("#f5f5f4"), Color("#fed7aa"), 22)
+			var trailing := _make_cost_row(cost_pairs, 20, 12, "+")
+			var btn := _make_rich_option_btn(_ink_bottle_tex_path(out_c), "+%d · %d%%" % [int(rec["out_qty"]), int(round(float(rec["rate"]) * 100.0))], trailing, Color("#fff3d6") if ok else Color("#efe7d6"), Color("#fde3a7"), 24)
 			btn.disabled = not ok
 			var ri := i
 			btn.pressed.connect(func() -> void:
@@ -2219,7 +2425,7 @@ func _rebuild_deck_dialog() -> void:
 		tile.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		tile.offset_top = 4.0
 		tile.offset_right = -4.0
-		tile.tooltip_text = "%s x%d (%s) — Hold RMB for details" % [sname, cnt, String(pal["badge"])]
+		tile.tooltip_text = "%s ×%d — Hold RMB for details" % [sname, cnt]
 		var t_sb := UITheme.make_paper_card_3d(bg_col, accent, 4, 4, 8, 2)
 		t_sb.border_width_bottom = 3
 		tile.add_theme_stylebox_override("panel", t_sb)
@@ -2272,8 +2478,9 @@ func _rebuild_deck_dialog() -> void:
 		_attach_hold_rmb_tooltip(tile, {
 			"icon": spath,
 			"title": "%s (×%d)" % [sname, cnt] if extra == "" else "%s (×%d) [%s]" % [sname, cnt, extra],
-			"meta": "Owned: %d · Rarity: %s" % [cnt, String(pal["badge"])],
+			"meta": "Owned: %d" % cnt,
 			"desc": sdesc,
+			"rarity": rar,
 		})
 
 		if can_remove:
@@ -2318,50 +2525,224 @@ func _rebuild_bench() -> void:
 		var card: Dictionary = run.bench[i]
 		var is_t := String(card["kind"]) == "tower"
 		var info: Dictionary = GameData.TOWERS[card["id"]] if is_t else GameData.BARRACKS[card["id"]]
+		var c_col_id := String(info.get("color", "orange"))
+		var base_c := GameData.get_color_hex(c_col_id)
+		var is_sel := (selected_bench_idx == i)
+		var eff_cost := run._effective_build_cost(info.get("cost", {}), int(card.get("waves_waiting", 0)))
+
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(46, 58)
+		btn.custom_minimum_size = Vector2(56, 72)
 		btn.text = ""
-		btn.tooltip_text = "%s%s — Click empty plot to Deploy, or click existing building to Merge" % [String(info["name"]), "*" if int(card.get("waves_waiting", 0)) > 0 else ""]
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		btn.tooltip_text = "%s%s — Click to zoom card, then click plot to Deploy/Merge" % [String(info["name"]), "*" if int(card.get("waves_waiting", 0)) > 0 else ""]
 		var ipath := "res://assets_zine/%s/%s.png" % ["towers" if is_t else "barracks", ("t12_prism" if String(card["id"]) == "t12b_mini_prism" else String(card["id"]))]
+		var bg := Color("#fef08a") if is_sel else Color("#fcf7ea")
+		var brd := Color("#ca8a04") if is_sel else base_c.darkened(0.18)
+		var sb_n := UITheme.make_paper_card_3d(bg, brd, 4, 3, 7, 2 if not is_sel else 3)
+		var sb_h := UITheme.make_paper_card_3d(bg.lightened(0.06), brd, 4, 3, 7, 3)
+		var sb_p := UITheme.make_paper_card_3d(bg.darkened(0.05), brd, 4, 3, 7, 1)
+		btn.add_theme_stylebox_override("normal", sb_n)
+		btn.add_theme_stylebox_override("hover", sb_h)
+		btn.add_theme_stylebox_override("pressed", sb_p)
+		btn.add_theme_stylebox_override("focus", sb_n)
+
+		var cv := VBoxContainer.new()
+		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		cv.offset_left = 3.0
+		cv.offset_right = -3.0
+		cv.offset_top = 3.0
+		cv.offset_bottom = -3.0
+		cv.add_theme_constant_override("separation", 2)
+		btn.add_child(cv)
+
+		# Colored playing-card top stripe
+		var stripe := ColorRect.new()
+		stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		stripe.color = base_c
+		stripe.custom_minimum_size = Vector2(0, 5)
+		cv.add_child(stripe)
+
+		# Artwork frame
+		var art_wrap := PanelContainer.new()
+		art_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		art_wrap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		art_wrap.add_theme_stylebox_override("panel", UITheme.make_paper_card_3d(base_c.lerp(Color("#fffef9"), 0.78), Color(0, 0, 0, 0.16), 2, 1, 4, 0))
+		cv.add_child(art_wrap)
+
+		var art := TextureRect.new()
+		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		if ResourceLoader.exists(ipath):
-			btn.icon = load(ipath)
-			btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			btn.expand_icon = true
+			art.texture = load(ipath) as Texture2D
+		art.custom_minimum_size = Vector2(34, 34)
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		art_wrap.add_child(art)
+
+		# Tiny bottom cost row (color droplet + number)
+		var cost_pairs: Array = []
+		for ck in eff_cost.keys():
+			cost_pairs.append([String(ck), str(int(eff_cost[ck]))])
+		if not cost_pairs.is_empty():
+			var cr := _make_cost_row(cost_pairs.slice(0, 2), 11, 9, "")
+			cr.alignment = BoxContainer.ALIGNMENT_CENTER
+			cv.add_child(cr)
+
 		_attach_hold_rmb_tooltip(btn, {
 			"icon": ipath,
 			"title": String(info.get("name", card["id"])),
 			"meta": "Tower Card" if is_t else "Barracks Card",
 			"desc": String(info.get("desc", info.get("role", ""))),
+			"rarity": String(info.get("tier", "C")),
 		})
-		var base_c := GameData.get_color_hex(String(info.get("color", "orange")))
-		var bg := base_c.lerp(Color("#fcf7ea"), 0.64)
-		if selected_bench_idx == i:
-			bg = Color("#fde047")
-		UITheme.style_button(btn, bg, bg.lightened(0.12), base_c.darkened(0.15), UITheme.COL_INK, 10)
 		var bi := i
 		btn.pressed.connect(func() -> void:
 			selected_bench_idx = -1 if selected_bench_idx == bi else bi
+			if selected_bench_idx >= 0 and _battlefield != null:
+				_battlefield.active_tool_mode = ""
 			_battlefield.drag_bench_idx = selected_bench_idx
 			_track_action("select_bench", String(card["id"]), {"bench_idx": selected_bench_idx})
 			_refresh_all()
 		)
 		_bench_flow.add_child(btn)
+	_rebuild_bench_zoom_card()
 
-	if selected_bench_idx >= 0 and selected_bench_idx < run.bench.size():
-		var rec_b := Button.new()
-		rec_b.text = "Recycle +1"
-		if ResourceLoader.exists("res://assets_zine/symbols/s04_black.png"):
-			rec_b.icon = load("res://assets_zine/symbols/s04_black.png") as Texture2D
-		rec_b.add_theme_constant_override("icon_max_width", 16)
-		UITheme.style_button(rec_b, Color("#e2e8f0"), Color("#cbd5e1"), UITheme.COL_INK, UITheme.COL_INK, 10)
-		rec_b.pressed.connect(func() -> void:
-			run.recycle_bench_card(selected_bench_idx, true)
-			_track_action("recycle_bench", "bench_%d" % selected_bench_idx)
-			selected_bench_idx = -1
+func _rebuild_bench_zoom_card() -> void:
+	if _bench_zoom_card == null:
+		return
+	if selected_bench_idx < 0 or selected_bench_idx >= run.bench.size() or run.phase != "PREP":
+		if _bench_zoom_tween != null and _bench_zoom_tween.is_valid():
+			_bench_zoom_tween.kill()
+		_bench_zoom_card.visible = false
+		_last_zoom_bench_idx = -1
+		return
+	_clear_children(_bench_zoom_card)
+	var card: Dictionary = run.bench[selected_bench_idx]
+	var is_t := String(card["kind"]) == "tower"
+	var info: Dictionary = GameData.TOWERS[card["id"]] if is_t else GameData.BARRACKS[card["id"]]
+	var base_c := GameData.get_color_hex(String(info.get("color", "orange")))
+	var ipath := "res://assets_zine/%s/%s.png" % ["towers" if is_t else "barracks", ("t12_prism" if String(card["id"]) == "t12b_mini_prism" else String(card["id"]))]
+	var eff_cost := run._effective_build_cost(info.get("cost", {}), int(card.get("waves_waiting", 0)))
+
+	_bench_zoom_card.add_theme_stylebox_override("panel", UITheme.make_paper_card_3d(Color("#fcf7ea"), base_c.darkened(0.20), 10, 8, 12, 5))
+
+	var zv := VBoxContainer.new()
+	zv.add_theme_constant_override("separation", 5)
+	_bench_zoom_card.add_child(zv)
+
+	# Header: Name + Close X
+	var hdr_h := HBoxContainer.new()
+	hdr_h.add_theme_constant_override("separation", 4)
+	zv.add_child(hdr_h)
+
+	var name_l := Label.new()
+	name_l.text = String(info.get("name", card["id"]))
+	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	name_l.add_theme_font_override("font", UITheme.get_display_font())
+	name_l.add_theme_font_size_override("font_size", 12)
+	name_l.add_theme_color_override("font_color", UITheme.COL_INK)
+	hdr_h.add_child(name_l)
+
+	var close_x := Button.new()
+	close_x.text = "×"
+	close_x.custom_minimum_size = Vector2(22, 22)
+	close_x.focus_mode = Control.FOCUS_NONE
+	UITheme.style_image_button(close_x)
+	close_x.add_theme_font_size_override("font_size", 15)
+	close_x.pressed.connect(func() -> void:
+		selected_bench_idx = -1
+		if _battlefield != null:
 			_battlefield.drag_bench_idx = -1
-			_refresh_all()
-		)
-		_bench_flow.add_child(rec_b)
+		_refresh_all()
+	)
+	hdr_h.add_child(close_x)
+
+	# Center art frame
+	var art_box := PanelContainer.new()
+	art_box.add_theme_stylebox_override("panel", UITheme.make_paper_card_3d(base_c.lerp(Color("#fffef9"), 0.74), base_c.darkened(0.10), 6, 4, 8, 2))
+	zv.add_child(art_box)
+
+	var big_art := TextureRect.new()
+	if ResourceLoader.exists(ipath):
+		big_art.texture = load(ipath) as Texture2D
+	big_art.custom_minimum_size = Vector2(72, 72)
+	big_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	big_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	art_box.add_child(big_art)
+
+	# Cost row
+	var cost_pairs: Array = []
+	for ck in eff_cost.keys():
+		cost_pairs.append([String(ck), str(int(eff_cost[ck]))])
+	if not cost_pairs.is_empty():
+		var cr_big := _make_cost_row(cost_pairs, 16, 11, "+")
+		cr_big.alignment = BoxContainer.ALIGNMENT_CENTER
+		zv.add_child(cr_big)
+
+	# Compact stat/desc line
+	var stat_txt := ""
+	if is_t:
+		stat_txt = "DMG %d · RNG %d · CD %.2fs" % [int(info.get("dmg", 0)), int(info.get("range", 0)), float(info.get("cd", 1.0))]
+	else:
+		var ucnt := int(info.get("unit_counts", [1])[0])
+		stat_txt = "Units %d · HP %d · %s" % [ucnt, int(info.get("unit_hp", 0)), String(info.get("role", ""))]
+	var desc_s := String(info.get("desc", ""))
+	if desc_s != "":
+		stat_txt += "\n" + desc_s
+	var stat_l := Label.new()
+	stat_l.text = stat_txt
+	stat_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stat_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	stat_l.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stat_l.add_theme_font_size_override("font_size", 9)
+	stat_l.add_theme_color_override("font_color", UITheme.COL_INK_SOFT)
+	zv.add_child(stat_l)
+
+	# Hint + Recycle footer
+	var can_afford := run.can_pay_cost(eff_cost)
+	var hint_l := Label.new()
+	hint_l.text = "Click plot to Deploy / Merge" if can_afford else "Not enough ink!"
+	hint_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint_l.add_theme_font_size_override("font_size", 9)
+	hint_l.add_theme_color_override("font_color", base_c.darkened(0.28) if can_afford else UITheme.COL_RED)
+	zv.add_child(hint_l)
+
+	var rec_b := Button.new()
+	rec_b.text = "Recycle +1"
+	rec_b.custom_minimum_size = Vector2(0, 28)
+	rec_b.focus_mode = Control.FOCUS_NONE
+	if ResourceLoader.exists("res://assets_zine/symbols/s04_black.png"):
+		rec_b.icon = load("res://assets_zine/symbols/s04_black.png") as Texture2D
+	rec_b.add_theme_constant_override("icon_max_width", 15)
+	UITheme.style_button(rec_b, Color("#e2e8f0"), Color("#cbd5e1"), UITheme.COL_INK, UITheme.COL_INK, 8)
+	var rec_idx := selected_bench_idx
+	rec_b.pressed.connect(func() -> void:
+		run.recycle_bench_card(rec_idx, true)
+		_track_action("recycle_bench", "bench_%d" % rec_idx)
+		selected_bench_idx = -1
+		if _battlefield != null:
+			_battlefield.drag_bench_idx = -1
+		_refresh_all()
+	)
+	zv.add_child(rec_b)
+
+	_bench_zoom_card.visible = true
+	if selected_bench_idx != _last_zoom_bench_idx:
+		_last_zoom_bench_idx = selected_bench_idx
+		if _bench_zoom_tween != null and _bench_zoom_tween.is_valid():
+			_bench_zoom_tween.kill()
+		_bench_zoom_card.scale = Vector2(0.55, 0.55)
+		_bench_zoom_card.modulate = Color(1, 1, 1, 0.0)
+		_bench_zoom_card.offset_top = 40.0
+		_bench_zoom_card.offset_bottom = 282.0
+		_bench_zoom_tween = create_tween().set_parallel(true)
+		_bench_zoom_tween.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_bench_zoom_tween.tween_property(_bench_zoom_card, "scale", Vector2.ONE, 0.18)
+		_bench_zoom_tween.tween_property(_bench_zoom_card, "modulate:a", 1.0, 0.14)
+		_bench_zoom_tween.tween_property(_bench_zoom_card, "offset_top", -121.0, 0.18)
+		_bench_zoom_tween.tween_property(_bench_zoom_card, "offset_bottom", 121.0, 0.18)
 
 func _sync_recipes_button_blink(delta: float = 0.0) -> void:
 	if run == null or _btn_recipes == null:
@@ -2444,54 +2825,13 @@ func _ensure_wall_repair_ui() -> void:
 	if _wall_repair_box == null or (_wr_rep_btn != null and is_instance_valid(_wr_rep_btn)):
 		return
 	_clear_children(_wall_repair_box)
-	var wr_card := PanelContainer.new()
-	wr_card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	wr_card.custom_minimum_size = Vector2(158, 46)
-	wr_card.add_theme_stylebox_override("panel", UITheme.make_paper_card_3d(Color("#f7efe0"), UITheme.COL_INK, 8, 4, 8, 2))
-	_wall_repair_box.add_child(wr_card)
-
-	var wr_h := HBoxContainer.new()
-	wr_h.add_theme_constant_override("separation", 6)
-	wr_card.add_child(wr_h)
-	if ResourceLoader.exists("res://assets_zine/ui/ui_icon_brick.png"):
-		var brk := TextureRect.new()
-		brk.texture = load("res://assets_zine/ui/ui_icon_brick.png") as Texture2D
-		brk.custom_minimum_size = Vector2(22, 18)
-		brk.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		brk.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		wr_h.add_child(brk)
-
-	var wr_v := VBoxContainer.new()
-	wr_v.add_theme_constant_override("separation", 2)
-	wr_h.add_child(wr_v)
-
-	_wr_lbl = Label.new()
-	_wr_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_wr_lbl.add_theme_font_size_override("font_size", 10)
-	wr_v.add_child(_wr_lbl)
-
-	_wr_bar = ProgressBar.new()
-	_wr_bar.custom_minimum_size = Vector2(118, 11)
-	_wr_bar.min_value = 0.0
-	_wr_bar.show_percentage = false
-	var sb_bg := StyleBoxFlat.new()
-	sb_bg.bg_color = Color("#b8b2a6")
-	sb_bg.border_color = UITheme.COL_INK
-	sb_bg.set_border_width_all(2)
-	sb_bg.set_corner_radius_all(4)
-	_wr_bar_fill = StyleBoxFlat.new()
-	_wr_bar_fill.bg_color = Color("#e11d48").lerp(Color("#f59e0b"), 0.25)
-	_wr_bar_fill.set_corner_radius_all(3)
-	_wr_bar.add_theme_stylebox_override("background", sb_bg)
-	_wr_bar.add_theme_stylebox_override("fill", _wr_bar_fill)
-	wr_v.add_child(_wr_bar)
 
 	_wr_rep_btn = Button.new()
+	_wr_rep_btn.text = ""
 	_wr_rep_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_wr_rep_btn.custom_minimum_size = Vector2(112, 44)
-	_wr_rep_btn.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_wr_rep_btn.custom_minimum_size = Vector2(118, 52)
 	_wr_rep_btn.focus_mode = Control.FOCUS_NONE
-	_wr_rep_btn.add_theme_constant_override("icon_max_width", 18)
+	_wr_rep_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_wr_rep_btn.pressed.connect(func() -> void:
 		var wi := _get_active_wall_idx()
 		if wi < 0 or wi >= run.battle.walls.size():
@@ -2504,6 +2844,89 @@ func _ensure_wall_repair_ui() -> void:
 				_battlefield.queue_redraw()
 	)
 	_wall_repair_box.add_child(_wr_rep_btn)
+
+	var inner_v := VBoxContainer.new()
+	inner_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inner_v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	inner_v.offset_left = 6.0
+	inner_v.offset_right = -6.0
+	inner_v.offset_top = 5.0
+	inner_v.offset_bottom = -5.0
+	inner_v.alignment = BoxContainer.ALIGNMENT_CENTER
+	inner_v.add_theme_constant_override("separation", 3)
+	_wr_rep_btn.add_child(inner_v)
+
+	var top_h := HBoxContainer.new()
+	top_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_h.alignment = BoxContainer.ALIGNMENT_CENTER
+	top_h.add_theme_constant_override("separation", 3)
+	inner_v.add_child(top_h)
+
+	if ResourceLoader.exists("res://assets_zine/ui/ui_icon_brick.png"):
+		var brk := TextureRect.new()
+		brk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		brk.texture = load("res://assets_zine/ui/ui_icon_brick.png") as Texture2D
+		brk.custom_minimum_size = Vector2(14, 14)
+		brk.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		brk.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		top_h.add_child(brk)
+
+	_wr_lbl = Label.new()
+	_wr_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wr_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_wr_lbl.clip_text = true
+	_wr_lbl.add_theme_font_size_override("font_size", 9)
+	_wr_lbl.add_theme_color_override("font_color", UITheme.COL_INK)
+	top_h.add_child(_wr_lbl)
+
+	_wr_ink_icon = TextureRect.new()
+	_wr_ink_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wr_ink_icon.custom_minimum_size = Vector2(14, 14)
+	_wr_ink_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_wr_ink_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	top_h.add_child(_wr_ink_icon)
+
+	_wr_cost_lbl = Label.new()
+	_wr_cost_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wr_cost_lbl.add_theme_font_override("font", UITheme.get_display_font())
+	_wr_cost_lbl.add_theme_font_size_override("font_size", 10)
+	_wr_cost_lbl.add_theme_color_override("font_color", UITheme.COL_INK)
+	top_h.add_child(_wr_cost_lbl)
+
+	_wr_bar = ProgressBar.new()
+	_wr_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wr_bar.custom_minimum_size = Vector2(104, 8)
+	_wr_bar.min_value = 0.0
+	_wr_bar.show_percentage = false
+	var sb_bg := StyleBoxFlat.new()
+	sb_bg.bg_color = Color("#b8b2a6")
+	sb_bg.border_color = UITheme.COL_INK
+	sb_bg.set_border_width_all(1)
+	sb_bg.set_corner_radius_all(3)
+	_wr_bar_fill = StyleBoxFlat.new()
+	_wr_bar_fill.bg_color = Color("#e11d48").lerp(Color("#f59e0b"), 0.25)
+	_wr_bar_fill.set_corner_radius_all(2)
+	_wr_bar.add_theme_stylebox_override("background", sb_bg)
+	_wr_bar.add_theme_stylebox_override("fill", _wr_bar_fill)
+	inner_v.add_child(_wr_bar)
+
+	_wr_rep_all_btn = Button.new()
+	_wr_rep_all_btn.visible = false
+	_wr_rep_all_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_wr_rep_all_btn.custom_minimum_size = Vector2(46, 52)
+	_wr_rep_all_btn.focus_mode = Control.FOCUS_NONE
+	_wr_rep_all_btn.text = "All"
+	_wr_rep_all_btn.add_theme_font_size_override("font_size", 9)
+	UITheme.style_button(_wr_rep_all_btn, Color("#dcfce7"), Color("#bbf7d0"), UITheme.COL_INK, UITheme.COL_INK, 8)
+	_wr_rep_all_btn.pressed.connect(func() -> void:
+		var cnt := run.repair_all_damaged()
+		if cnt > 0:
+			_track_action("repair_all", "all", {"count": cnt})
+			_refresh_all()
+			if _battlefield != null:
+				_battlefield.queue_redraw()
+	)
+	_wall_repair_box.add_child(_wr_rep_all_btn)
 	_wr_styled_col = ""
 
 func _sync_wall_repair() -> void:
@@ -2516,47 +2939,82 @@ func _sync_wall_repair() -> void:
 	var w: Dictionary = run.battle.walls[wi]
 	var wall_col := String(w.get("color", "red"))
 	var col_def: Dictionary = GameData.COLORS.get(wall_col, {})
-	var col_short := String(col_def.get("short", "Red"))
 	var col_name := GameData.get_color_name(wall_col)
 	var col_hex := Color(String(col_def.get("hex", "#e11d48")))
 
-	_wr_lbl.text = "%s (%d/%d)" % [String(w["name"]), int(ceil(float(w["hp"]))), int(w["max_hp"])]
+	var short_nm := String(w["name"]).replace("Bastion", "Bast.").replace("Corner", "Crn.")
+	_wr_lbl.text = short_nm
 	_wr_bar.max_value = maxf(1.0, float(w["max_hp"]))
 	_wr_bar.value = float(w["hp"])
 	_wr_bar_fill.bg_color = col_hex.lerp(Color("#f59e0b"), 0.25)
 
+	var rep_cost := run.get_wall_repair_cost(wi)
 	if wall_col != _wr_styled_col:
 		_wr_styled_col = wall_col
-		_wr_rep_btn.text = "Repair -1"
 		var sym_p := _color_symbol_tex_path(wall_col)
-		_wr_rep_btn.icon = (load(sym_p) as Texture2D) if ResourceLoader.exists(sym_p) else null
-		_wr_rep_btn.add_theme_constant_override("icon_max_width", 20)
+		if _wr_ink_icon != null:
+			_wr_ink_icon.texture = (load(sym_p) as Texture2D) if ResourceLoader.exists(sym_p) else null
 		UITheme.style_button(
 			_wr_rep_btn,
 			col_hex.lerp(Color("#fffef9"), 0.78),
 			col_hex.lerp(Color("#fffef9"), 0.60),
 			UITheme.COL_INK,
 			UITheme.COL_INK,
-			11
+			9
 		)
 
 	var in_prog := bool(w.get("repair_in_progress", false))
-	var can_rep := run.battle.can_repair_wall(wi) and int(run.pigments.get(wall_col, 0)) >= 1
+	var can_rep := run.battle.can_repair_wall(wi) and int(run.pigments.get(wall_col, 0)) >= rep_cost
+	_wr_rep_btn.text = ""
+	_wr_rep_btn.icon = null
 	_wr_rep_btn.disabled = not can_rep
 	if in_prog:
 		var rpct_i := int(round(float(w.get("repair_pct", 0.0)) * 100.0))
-		_wr_rep_btn.text = "%d%%" % rpct_i
+		if _wr_cost_lbl != null:
+			_wr_cost_lbl.text = "%d%%" % rpct_i
 		_wr_rep_btn.tooltip_text = "Builders repairing %s (%d%% complete) · %d Builders active" % [String(w["name"]), rpct_i, run.battle.builders.size()]
 	else:
-		_wr_rep_btn.text = "Repair -1"
+		if _wr_cost_lbl != null:
+			_wr_cost_lbl.text = "-%d" % rep_cost
 		if not run.battle.can_repair_wall(wi):
-			_wr_rep_btn.tooltip_text = "%s is at full HP or Breach-Locked (click any wall to select)" % String(w["name"])
-		elif int(run.pigments.get(wall_col, 0)) < 1:
-			_wr_rep_btn.tooltip_text = "Need 1 %s Ink to repair %s" % [col_name, String(w["name"])]
-		elif run.phase == "PREP":
-			_wr_rep_btn.tooltip_text = "Instant Repair %s to 100%% (-1 %s Ink)" % [String(w["name"]), col_name]
+			_wr_rep_btn.tooltip_text = "%s (%d/%d) is at full HP or Breach-Locked (click any wall to select)" % [String(w["name"]), int(ceil(float(w["hp"]))), int(w["max_hp"])]
+		elif int(run.pigments.get(wall_col, 0)) < rep_cost:
+			_wr_rep_btn.tooltip_text = "Need %d %s Ink to repair %s (%d/%d)" % [rep_cost, col_name, String(w["name"]), int(ceil(float(w["hp"]))), int(w["max_hp"])]
+		elif run.phase != "COMBAT":
+			_wr_rep_btn.tooltip_text = "Instant Repair %s (%d/%d) to 100%% (-%d %s Ink)" % [String(w["name"]), int(ceil(float(w["hp"]))), int(w["max_hp"]), rep_cost, col_name]
 		else:
-			_wr_rep_btn.tooltip_text = "Dispatch Builders to repair %s (-1 %s Ink)" % [String(w["name"]), col_name]
+			_wr_rep_btn.tooltip_text = "Dispatch Builders to repair %s (%d/%d) (-%d %s Ink)" % [String(w["name"]), int(ceil(float(w["hp"]))), int(w["max_hp"]), rep_cost, col_name]
+
+	if _wr_rep_all_btn != null and is_instance_valid(_wr_rep_all_btn):
+		var rep_sum := run.get_repair_all_summary()
+		var tot_d := int(rep_sum["total_damaged"])
+		var aff_d := int(rep_sum["affordable_count"])
+		if run.phase != "COMBAT" and tot_d > 0:
+			_wr_rep_all_btn.visible = true
+			_wr_rep_all_btn.text = "All\n%d" % tot_d
+			_wr_rep_all_btn.disabled = aff_d <= 0
+			var parts: Array[String] = []
+			var cost_map: Dictionary = rep_sum["costs"]
+			for ck in cost_map.keys():
+				parts.append("%d %s" % [int(cost_map[ck]), GameData.get_color_name(String(ck))])
+			_wr_rep_all_btn.tooltip_text = "Repair all damaged walls & structures (%d/%d affordable · Total: %s)" % [aff_d, tot_d, ", ".join(parts)]
+		else:
+			_wr_rep_all_btn.visible = false
+
+	if _insp_rep_btn != null and is_instance_valid(_insp_rep_btn) and _insp_rep_pid != "":
+		var sd_i := run.battle.get_structure_data(_insp_rep_pid)
+		if not sd_i.is_empty():
+			var d_i: Dictionary = sd_i["data"]
+			if bool(d_i.get("repair_in_progress", false)):
+				var pct_i := int(round(float(d_i.get("repair_pct", 0.0)) * 100.0))
+				_insp_rep_btn.text = "%d%%" % pct_i
+				_insp_rep_btn.disabled = true
+			elif float(d_i.get("hp", 0.0)) >= float(d_i.get("max_hp", 1.0)) - 0.1:
+				_insp_rep_btn.visible = false
+			else:
+				var ci_i := run.get_structure_repair_cost(_insp_rep_pid)
+				_insp_rep_btn.text = "Repair -%d" % int(ci_i["qty"])
+				_insp_rep_btn.disabled = int(run.pigments.get(String(ci_i["color"]), 0)) < int(ci_i["qty"])
 
 func _rebuild_wall_repair() -> void:
 	_sync_wall_repair()
@@ -2586,7 +3044,8 @@ func _rebuild_paint_popover(pid: String) -> void:
 			var cb := Button.new()
 			cb.text = ""
 			cb.custom_minimum_size = Vector2(44, 44)
-			cb.tooltip_text = "%s (%d) — Paint Secondary (-1)" % [GameData.get_color_name(c_id), qty]
+			cb.disabled = qty < 2
+			cb.tooltip_text = ("%s (%d) — Paint Secondary (-2)" % [GameData.get_color_name(c_id), qty]) if qty >= 2 else ("Need 2 %s Ink to paint" % GameData.get_color_name(c_id))
 			cb.focus_mode = Control.FOCUS_NONE
 			UITheme.style_button(cb, chex.lerp(Color("#fffef9"), 0.72), chex.lerp(Color("#fffef9"), 0.42), chex.darkened(0.25), UITheme.COL_INK, 10)
 			var icon_tr := _make_color_icon_rect(c_id, 22)
@@ -2616,6 +3075,8 @@ func _rebuild_paint_popover(pid: String) -> void:
 				_track_action("paint_secondary", pid, {"color": c_id, "ok": ok_p})
 				_paint_mode_open = false
 				_paint_popover.visible = false
+				if ok_p and _battlefield != null:
+					_battlefield.selected_plot_id = ""
 				_refresh_all()
 			)
 			_paint_popover_grid.add_child(cb)
@@ -2627,38 +3088,307 @@ func _rebuild_paint_popover(pid: String) -> void:
 	_paint_popover.visible = true
 	call_deferred("_position_paint_popover")
 
+func _toggle_battle_tool(mode: String) -> void:
+	if _battlefield == null:
+		return
+	_battlefield.active_tool_mode = "" if _battlefield.active_tool_mode == mode else mode
+	if _battlefield.active_tool_mode != "":
+		selected_bench_idx = -1
+		_battlefield.drag_bench_idx = -1
+		_rebuild_bench_zoom_card()
+	_sync_tactical_toolbar()
+
+func _sync_tactical_toolbar() -> void:
+	if _battlefield == null or _tcol_btn == null:
+		return
+	var am := _battlefield.active_tool_mode
+	_battlefield.active_tool_color = _tactical_color
+	var cdef: Dictionary = GameData.COLORS.get(_tactical_color, {})
+	var chex := GameData.get_color_hex(_tactical_color)
+	_tcol_btn.text = String(cdef.get("short", _tactical_color))
+	UITheme.style_button(_tcol_btn, chex.lerp(Color("#fffef9"), 0.65), chex.lerp(Color("#fffef9"), 0.45), UITheme.COL_INK, UITheme.COL_INK, 6)
+	if _trap_tool_btn != null:
+		_trap_tool_btn.modulate = Color("#fde047") if am == "trap" else Color.WHITE
+		_trap_tool_btn.text = "Trap %d/12" % run.battle.outer_traps.size() if not run.battle.outer_traps.is_empty() else "Trap -2"
+	if _bar_tool_btn != null:
+		_bar_tool_btn.modulate = Color("#7dd3fc") if am == "barricade" else Color.WHITE
+		_bar_tool_btn.text = "Wall %d/8" % run.battle.outer_barricades.size() if not run.battle.outer_barricades.is_empty() else "Wall -3"
+	if _hc_tool_btn != null:
+		_hc_tool_btn.modulate = Color("#f9a8d4") if am == "hard_color" else Color.WHITE
+	if _diff_btn != null:
+		_diff_btn.text = run.difficulty
+	if _tac_pause_lbl != null:
+		_tac_pause_lbl.visible = paused and run.phase == "COMBAT"
+
+func _on_tool_tile_clicked(tool_mode: String, gx: int, gy: int, wpos: Vector2) -> void:
+	var ok := false
+	if tool_mode == "trap":
+		var tc := _tactical_color if GameData.CHROMATIC_COMMON.has(_tactical_color) else "red"
+		ok = run.buy_outer_trap(gx, gy, tc)
+	elif tool_mode == "barricade":
+		var bc := _tactical_color if GameData.CHROMATIC_COMMON.has(_tactical_color) else "sky_blue"
+		ok = run.buy_outer_barricade(gx, gy, bc)
+	elif tool_mode == "hard_color":
+		ok = run.hard_color_plot(gx, gy, _tactical_color)
+	if ok:
+		_track_action("tool_" + tool_mode, "%d,%d" % [gx, gy], {"color": _tactical_color})
+		_refresh_all()
+	else:
+		var reason := "Blocked!"
+		if run.status_log.contains("Need "):
+			reason = "Need Ink!"
+		elif run.status_log.contains("cap "):
+			reason = "Cap Reached!"
+		run.battle.effects.append({"kind": "dmg_num", "pos": wpos + Vector2(0.0, -18.0), "text": reason, "color": Color("#ef4444"), "timer": 0.72, "max_timer": 0.72})
+	_sync_tactical_toolbar()
+
+func _on_rally_requested(target_id: String, wpos: Vector2) -> void:
+	var ok := false
+	if target_id == "nami":
+		ok = run.battle.set_nami_rally(wpos)
+	else:
+		ok = run.battle.set_barracks_rally(target_id, wpos)
+	if ok:
+		run.status_log = "Rally flag moved on colored ground!"
+		if _battlefield != null and _battlefield.active_tool_mode == "rally":
+			_battlefield.active_tool_mode = ""
+		_track_action("set_rally", target_id, {"x": int(wpos.x), "y": int(wpos.y)})
+	else:
+		run.status_log = "Rally flags can ONLY be placed on colored ground tiles!"
+	_sync_tactical_toolbar()
+	_refresh_all()
+
+func _rebuild_coat_popover(pid: String) -> void:
+	if _paint_popover == null or _paint_popover_grid == null:
+		return
+	var bp := run.battle.get_barracks_plot(pid)
+	if bp.is_empty() or Dictionary(bp["barracks"]).is_empty():
+		return
+	var bd: Dictionary = bp["barracks"]
+	var bid := String(bd.get("barracks_id", ""))
+	var btier := String(GameData.BARRACKS.get(bid, {}).get("tier", "U"))
+	var unit_cnt := run.battle.get_barracks_unit_count(pid)
+	_clear_children(_paint_popover_grid)
+	var shown := 0
+	for cid in GameData.COLOR_ORDER:
+		var qty := int(run.pigments.get(cid, 0))
+		if qty <= 0 and not GameData.COMMON_COLORS.has(cid):
+			continue
+		shown += 1
+		var c_id := String(cid)
+		var cost := GameData.calc_coat_color_cost(btier, unit_cnt, c_id)
+		var chex := GameData.get_color_hex(c_id)
+		var cb := Button.new()
+		cb.text = ""
+		cb.custom_minimum_size = Vector2(46, 46)
+		cb.disabled = qty < cost
+		cb.tooltip_text = "Coat %s (%d units) · Cost: %d %s (have %d)" % [GameData.get_color_name(c_id), unit_cnt, cost, GameData.get_color_name(c_id), qty]
+		cb.focus_mode = Control.FOCUS_NONE
+		UITheme.style_button(cb, chex.lerp(Color("#fffef9"), 0.72), chex.lerp(Color("#fffef9"), 0.42), chex.darkened(0.25), UITheme.COL_INK, 10)
+		var icon_tr := _make_color_icon_rect(c_id, 22)
+		icon_tr.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+		icon_tr.offset_left = 8.0
+		icon_tr.offset_top = 4.0
+		icon_tr.offset_right = 30.0
+		icon_tr.offset_bottom = 26.0
+		cb.add_child(icon_tr)
+		var q_lbl := Label.new()
+		q_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		q_lbl.text = "-%d" % cost
+		q_lbl.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+		q_lbl.offset_left = -26.0
+		q_lbl.offset_top = -15.0
+		q_lbl.offset_right = -4.0
+		q_lbl.offset_bottom = -2.0
+		q_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		q_lbl.add_theme_font_override("font", UITheme.get_display_font())
+		q_lbl.add_theme_font_size_override("font_size", 10)
+		q_lbl.add_theme_color_override("font_color", UITheme.COL_INK)
+		q_lbl.add_theme_constant_override("outline_size", 3)
+		q_lbl.add_theme_color_override("font_outline_color", Color("#fffef9"))
+		cb.add_child(q_lbl)
+		cb.pressed.connect(func() -> void:
+			var ok_c := run.coat_barracks(pid, c_id)
+			_track_action("coat_barracks", pid, {"color": c_id, "cost": cost, "ok": ok_c})
+			_coat_mode_open = false
+			_paint_popover.visible = false
+			_refresh_all()
+		)
+		_paint_popover_grid.add_child(cb)
+	if shown == 0:
+		var none_l := Label.new()
+		none_l.text = "No ink available."
+		none_l.add_theme_font_size_override("font_size", 11)
+		_paint_popover_grid.add_child(none_l)
+	_paint_popover.visible = true
+	call_deferred("_position_paint_popover")
+
 func _rebuild_inspector() -> void:
 	_clear_children(_inspector_row)
+	_insp_rep_btn = null
+	_insp_rep_pid = ""
 	_rebuild_wall_repair()
+	_sync_tactical_toolbar()
 	_paint_anchor_btn = null
+	if _battlefield != null and _battlefield.selected_nami:
+		var nlbl := Label.new()
+		nlbl.text = "Nami (Lv.%d · HP %d/%d)" % [int(run.battle.nami.get("level", 1)), int(ceil(float(run.battle.nami.get("hp", 0.0)))), int(run.battle.nami.get("max_hp", 220.0))]
+		nlbl.add_theme_font_override("font", UITheme.get_display_font())
+		nlbl.add_theme_font_size_override("font_size", 12)
+		nlbl.add_theme_color_override("font_color", UITheme.COL_INK)
+		_inspector_row.add_child(nlbl)
+		var nr_btn := Button.new()
+		nr_btn.text = "Rally"
+		nr_btn.custom_minimum_size = Vector2(62, 30)
+		nr_btn.tooltip_text = "Click a colored tile (or quick RMB) to set Nami's Rally Flag"
+		UITheme.style_button(nr_btn, Color("#ffe4e6") if _battlefield.active_tool_mode != "rally" else Color("#fde047"), Color("#fecdd3"), UITheme.COL_INK, UITheme.COL_INK, 10)
+		nr_btn.pressed.connect(func() -> void: _toggle_battle_tool("rally"))
+		_inspector_row.add_child(nr_btn)
+		var nclose := Button.new()
+		nclose.text = "×"
+		nclose.custom_minimum_size = Vector2(24, 24)
+		UITheme.style_image_button(nclose)
+		nclose.pressed.connect(func() -> void:
+			_battlefield.selected_nami = false
+			_battlefield.active_tool_mode = ""
+			_refresh_all()
+		)
+		_inspector_row.add_child(nclose)
+		if _inspector_wrap != null: _inspector_wrap.visible = true
+		if _inspector_panel != null:
+			_inspector_panel.visible = true
+			_inspector_panel.reset_size()
+		return
 	var pid := _battlefield.selected_plot_id
 	if pid != "":
 		var tp := run.battle.get_tower_plot(pid)
 		if not tp.is_empty() and not tp["tower"].is_empty():
 			var tw: Dictionary = tp["tower"]
-			var tdef: Dictionary = GameData.TOWERS[tw["tower_id"]]
+			var tid_str := String(tw["tower_id"])
+			var tdef: Dictionary = GameData.TOWERS[tid_str]
+			var tcol := GameData.get_color_hex(String(tw.get("primary_color", "red")))
+			var tbadge := PanelContainer.new()
+			tbadge.custom_minimum_size = Vector2(30, 30)
+			tbadge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			tbadge.add_theme_stylebox_override("panel", UITheme.make_paper_card_3d(tcol.lerp(Color("#fffef9"), 0.72), tcol.darkened(0.2), 2, 2, 6, 1))
+			var tic := TextureRect.new()
+			var tpath := "res://assets_zine/towers/%s.png" % ("t12_prism" if tid_str == "t12b_mini_prism" else tid_str)
+			if ResourceLoader.exists(tpath):
+				tic.texture = load(tpath) as Texture2D
+			tic.custom_minimum_size = Vector2(24, 24)
+			tic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			tbadge.add_child(tic)
+			_inspector_row.add_child(tbadge)
+
 			var lbl := Label.new()
+			var t_hp_i := float(tw.get("hp", 140.0))
+			var t_max_i := float(tw.get("max_hp", 140.0))
+			var t_in_rep := bool(tw.get("repair_in_progress", false))
 			lbl.text = "%s ★%d" % [String(tdef["name"]), int(tw["star"])]
-			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-			lbl.custom_minimum_size = Vector2(0, 0)
+			lbl.add_theme_font_override("font", UITheme.get_display_font())
+			lbl.add_theme_font_size_override("font_size", 12)
+			lbl.add_theme_color_override("font_color", UITheme.COL_INK)
 			_inspector_row.add_child(lbl)
+
+			if t_hp_i < t_max_i - 0.1 or t_in_rep:
+				var thp_lbl := Label.new()
+				thp_lbl.text = "(%d/%d)" % [int(ceil(t_hp_i)), int(t_max_i)]
+				thp_lbl.add_theme_font_size_override("font_size", 11)
+				thp_lbl.add_theme_color_override("font_color", Color("#d97706") if t_in_rep else UITheme.COL_RED)
+				_inspector_row.add_child(thp_lbl)
+
+				var t_cost := run.get_structure_repair_cost(pid)
+				var t_rcol := String(t_cost["color"])
+				var t_rqty := int(t_cost["qty"])
+				var t_rbtn := Button.new()
+				t_rbtn.custom_minimum_size = Vector2(0, 30)
+				t_rbtn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				t_rbtn.add_theme_constant_override("icon_max_width", 16)
+				var t_symp := _color_symbol_tex_path(t_rcol)
+				if ResourceLoader.exists(t_symp):
+					t_rbtn.icon = load(t_symp) as Texture2D
+				var t_hex := GameData.get_color_hex(t_rcol)
+				UITheme.style_button(t_rbtn, t_hex.lerp(Color("#fffef9"), 0.78), t_hex.lerp(Color("#fffef9"), 0.60), UITheme.COL_INK, UITheme.COL_INK, 11)
+				if t_in_rep:
+					t_rbtn.text = "%d%%" % int(round(float(tw.get("repair_pct", 0.0)) * 100.0))
+					t_rbtn.disabled = true
+					t_rbtn.tooltip_text = "Builders repairing this Tower"
+				else:
+					t_rbtn.text = "Repair -%d" % t_rqty
+					t_rbtn.disabled = int(run.pigments.get(t_rcol, 0)) < t_rqty
+					t_rbtn.tooltip_text = "Repair Tower (-%d %s Ink)" % [t_rqty, GameData.get_color_name(t_rcol)]
+				t_rbtn.pressed.connect(func() -> void:
+					if run.repair_structure(pid):
+						_track_action("repair_structure", pid, {"color": t_rcol, "qty": t_rqty})
+						_refresh_all()
+				)
+				_inspector_row.add_child(t_rbtn)
+				_insp_rep_btn = t_rbtn
+				_insp_rep_pid = pid
+
+			var sec_col := String(tw.get("secondary_color", ""))
+			if sec_col != "":
+				var pl_l := Label.new()
+				pl_l.text = "+"
+				pl_l.add_theme_font_override("font", UITheme.get_display_font())
+				pl_l.add_theme_font_size_override("font_size", 12)
+				_inspector_row.add_child(pl_l)
+				_inspector_row.add_child(_make_color_icon_rect(sec_col, 18))
 
 			var paint_btn := Button.new()
 			paint_btn.text = "Paint"
-			paint_btn.tooltip_text = "Choose Secondary Color"
-			paint_btn.custom_minimum_size = Vector2(82, 36)
+			paint_btn.tooltip_text = "Paint Secondary Color (-2 Ink)"
+			paint_btn.custom_minimum_size = Vector2(76, 30)
 			paint_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			paint_btn.add_theme_constant_override("icon_max_width", 18)
-			if ResourceLoader.exists("res://assets_zine/symbols/s20_palette.png"):
-				paint_btn.icon = load("res://assets_zine/symbols/s20_palette.png") as Texture2D
-			UITheme.style_button(paint_btn, Color("#ffedd5"), Color("#fed7aa"))
+			if ResourceLoader.exists("res://assets_zine/symbols/s14_palette.png"):
+				paint_btn.icon = load("res://assets_zine/symbols/s14_palette.png") as Texture2D
+			UITheme.style_button(paint_btn, Color("#ffedd5"), Color("#fed7aa"), UITheme.COL_INK, UITheme.COL_INK, 11)
 			paint_btn.pressed.connect(func() -> void:
+				_coat_mode_open = false
 				_paint_mode_open = not _paint_mode_open
 				_refresh_all()
 			)
 			_inspector_row.add_child(paint_btn)
 			_paint_anchor_btn = paint_btn
+
+			var tm_t := Button.new()
+			var cur_tm_t := String(tp.get("target_mode", "nearest"))
+			tm_t.text = "Threat" if cur_tm_t == "threat" else "Nearest"
+			tm_t.tooltip_text = "Toggle Target Priority: Nearest / Highest Threat"
+			tm_t.custom_minimum_size = Vector2(64, 30)
+			tm_t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			UITheme.style_button(tm_t, Color("#fde68a") if cur_tm_t == "threat" else Color("#e2e8f0"), Color("#fcd34d"), UITheme.COL_INK, UITheme.COL_INK, 10)
+			tm_t.pressed.connect(func() -> void:
+				var nxt_m := run.battle.toggle_target_mode(pid)
+				_track_action("target_mode", pid, {"mode": nxt_m})
+				_refresh_all()
+			)
+			_inspector_row.add_child(tm_t)
+
+			var close_t := Button.new()
+			close_t.text = "×"
+			close_t.custom_minimum_size = Vector2(24, 24)
+			close_t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			close_t.focus_mode = Control.FOCUS_NONE
+			UITheme.style_image_button(close_t)
+			close_t.add_theme_font_size_override("font_size", 16)
+			close_t.add_theme_color_override("font_color", UITheme.COL_INK_SOFT)
+			close_t.add_theme_color_override("font_hover_color", UITheme.COL_RED)
+			close_t.pressed.connect(func() -> void:
+				_paint_mode_open = false
+				if _battlefield != null:
+					_battlefield.selected_plot_id = ""
+				_refresh_all()
+			)
+			_inspector_row.add_child(close_t)
+
+			if _inspector_wrap != null:
+				_inspector_wrap.visible = true
+			if _inspector_panel != null:
+				_inspector_panel.visible = true
+				_inspector_panel.reset_size()
 
 			if _paint_mode_open:
 				_rebuild_paint_popover(pid)
@@ -2671,14 +3401,71 @@ func _rebuild_inspector() -> void:
 			if _paint_popover != null:
 				_paint_popover.visible = false
 			var bd: Dictionary = bp["barracks"]
-			var bdef: Dictionary = GameData.BARRACKS[bd["barracks_id"]]
+			var bid_str := String(bd["barracks_id"])
+			var bdef: Dictionary = GameData.BARRACKS[bid_str]
+			var bbadge := PanelContainer.new()
+			bbadge.custom_minimum_size = Vector2(30, 30)
+			bbadge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			bbadge.add_theme_stylebox_override("panel", UITheme.make_paper_card_3d(Color("#fef3c7"), UITheme.COL_INK, 2, 2, 6, 1))
+			var bic := TextureRect.new()
+			var bpath := "res://assets_zine/barracks/%s.png" % bid_str
+			if ResourceLoader.exists(bpath):
+				bic.texture = load(bpath) as Texture2D
+			bic.custom_minimum_size = Vector2(24, 24)
+			bic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			bic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			bbadge.add_child(bic)
+			_inspector_row.add_child(bbadge)
+
 			var blbl := Label.new()
-			blbl.text = "%s ★%d (%d Skill)" % [String(bdef["name"]), int(bd["star"]), bd["skills"].size()]
+			var b_hp_i := float(bd.get("hp", 150.0))
+			var b_max_i := float(bd.get("max_hp", 150.0))
+			var b_in_rep := bool(bd.get("repair_in_progress", false))
+			blbl.text = "%s ★%d · %d Skill" % [String(bdef["name"]), int(bd["star"]), bd["skills"].size()]
+			blbl.add_theme_font_override("font", UITheme.get_display_font())
+			blbl.add_theme_font_size_override("font_size", 12)
+			blbl.add_theme_color_override("font_color", UITheme.COL_INK)
 			_inspector_row.add_child(blbl)
+			if b_hp_i < b_max_i - 0.1 or b_in_rep:
+				var bhp_lbl := Label.new()
+				bhp_lbl.text = "(%d/%d)" % [int(ceil(b_hp_i)), int(b_max_i)]
+				bhp_lbl.add_theme_font_size_override("font_size", 11)
+				bhp_lbl.add_theme_color_override("font_color", Color("#d97706") if b_in_rep else UITheme.COL_RED)
+				_inspector_row.add_child(bhp_lbl)
+
+				var b_cost := run.get_structure_repair_cost(pid)
+				var b_rcol := String(b_cost["color"])
+				var b_rqty := int(b_cost["qty"])
+				var b_rbtn := Button.new()
+				b_rbtn.custom_minimum_size = Vector2(0, 30)
+				b_rbtn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				b_rbtn.add_theme_constant_override("icon_max_width", 16)
+				var b_symp := _color_symbol_tex_path(b_rcol)
+				if ResourceLoader.exists(b_symp):
+					b_rbtn.icon = load(b_symp) as Texture2D
+				var b_hex := GameData.get_color_hex(b_rcol)
+				UITheme.style_button(b_rbtn, b_hex.lerp(Color("#fffef9"), 0.78), b_hex.lerp(Color("#fffef9"), 0.60), UITheme.COL_INK, UITheme.COL_INK, 11)
+				if b_in_rep:
+					b_rbtn.text = "%d%%" % int(round(float(bd.get("repair_pct", 0.0)) * 100.0))
+					b_rbtn.disabled = true
+					b_rbtn.tooltip_text = "Builders repairing this Barracks"
+				else:
+					b_rbtn.text = "Repair -%d" % b_rqty
+					b_rbtn.disabled = int(run.pigments.get(b_rcol, 0)) < b_rqty
+					b_rbtn.tooltip_text = "Repair Barracks (-%d %s Ink)" % [b_rqty, GameData.get_color_name(b_rcol)]
+				b_rbtn.pressed.connect(func() -> void:
+					if run.repair_structure(pid):
+						_track_action("repair_structure", pid, {"color": b_rcol, "qty": b_rqty})
+						_refresh_all()
+				)
+				_inspector_row.add_child(b_rbtn)
+				_insp_rep_btn = b_rbtn
+				_insp_rep_pid = pid
 			if int(bd["star"]) < 3:
 				var up_b := Button.new()
 				up_b.text = "Upgrade ★"
-				UITheme.style_button(up_b, Color("#fef08a"), Color("#fde047"))
+				up_b.custom_minimum_size = Vector2(0, 30)
+				UITheme.style_button(up_b, Color("#fef08a"), Color("#fde047"), UITheme.COL_INK, UITheme.COL_INK, 11)
 				up_b.pressed.connect(func() -> void:
 					var ok_u := run.upgrade_barracks_with_pigments(pid)
 					_track_action("upgrade_barracks", pid, {"ok": ok_u})
@@ -2688,14 +3475,82 @@ func _rebuild_inspector() -> void:
 			if int(bd["star"]) >= 1:
 				var rr_b := Button.new()
 				rr_b.text = "Roll Skill"
-				UITheme.style_button(rr_b)
+				rr_b.custom_minimum_size = Vector2(0, 30)
+				UITheme.style_button(rr_b, UITheme.COL_CARD, Color("#fef3c7"), UITheme.COL_INK, UITheme.COL_INK, 11)
 				rr_b.pressed.connect(func() -> void:
 					var ok_rr := run.reroll_barracks_skill(pid)
 					_track_action("reroll_barracks_skill", pid, {"ok": ok_rr})
 					_refresh_all()
 				)
 				_inspector_row.add_child(rr_b)
+
+			var rally_b := Button.new()
+			rally_b.text = "Rally"
+			rally_b.tooltip_text = "Click a colored tile (or quick RMB) to set squad Rally Flag"
+			rally_b.custom_minimum_size = Vector2(54, 30)
+			UITheme.style_button(rally_b, Color("#dcfce7") if _battlefield.active_tool_mode != "rally" else Color("#fde047"), Color("#bbf7d0"), UITheme.COL_INK, UITheme.COL_INK, 10)
+			rally_b.pressed.connect(func() -> void: _toggle_battle_tool("rally"))
+			_inspector_row.add_child(rally_b)
+
+			var tm_b := Button.new()
+			var cur_tm_b := String(bp.get("target_mode", "nearest"))
+			tm_b.text = "Threat" if cur_tm_b == "threat" else "Nearest"
+			tm_b.tooltip_text = "Toggle Target Priority: Nearest / Highest Threat"
+			tm_b.custom_minimum_size = Vector2(60, 30)
+			UITheme.style_button(tm_b, Color("#fde68a") if cur_tm_b == "threat" else Color("#e2e8f0"), Color("#fcd34d"), UITheme.COL_INK, UITheme.COL_INK, 10)
+			tm_b.pressed.connect(func() -> void:
+				var nxt_mb := run.battle.toggle_target_mode(pid)
+				_track_action("target_mode", pid, {"mode": nxt_mb})
+				_refresh_all()
+			)
+			_inspector_row.add_child(tm_b)
+
+			var coat_b := Button.new()
+			var cur_coat := String(bd.get("coat_color", ""))
+			coat_b.text = "Coat" if cur_coat == "" else GameData.get_color_name(cur_coat)
+			coat_b.tooltip_text = "Coat squad in Ink for corruption immunity + buffs (cleared end of wave)"
+			coat_b.custom_minimum_size = Vector2(56, 30)
+			var coat_bg := GameData.get_color_hex(cur_coat).lerp(Color("#fffef9"), 0.55) if cur_coat != "" else Color("#fce7f3")
+			UITheme.style_button(coat_b, coat_bg, coat_bg.lightened(0.08), UITheme.COL_INK, UITheme.COL_INK, 10)
+			coat_b.pressed.connect(func() -> void:
+				_paint_mode_open = false
+				_coat_mode_open = not _coat_mode_open
+				_refresh_all()
+			)
+			_inspector_row.add_child(coat_b)
+			_paint_anchor_btn = coat_b
+
+			var close_b := Button.new()
+			close_b.text = "×"
+			close_b.custom_minimum_size = Vector2(24, 24)
+			close_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			close_b.focus_mode = Control.FOCUS_NONE
+			UITheme.style_image_button(close_b)
+			close_b.add_theme_font_size_override("font_size", 16)
+			close_b.add_theme_color_override("font_color", UITheme.COL_INK_SOFT)
+			close_b.add_theme_color_override("font_hover_color", UITheme.COL_RED)
+			close_b.pressed.connect(func() -> void:
+				_paint_mode_open = false
+				if _battlefield != null:
+					_battlefield.selected_plot_id = ""
+				_refresh_all()
+			)
+			_inspector_row.add_child(close_b)
+
+			if _inspector_wrap != null:
+				_inspector_wrap.visible = true
+			if _inspector_panel != null:
+				_inspector_panel.visible = true
+				_inspector_panel.reset_size()
+			if _coat_mode_open:
+				_rebuild_coat_popover(pid)
+			elif _paint_popover != null:
+				_paint_popover.visible = false
 			return
+	if _inspector_wrap != null:
+		_inspector_wrap.visible = false
+	if _inspector_panel != null:
+		_inspector_panel.visible = false
 	if _paint_popover != null:
 		_paint_popover.visible = false
 
@@ -2740,10 +3595,15 @@ func _restart_run(seed_val: int = 0, log_dir: String = "res://logs", force_log: 
 	_swap_pick_a = -1
 	_swap_mode = false
 	_paint_mode_open = false
+	_coat_mode_open = false
+	_tactical_color = "red"
 	_deck_open = false
 	_last_draft_sig = ""
 	_recipes_alert = false
 	_last_status_logged = ""
+	_last_zoom_bench_idx = -1
+	if _bench_zoom_card != null:
+		_bench_zoom_card.visible = false
 	if _paint_popover != null:
 		_paint_popover.visible = false
 	if _deck_dialog != null:
@@ -2760,6 +3620,8 @@ func _restart_run(seed_val: int = 0, log_dir: String = "res://logs", force_log: 
 		_battlefield.run_state = run
 		_battlefield.selected_plot_id = ""
 		_battlefield.selected_wall_idx = 10
+		_battlefield.selected_nami = false
+		_battlefield.active_tool_mode = ""
 		_battlefield._dragging_plot_id = ""
 		_battlefield.drag_bench_idx = -1
 		_battlefield.motion_paused = false
@@ -2785,7 +3647,22 @@ func _restart_run(seed_val: int = 0, log_dir: String = "res://logs", force_log: 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_F9 and DevFeedbackCollector.is_dev_enabled():
+		if event.keycode == KEY_SPACE and not _fb_open and not _deck_open:
+			if run != null and (run.phase == "COMBAT" or run.phase == "PREP"):
+				paused = not paused
+				if _battlefield != null:
+					_battlefield.motion_paused = paused
+				if _pause_btn != null:
+					var ip_s := "res://assets_zine/ui/ui_icon_play.png" if paused else "res://assets_zine/ui/ui_icon_pause.png"
+					if ResourceLoader.exists(ip_s):
+						_pause_btn.icon = load(ip_s) as Texture2D
+					_pause_btn.modulate = Color("#bbf7d0") if paused else Color.WHITE
+					_pause_btn.tooltip_text = "Resume (Space)" if paused else "Pause (Space)"
+				if _tac_pause_lbl != null:
+					_tac_pause_lbl.visible = paused and run.phase == "COMBAT"
+				_track_action("toggle_pause", "space_key", {"paused": paused})
+				get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_F9 and DevFeedbackCollector.is_dev_enabled():
 			if _fb_open:
 				_close_feedback_modal()
 			else:
@@ -2801,10 +3678,15 @@ func _unhandled_input(event: InputEvent) -> void:
 				if _reel_board != null:
 					_reel_board.props_visible = not _draft_overlay.visible
 				get_viewport().set_input_as_handled()
-			elif _paint_mode_open:
+			elif _paint_mode_open or _coat_mode_open:
 				_paint_mode_open = false
+				_coat_mode_open = false
 				if _paint_popover != null:
 					_paint_popover.visible = false
+				get_viewport().set_input_as_handled()
+			elif _battlefield != null and _battlefield.active_tool_mode != "":
+				_battlefield.active_tool_mode = ""
+				_sync_tactical_toolbar()
 				get_viewport().set_input_as_handled()
 			elif selected_bench_idx >= 0 or _swap_mode:
 				selected_bench_idx = -1

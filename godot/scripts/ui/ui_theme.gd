@@ -320,4 +320,50 @@ static func build_theme() -> Theme:
 	t.set_color("font_outline_color", "TooltipLabel", Color(0, 0, 0, 0))
 	t.set_font("font", "TooltipLabel", bf)
 	t.set_font_size("font_size", "TooltipLabel", 11)
+
+	# Storybook Parchment & Wood ScrollBars (VScrollBar & HScrollBar)
+	var empty_arrow := PlaceholderTexture2D.new()
+	empty_arrow.size = Vector2(0, 0)
+
+	var v_track := StyleBoxFlat.new()
+	v_track.bg_color = Color("#e6dac1")
+	v_track.border_color = Color("#a69072")
+	v_track.set_border_width_all(1)
+	v_track.set_corner_radius_all(5)
+	v_track.content_margin_left = 4
+	v_track.content_margin_right = 4
+	v_track.content_margin_top = 2
+	v_track.content_margin_bottom = 2
+
+	var h_track := StyleBoxFlat.new()
+	h_track.bg_color = Color("#e6dac1")
+	h_track.border_color = Color("#a69072")
+	h_track.set_border_width_all(1)
+	h_track.set_corner_radius_all(5)
+	h_track.content_margin_left = 2
+	h_track.content_margin_right = 2
+	h_track.content_margin_top = 4
+	h_track.content_margin_bottom = 4
+
+	var sb_grab := StyleBoxFlat.new()
+	sb_grab.bg_color = Color("#c0955c")
+	sb_grab.border_color = COL_INK
+	sb_grab.set_border_width_all(1)
+	sb_grab.set_corner_radius_all(5)
+
+	var sb_grab_hi := sb_grab.duplicate() as StyleBoxFlat
+	sb_grab_hi.bg_color = Color("#d8ac6e")
+
+	var sb_grab_pr := sb_grab.duplicate() as StyleBoxFlat
+	sb_grab_pr.bg_color = Color("#9b703d")
+
+	for sb_type in ["VScrollBar", "HScrollBar"]:
+		t.set_stylebox("scroll", sb_type, v_track if sb_type == "VScrollBar" else h_track)
+		t.set_stylebox("scroll_focus", sb_type, v_track if sb_type == "VScrollBar" else h_track)
+		t.set_stylebox("grabber", sb_type, sb_grab)
+		t.set_stylebox("grabber_highlight", sb_type, sb_grab_hi)
+		t.set_stylebox("grabber_pressed", sb_type, sb_grab_pr)
+		for icon_k in ["increment", "increment_highlight", "increment_pressed", "decrement", "decrement_highlight", "decrement_pressed"]:
+			t.set_icon(icon_k, sb_type, empty_arrow)
+
 	return t

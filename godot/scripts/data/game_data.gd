@@ -33,11 +33,11 @@ const COLORS := {
 }
 
 const RECIPES := {
-	"orange": {"out_color": "orange", "inputs": {"red": 2, "yellow": 2}, "out_qty": 3, "rate": 0.90, "tier": "U", "random_4th": false},
-	"green": {"out_color": "green", "inputs": {"yellow": 2, "sky_blue": 2}, "out_qty": 3, "rate": 0.90, "tier": "U", "random_4th": false},
-	"purple": {"out_color": "purple", "inputs": {"sky_blue": 2, "red": 2}, "out_qty": 3, "rate": 0.90, "tier": "U", "random_4th": false},
+	"orange": {"out_color": "orange", "inputs": {"red": 3, "yellow": 3}, "out_qty": 2, "rate": 0.90, "tier": "U", "random_4th": false},
+	"green": {"out_color": "green", "inputs": {"yellow": 3, "sky_blue": 3}, "out_qty": 2, "rate": 0.90, "tier": "U", "random_4th": false},
+	"purple": {"out_color": "purple", "inputs": {"sky_blue": 3, "red": 3}, "out_qty": 2, "rate": 0.90, "tier": "U", "random_4th": false},
 	"brown": {"out_color": "brown", "inputs": {"orange": 2, "black": 2}, "out_qty": 2, "rate": 0.80, "tier": "R", "random_4th": false},
-	"turquoise": {"out_color": "turquoise", "inputs": {"green": 2, "sky_blue": 2}, "out_qty": 2, "rate": 0.80, "tier": "R", "random_4th": false},
+	"turquoise": {"out_color": "turquoise", "inputs": {"green": 2, "sky_blue": 3}, "out_qty": 2, "rate": 0.80, "tier": "R", "random_4th": false},
 	"magenta": {"out_color": "magenta", "inputs": {"orange": 2, "purple": 2}, "out_qty": 2, "rate": 0.75, "tier": "R", "random_4th": false},
 	"prism": {"out_color": "prism", "inputs": {"brown": 1, "turquoise": 1, "magenta": 1}, "out_qty": 1, "rate": 0.85, "tier": "RAINBOW", "random_4th": true},
 }
@@ -71,12 +71,12 @@ const SYMBOLS := {
 	"s03_sky_blue": {"code": "S03", "name": "Blue Ink", "lbal": "coin", "rarity": "C", "group": "swatch", "color": "sky_blue", "desc": "+1 Blue. Used for Green / Purple / Turquoise."},
 	"s04_black": {"code": "S04", "name": "Black Ink", "lbal": "coin", "rarity": "C", "group": "swatch", "color": "black", "desc": "+1 Black. Adj. to color: Black/Brown towers shred +5% armor."},
 	"s05_white": {"code": "S05", "name": "White Ink", "lbal": "coin", "rarity": "C", "group": "swatch", "color": "white", "desc": "+1 White. Adj. to color: walls gain 5% max HP shield next wave."},
-	"s06_orange": {"code": "S06", "name": "Orange Ink", "lbal": "farmer", "rarity": "U", "group": "swatch", "color": "orange", "desc": "x2 adj. Red & Yellow. Orange towers +10% AoE next wave."},
-	"s07_green": {"code": "S07", "name": "Green Ink", "lbal": "farmer", "rarity": "U", "group": "swatch", "color": "green", "desc": "x2 adj. Yellow & Blue. Green zones last +1.5s."},
-	"s08_purple": {"code": "S08", "name": "Purple Ink", "lbal": "farmer", "rarity": "U", "group": "swatch", "color": "purple", "desc": "x2 adj. Blue & Red. Purple towers +1 chain target."},
-	"s09_brown": {"code": "S09", "name": "Brown Ink", "lbal": "sun", "rarity": "R", "group": "swatch", "color": "brown", "desc": "x2 adj. Red/Yel/Org. Brown shred lasts +20%."},
-	"s10_turquoise": {"code": "S10", "name": "Teal Ink", "lbal": "sun", "rarity": "R", "group": "swatch", "color": "turquoise", "desc": "x2 adj. Yel/Blue/Grn. Teal freeze lasts +0.6s."},
-	"s11_magenta": {"code": "S11", "name": "Magenta Ink", "lbal": "sun", "rarity": "R", "group": "swatch", "color": "magenta", "desc": "x2 adj. Red/Blue/Prp. Magenta orbs +15% radius."},
+	"s06_orange": {"code": "S06", "name": "Orange Ink", "lbal": "farmer", "rarity": "U", "group": "swatch", "color": "orange", "desc": "+1 Orange. x2 adj. Red & Yellow. Orange towers +10% AoE next wave."},
+	"s07_green": {"code": "S07", "name": "Green Ink", "lbal": "farmer", "rarity": "U", "group": "swatch", "color": "green", "desc": "+1 Green. x2 adj. Yellow & Blue. Green zones last +1.5s."},
+	"s08_purple": {"code": "S08", "name": "Purple Ink", "lbal": "farmer", "rarity": "U", "group": "swatch", "color": "purple", "desc": "+1 Purple. x2 adj. Blue & Red. Purple towers +1 chain target."},
+	"s09_brown": {"code": "S09", "name": "Brown Ink", "lbal": "sun", "rarity": "R", "group": "swatch", "color": "brown", "desc": "+1 Brown. x2 adj. Red/Yel/Org. Brown shred lasts +20%."},
+	"s10_turquoise": {"code": "S10", "name": "Teal Ink", "lbal": "sun", "rarity": "R", "group": "swatch", "color": "turquoise", "desc": "+1 Teal. x2 adj. Yel/Blue/Grn. Teal freeze lasts +0.6s."},
+	"s11_magenta": {"code": "S11", "name": "Magenta Ink", "lbal": "sun", "rarity": "R", "group": "swatch", "color": "magenta", "desc": "+1 Magenta. x2 adj. Red/Blue/Prp. Magenta orbs +15% radius."},
 	"s12_prism": {"code": "S12", "name": "Prism Ink", "lbal": "void_creature", "rarity": "RAINBOW", "group": "swatch", "color": "prism", "desc": "+1 lowest ink per adj. Rare swatch. Buffs Prism Tower."},
 	# 31 Familiar Real-World Objects, Art Tools, Bags & Animals
 	"s13_painter": {"code": "S13", "name": "Painter", "lbal": "chef", "rarity": "C", "group": "human", "desc": "Reads 8 adjacent swatches to drop a mixing recipe."},
@@ -154,14 +154,14 @@ const RELICS := {
 }
 
 const TOWERS := {
-	"t01_red": {"code": "T01", "name": "Red Arrow Tower", "color": "red", "tier": "C", "cost": {"red": 2}, "dmg": 18.0, "range": 240.0, "cd": 0.95, "proj_speed": 430.0, "draftable": true, "desc": "Chance to deal true damage ignoring armor."},
-	"t02_yellow": {"code": "T02", "name": "Yellow Bell Tower", "color": "yellow", "tier": "C", "cost": {"yellow": 2}, "dmg": 15.0, "range": 225.0, "cd": 0.90, "proj_speed": 400.0, "draftable": true, "desc": "Chance to haste adjacent allied towers."},
-	"t03_sky_blue": {"code": "T03", "name": "Blue Rain Tower", "color": "sky_blue", "tier": "C", "cost": {"sky_blue": 2}, "dmg": 15.0, "range": 230.0, "cd": 0.95, "proj_speed": 390.0, "draftable": true, "desc": "Chance to slow enemy move & attack speed."},
+	"t01_red": {"code": "T01", "name": "Red Arrow Tower", "color": "red", "tier": "C", "cost": {"red": 3}, "dmg": 18.0, "range": 240.0, "cd": 0.95, "proj_speed": 430.0, "draftable": true, "desc": "Chance to deal true damage ignoring armor."},
+	"t02_yellow": {"code": "T02", "name": "Yellow Bell Tower", "color": "yellow", "tier": "C", "cost": {"yellow": 3}, "dmg": 15.0, "range": 225.0, "cd": 0.90, "proj_speed": 400.0, "draftable": true, "desc": "Chance to haste adjacent allied towers."},
+	"t03_sky_blue": {"code": "T03", "name": "Blue Rain Tower", "color": "sky_blue", "tier": "C", "cost": {"sky_blue": 3}, "dmg": 15.0, "range": 230.0, "cd": 0.95, "proj_speed": 390.0, "draftable": true, "desc": "Chance to slow enemy move & attack speed."},
 	"t04_black": {"code": "T04", "name": "Black Ink Tower", "color": "black", "tier": "C", "cost": {"black": 2}, "dmg": 17.0, "range": 225.0, "cd": 1.00, "proj_speed": 380.0, "draftable": true, "desc": "Ink bolts temporarily shred target armor."},
 	"t05_white": {"code": "T05", "name": "White Quill Tower", "color": "white", "tier": "C", "cost": {"white": 2}, "dmg": 16.0, "range": 260.0, "cd": 1.05, "proj_speed": 490.0, "draftable": true, "desc": "Piercing bolts hit up to 3 foes (100% -> 70% -> 49%)."},
-	"t06_orange": {"code": "T06", "name": "Orange Cannon", "color": "orange", "tier": "U", "cost": {"orange": 2, "red": 1}, "dmg": 29.0, "range": 245.0, "cd": 1.45, "proj_speed": 330.0, "draftable": true, "desc": "Mid-range mortar with AoE splash chance."},
-	"t07_green": {"code": "T07", "name": "Green Briar Tower", "color": "green", "tier": "U", "cost": {"green": 2, "sky_blue": 1}, "dmg": 20.0, "range": 235.0, "cd": 1.15, "proj_speed": 360.0, "draftable": true, "desc": "Spawns slowing DoT briar zones."},
-	"t08_purple": {"code": "T08", "name": "Purple Coil Tower", "color": "purple", "tier": "U", "cost": {"purple": 2, "red": 1}, "dmg": 24.0, "range": 240.0, "cd": 1.15, "proj_speed": 460.0, "draftable": true, "desc": "Chain lightning; shocked foes drop 7 orbs on death (30%)."},
+	"t06_orange": {"code": "T06", "name": "Orange Cannon", "color": "orange", "tier": "U", "cost": {"orange": 2, "red": 3}, "dmg": 29.0, "range": 245.0, "cd": 1.45, "proj_speed": 330.0, "draftable": true, "desc": "Mid-range mortar with AoE splash chance."},
+	"t07_green": {"code": "T07", "name": "Green Briar Tower", "color": "green", "tier": "U", "cost": {"green": 2, "sky_blue": 3}, "dmg": 20.0, "range": 235.0, "cd": 1.15, "proj_speed": 360.0, "draftable": true, "desc": "Spawns slowing DoT briar zones."},
+	"t08_purple": {"code": "T08", "name": "Purple Coil Tower", "color": "purple", "tier": "U", "cost": {"purple": 2, "red": 3}, "dmg": 24.0, "range": 240.0, "cd": 1.15, "proj_speed": 460.0, "draftable": true, "desc": "Chain lightning; shocked foes drop 7 orbs on death (30%)."},
 	"t09_brown": {"code": "T09", "name": "Brown Siege Mortar", "color": "brown", "tier": "R", "cost": {"brown": 2, "black": 1}, "dmg": 34.0, "range": 285.0, "cd": 1.65, "proj_speed": 310.0, "draftable": true, "desc": "Long-range AoE cluster blast + armor shred."},
 	"t10_turquoise": {"code": "T10", "name": "Teal Frost Tower", "color": "turquoise", "tier": "R", "cost": {"turquoise": 2, "green": 1}, "dmg": 22.0, "range": 250.0, "cd": 1.25, "proj_speed": 370.0, "draftable": true, "desc": "Double-slow forest + DoT; freezes foes when zone fades."},
 	"t11_magenta": {"code": "T11", "name": "Magenta Arc Tower", "color": "magenta", "tier": "R", "cost": {"magenta": 2, "black": 1}, "dmg": 27.0, "range": 255.0, "cd": 1.15, "proj_speed": 470.0, "draftable": true, "desc": "Chain lightning + 7 exploding orbs on hit."},
@@ -172,7 +172,7 @@ const TOWERS := {
 const BARRACKS := {
 	"b01_infantry": {
 		"code": "B01", "name": "Infantry Barracks", "tier": "U", "unlock_colors": ["red", "orange"],
-		"cost": {"red": 1, "orange": 1}, "unit_counts": [2, 2, 3, 3], "unit_hp": 115.0, "unit_dmg": 11.0, "unit_speed": 72.0, "role": "melee_guard",
+		"cost": {"red": 3, "orange": 1}, "unit_counts": [2, 2, 3, 3], "unit_hp": 115.0, "unit_dmg": 11.0, "unit_speed": 72.0, "role": "melee_guard",
 		"skills": [
 			{"id": "b01_s1", "name": "Ink Iron Shield", "desc": "Reduces incoming physical damage by 25%."},
 			{"id": "b01_s2", "name": "Phalanx Hold", "desc": "Each guard blocks up to 2 enemies at once."},
@@ -181,7 +181,7 @@ const BARRACKS := {
 	},
 	"b02_archery": {
 		"code": "B02", "name": "Archery Range", "tier": "U", "unlock_colors": ["sky_blue", "green"],
-		"cost": {"sky_blue": 1, "green": 1}, "unit_counts": [2, 2, 3, 3], "unit_hp": 68.0, "unit_dmg": 14.0, "unit_speed": 68.0, "role": "ranged_hunter",
+		"cost": {"sky_blue": 3, "green": 1}, "unit_counts": [2, 2, 3, 3], "unit_hp": 68.0, "unit_dmg": 14.0, "unit_speed": 68.0, "role": "ranged_hunter",
 		"skills": [
 			{"id": "b02_s1", "name": "Hunter's Mark", "desc": "Marked Thieves take +15% damage from all towers."},
 			{"id": "b02_s2", "name": "Double Volley", "desc": "Every 4th shot fires 2 arrows simultaneously."},
@@ -190,7 +190,7 @@ const BARRACKS := {
 	},
 	"b03_stable": {
 		"code": "B03", "name": "Cavalry Stable", "tier": "U", "unlock_colors": ["yellow", "purple"],
-		"cost": {"yellow": 1, "purple": 1}, "unit_counts": [1, 1, 2, 2], "unit_hp": 130.0, "unit_dmg": 17.0, "unit_speed": 135.0, "role": "cavalry",
+		"cost": {"yellow": 3, "purple": 1}, "unit_counts": [1, 1, 2, 2], "unit_hp": 130.0, "unit_dmg": 17.0, "unit_speed": 135.0, "role": "cavalry",
 		"skills": [
 			{"id": "b03_s1", "name": "Intercept Charge", "desc": "Opening strike vs Thieves deals 2x dmg & stuns 1.2s."},
 			{"id": "b03_s2", "name": "Courier Steed", "desc": "Slaying a Thief auto-delivers stolen ink to Collector House."},
@@ -227,15 +227,60 @@ const BARRACKS := {
 }
 
 const ENEMIES := {
-	"e01_bug": {"code": "E01", "name": "Ink Bug", "hp": 34.0, "armor": 0.0, "speed": 66.0, "dmg": 4.0, "flying": false, "aquatic": false, "ranged": false, "is_thief": false, "bw_chance": 0.18, "bw_qty": 1, "radius": 8.0},
-	"e02_frog": {"code": "E02", "name": "Spear Frog", "hp": 72.0, "armor": 0.10, "speed": 46.0, "dmg": 8.0, "flying": false, "aquatic": true, "ranged": false, "is_thief": false, "bw_chance": 0.24, "bw_qty": 1, "radius": 11.0},
-	"e03_bird": {"code": "E03", "name": "Ink Crow", "hp": 46.0, "armor": 0.0, "speed": 66.0, "dmg": 7.0, "flying": true, "aquatic": false, "ranged": false, "is_thief": false, "bw_chance": 0.22, "bw_qty": 1, "radius": 10.0},
-	"e04_cat_mage": {"code": "E04", "name": "Shadow Cat Mage", "hp": 68.0, "armor": 0.05, "speed": 40.0, "dmg": 9.0, "flying": false, "aquatic": false, "ranged": true, "is_thief": false, "bw_chance": 0.26, "bw_qty": 1, "radius": 11.0},
-	"e05_hippo": {"code": "E05", "name": "Armored Hippo", "hp": 195.0, "armor": 0.35, "speed": 28.0, "dmg": 16.0, "flying": false, "aquatic": false, "ranged": false, "is_thief": false, "bw_chance": 0.38, "bw_qty": 2, "radius": 15.0},
-	"e06_thief": {"code": "E06", "name": "Pigment Thief", "hp": 56.0, "armor": 0.05, "speed": 78.0, "dmg": 4.0, "flying": false, "aquatic": false, "ranged": false, "is_thief": true, "bw_chance": 0.36, "bw_qty": 2, "radius": 10.0},
-	"mini_boss": {"code": "MB", "name": "Cycle Ink Knight", "hp": 420.0, "armor": 0.25, "speed": 30.0, "dmg": 22.0, "flying": false, "aquatic": false, "ranged": false, "is_thief": false, "bw_chance": 1.0, "bw_qty": 4, "radius": 18.0},
-	"boss_ink_tyrant": {"code": "BOSS", "name": "Ink Tyrant", "hp": 1650.0, "armor": 0.30, "speed": 24.0, "dmg": 36.0, "flying": false, "aquatic": false, "ranged": true, "is_thief": false, "bw_chance": 1.0, "bw_qty": 10, "radius": 24.0},
+	"e01_bug": {"code": "E01", "name": "Ink Bug", "hp": 34.0, "armor": 0.0, "speed": 66.0, "dmg": 4.0, "flying": false, "aquatic": false, "ranged": false, "is_thief": false, "bw_chance": 0.12, "bw_qty": 1, "radius": 8.0},
+	"e02_frog": {"code": "E02", "name": "Spear Frog", "hp": 72.0, "armor": 0.10, "speed": 46.0, "dmg": 8.0, "flying": false, "aquatic": true, "ranged": false, "is_thief": false, "bw_chance": 0.16, "bw_qty": 1, "radius": 11.0},
+	"e03_bird": {"code": "E03", "name": "Ink Crow", "hp": 40.0, "armor": 0.0, "speed": 66.0, "dmg": 7.0, "flying": true, "aquatic": false, "ranged": false, "is_thief": false, "bw_chance": 0.15, "bw_qty": 1, "radius": 10.0},
+	"e04_cat_mage": {"code": "E04", "name": "Shadow Cat Mage", "hp": 68.0, "armor": 0.05, "speed": 40.0, "dmg": 9.0, "flying": false, "aquatic": false, "ranged": true, "is_thief": false, "bw_chance": 0.18, "bw_qty": 1, "radius": 11.0},
+	"e05_hippo": {"code": "E05", "name": "Armored Hippo", "hp": 195.0, "armor": 0.35, "speed": 28.0, "dmg": 16.0, "flying": false, "aquatic": false, "ranged": false, "is_thief": false, "bw_chance": 0.28, "bw_qty": 2, "radius": 15.0},
+	"e06_thief": {"code": "E06", "name": "Pigment Thief", "hp": 56.0, "armor": 0.05, "speed": 78.0, "dmg": 4.0, "flying": false, "aquatic": false, "ranged": false, "is_thief": true, "bw_chance": 0.28, "bw_qty": 2, "radius": 10.0},
+	"mini_boss": {"code": "MB", "name": "Cycle Ink Knight", "hp": 420.0, "armor": 0.25, "speed": 30.0, "dmg": 22.0, "flying": false, "aquatic": false, "ranged": false, "is_thief": false, "bw_chance": 1.0, "bw_qty": 3, "radius": 18.0},
+	"boss_ink_tyrant": {"code": "BOSS", "name": "Ink Tyrant", "hp": 1650.0, "armor": 0.30, "speed": 24.0, "dmg": 36.0, "flying": false, "aquatic": false, "ranged": true, "is_thief": false, "bw_chance": 1.0, "bw_qty": 8, "radius": 24.0},
+	"corrupted_soldier": {"code": "CS", "name": "Corrupted Soldier", "hp": 85.0, "armor": 0.12, "speed": 62.0, "dmg": 10.0, "flying": false, "aquatic": false, "ranged": false, "is_thief": false, "bw_chance": 0.22, "bw_qty": 1, "radius": 11.0},
 }
+
+const ENEMY_THREAT_RANK := {
+	"boss_ink_tyrant": 8,
+	"mini_boss": 7,
+	"e05_hippo": 6,
+	"e06_thief": 5,
+	"corrupted_soldier": 5,
+	"e04_cat_mage": 4,
+	"e03_bird": 3,
+	"e02_frog": 2,
+	"e01_bug": 1,
+}
+
+const VETERAN_KILL_THRESHOLDS := [0, 3, 8, 16, 28, 45]
+
+const VETERAN_BONUSES := {
+	0: {"hp_mult": 1.00, "dmg_mult": 1.00, "aspd_mult": 1.00, "regen_pct": 0.00, "color_resist": 0.00, "range_mult": 1.00, "speed_mult": 1.00, "recolor_hit": false},
+	1: {"hp_mult": 1.15, "dmg_mult": 1.15, "aspd_mult": 1.08, "regen_pct": 0.03, "color_resist": 0.00, "range_mult": 1.00, "speed_mult": 1.00, "recolor_hit": false},
+	2: {"hp_mult": 1.30, "dmg_mult": 1.30, "aspd_mult": 1.16, "regen_pct": 0.05, "color_resist": 0.00, "range_mult": 1.00, "speed_mult": 1.00, "recolor_hit": false},
+	3: {"hp_mult": 1.50, "dmg_mult": 1.50, "aspd_mult": 1.25, "regen_pct": 0.05, "color_resist": 0.25, "range_mult": 1.00, "speed_mult": 1.00, "recolor_hit": false},
+	4: {"hp_mult": 1.75, "dmg_mult": 1.75, "aspd_mult": 1.35, "regen_pct": 0.05, "color_resist": 0.25, "range_mult": 1.15, "speed_mult": 1.15, "recolor_hit": false},
+	5: {"hp_mult": 2.05, "dmg_mult": 2.05, "aspd_mult": 1.48, "regen_pct": 0.05, "color_resist": 0.50, "range_mult": 1.15, "speed_mult": 1.15, "recolor_hit": true},
+}
+
+static func calc_coat_color_cost(barracks_tier: String, unit_count: int, ink_color: String) -> int:
+	var idx := clampi(maxi(1, unit_count) - 1, 0, 2)
+	var is_r := (barracks_tier == "R")
+	if ink_color == "prism":
+		return 1
+	if RARE_COLORS.has(ink_color):
+		var arr_r := [1, 1, 2]
+		return int(arr_r[idx])
+	if UNCOMMON_COLORS.has(ink_color):
+		var arr_u := [1, 2, 3] if is_r else [1, 2, 2]
+		return int(arr_u[idx])
+	if ink_color == "black" or ink_color == "white":
+		var arr_bw := [2, 3, 4] if is_r else [1, 2, 3]
+		return int(arr_bw[idx])
+	# Common chromatic (red / yellow / sky_blue)
+	var arr_cc := [3, 5, 7] if is_r else [2, 4, 6]
+	return int(arr_cc[idx])
+
+static func get_enemy_threat_rank(kind: String) -> int:
+	return int(ENEMY_THREAT_RANK.get(kind, 1))
 
 static func get_color_hex(color_id: String) -> Color:
 	if color_id == "mini_prism":
@@ -252,7 +297,11 @@ static func get_tier_rank(tier: String) -> int:
 	return int(TIER_RANK.get(tier, 1))
 
 static func calc_spin_cost(spins_used_in_prep: int) -> int:
-	return 1 if spins_used_in_prep <= 1 else spins_used_in_prep
+	if spins_used_in_prep <= 1:
+		return 1
+	if spins_used_in_prep <= 3:
+		return spins_used_in_prep
+	return 3 + (spins_used_in_prep - 3) * 2
 
 static func get_tax_due(wave_num: int) -> int:
 	var cycle_end := ((wave_num - 1) / 5 + 1) * 5

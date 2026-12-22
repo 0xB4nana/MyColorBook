@@ -22,9 +22,10 @@ func _init() -> void:
 	_test_12_unified_build_plan_and_cycle2_researcher()
 	_test_13_16_walls_tower_bonus_and_builders()
 	_test_14_dev_feedback_collector()
+	_test_15_tab_battle_and_color_victory()
 
 	if _failures.is_empty():
-		print("ALL_TESTS_PASSED (14 suites)")
+		print("ALL_TESTS_PASSED (15 suites)")
 		quit(0)
 	else:
 		print("TESTS_FAILED: %d" % _failures.size())
@@ -183,6 +184,7 @@ func _test_5_lbal_combos_and_telescope_r24() -> void:
 	_assert_true(int(g[5]["permanent_bonus"]) == 1, "Cat drinking Milk must gain +1 permanent_bonus")
 	_assert_true(ev["destroyed_uids"].has(6) and ev["destroyed_uids"].has(8), "Milk and Bubble must be consumed")
 	_assert_true(int(ev["cell_outputs"][2]["mult"]) >= 2, "Orange Swatch must double adjacent Red Swatch")
+	_assert_true(int(ev["pigments_gained"].get("orange", 0)) >= 1, "Orange Swatch must pay +1 Orange ink when spun")
 	_assert_true(bool(ev["wave_buffs"]["thief_slow"]), "Goldfish eating Bubble must apply thief_slow wave buff")
 
 	# Verify R24 Telescope allows corner-to-corner Painter recipe (0, 4, 19)
@@ -235,7 +237,7 @@ func _test_6_tower_merge_engine_exhaustive() -> void:
 func _test_7_barracks_star_up_and_skill_roll() -> void:
 	var run := RunState.new(99)
 	run.unlocked_barracks["b01_infantry"] = true
-	run.pigments["red"] = 10
+	run.pigments["red"] = 20
 	run.pigments["orange"] = 10
 	run.relics.append("r28")
 	run.add_card_to_bench("barracks", "b01_infantry")
@@ -352,11 +354,17 @@ func _test_11_color_economy_playtest_logger() -> void:
 		run.pick_builder_draft(0)
 	run.add_card_to_bench("tower", "t01_red")
 	_assert_true(run.deploy_bench_card(run.bench.size() - 1, "P1"), "Logged tower build must succeed")
+	var yel_before := int(run.pigments["yellow"])
 	_assert_true(run.paint_tower_secondary("P1", "yellow"), "Logged secondary paint must succeed")
+	_assert_true(int(run.pigments["yellow"]) == yel_before - 2, "Secondary paint must deduct 2 ink")
 	run.battle.walls[0]["hp"] = 60.0
 	var w0_c := String(run.battle.walls[0]["color"])
+	_assert_true(run.get_wall_repair_cost(0) == 1, "Damaged wall repair cost must be 1")
 	run.pigments[w0_c] = maxi(2, int(run.pigments.get(w0_c, 0)))
 	_assert_true(run.repair_wall(0, w0_c), "Logged wall repair must succeed")
+	run.battle.walls[3]["breached"] = true
+	run.battle.walls[3]["hp"] = 0.0
+	_assert_true(run.get_wall_repair_cost(3) == 2, "Breached wall repair cost must be 2")
 
 	# Mix recipe if available, else inject one to test color_mix telemetry
 	if run.recipes.is_empty():
@@ -491,15 +499,24 @@ func _test_13_16_walls_tower_bonus_and_builders() -> void:
 	_assert_true(bool(be.walls[p1_wi]["breached"]) and be.get_tower_plot("P1")["tower"].is_empty(), "Breaching P1 wall must destroy P1 tower")
 	_assert_true(not be.get_tower_plot("P2")["tower"].is_empty(), "Breaching P1 wall must leave P2 tower intact")
 
-	# Instant repair in PREP
+	# Instant repair in PREP & TAX (non-COMBAT phases)
 	be.walls[1]["hp"] = 50.0
 	var c1 := String(be.walls[1]["color"])
-	run.pigments[c1] = 3
+	run.pigments[c1] = 4
 	run.phase = "PREP"
 	_assert_true(run.repair_wall(1, c1), "PREP repair must succeed")
 	_assert_true(is_equal_approx(float(be.walls[1]["hp"]), float(be.walls[1]["max_hp"])), "PREP repair must restore 100% instantly")
 
-	# Timed Builder repair in COMBAT (0% -> >30% -> 100%)
+	be.walls[2]["breached"] = true
+	be.walls[2]["hp"] = 0.0
+	var c2 := String(be.walls[2]["color"])
+	run.pigments[c2] = 2
+	run.phase = "TAX"
+	_assert_true(run.repair_wall(2, c2), "TAX repair must succeed")
+	_assert_true(not bool(be.walls[2]["repair_in_progress"]) and not bool(be.walls[2]["breached"]) and is_equal_approx(float(be.walls[2]["hp"]), float(be.walls[2]["max_hp"])), "TAX repair must heal breached wall instantly")
+	run.phase = "PREP"
+
+	# Timed Builder repair in COMBAT (0% -> >30% -> 100%) driven via run.step()
 	run.start_wave()
 	be.spawn_queue.clear()
 	be.enemies.clear()
@@ -509,11 +526,14 @@ func _test_13_16_walls_tower_bonus_and_builders() -> void:
 	be.enemies[0]["max_hp"] = 99999.0
 	be.enemies[0]["pos"] = be.tile_center_world(1, 1)
 	be.walls[1]["hp"] = 40.0
+	run.pigments[c1] = maxi(3, int(run.pigments.get(c1, 0)))
 	_assert_true(run.repair_wall(1, c1), "COMBAT repair must dispatch Builder")
 	_assert_true(bool(be.walls[1]["repair_in_progress"]), "COMBAT repair sets repair_in_progress=true")
+	run.step(0.05)
+	_assert_true(bool(be.walls[1]["repair_in_progress"]) and float(be.walls[1].get("repair_pct", 1.0)) < 1.0, "run.step(0.05) must NOT insta-complete combat repair on frame 1")
 	var saw_partial := false
 	for _step in range(40):
-		be.step(0.25)
+		run.step(0.25)
 		var rp := float(be.walls[1].get("repair_pct", 1.0))
 		if bool(be.walls[1].get("repair_in_progress", false)) and rp > 0.05 and rp < 1.0:
 			saw_partial = true
@@ -530,6 +550,101 @@ func _test_13_16_walls_tower_bonus_and_builders() -> void:
 	_assert_true(bb.contains("[img=15x15]res://assets_zine/symbols/s01_red.png[/img]"), "iconize_bbcode should replace color name with ink icon")
 	_assert_true(bb.contains("[img=15x15]res://assets_zine/symbols/s37_builder.png[/img]"), "iconize_bbcode should replace symbol name with icon")
 	_assert_true(not bb.contains("@@IC_"), "iconize_bbcode must resolve all tokens")
+
+	# Idle builders hidden inside Citadel Keep until building/repairing
+	var br := RunState.new(708)
+	var bbe := br.battle
+	_assert_true(Vector2(bbe.builders[0]["pos"]).distance_to(BattleEngine.CITADEL_POS) <= 1.0, "Idle builder must start inside Citadel Keep")
+
+	# Archer moves toward distant target & fires arrows with attack_anim
+	bbe.place_barracks("B1", "b02_archery", {"sky_blue": 3, "green": 1})
+	bbe.setup_wave(2, {}, ["red"], [], 1)
+	bbe.spawn_queue.clear()
+	bbe.enemies.clear()
+	bbe._spawn_enemy("e01_bug")
+	bbe.enemies[0]["speed"] = 0.0
+	bbe.enemies[0]["hp"] = 500.0
+	bbe.enemies[0]["max_hp"] = 500.0
+	var arch_start := Vector2(bbe.soldiers[0]["pos"])
+	bbe.enemies[0]["pos"] = bbe.tile_center_world(14, 7)
+	var arch_fired := false
+	for _ai in range(45):
+		bbe.step(0.1)
+		if float(bbe.soldiers[0].get("attack_anim", 0.0)) > 0.0 or float(bbe.enemies[0]["hp"]) < 500.0:
+			arch_fired = true
+	_assert_true(Vector2(bbe.soldiers[0]["pos"]).distance_to(arch_start) > 10.0, "Archer must move toward distant enemy")
+	_assert_true(arch_fired, "Archer must shoot arrows and damage enemy")
+
+	# Enemies inside courtyard must destroy Barracks/Towers before damaging Citadel Keep
+	var sr := RunState.new(709)
+	var sbe := sr.battle
+	sbe.place_barracks("B1", "b01_infantry", {"red": 3, "orange": 1})
+	sbe.setup_wave(1, {}, ["red"], [], 1)
+	sbe.spawn_queue.clear()
+	sbe.enemies.clear()
+	sbe.soldiers.clear()
+	sbe.nami["ko"] = true
+	sbe.nami["respawn_timer"] = 999.0
+	sbe.ari["cd_timer"] = 999.0
+	sbe._spawn_enemy("e05_hippo")
+	sbe.enemies[0]["pos"] = Vector2(sbe.get_barracks_plot("B1")["pos"]) + Vector2(10.0, 0.0)
+	sbe.enemies[0]["dmg"] = 100.0
+	sbe.step(0.1)
+	_assert_true(sbe.city_dmg_accum == 0 and float(sbe.get_barracks_plot("B1")["barracks"]["hp"]) < 150.0, "Enemy inside citadel must attack Barracks before damaging Keep")
+	sbe.enemies[0]["cd_timer"] = 0.0
+	sbe.step(0.1)
+	_assert_true(Dictionary(sbe.get_barracks_plot("B1")["barracks"]).is_empty() and sbe.city_dmg_accum == 0, "Destroying last Barracks still prevents Keep damage on that hit")
+	for _si in range(30):
+		sbe.enemies[0]["cd_timer"] = 0.0
+		sbe.step(0.1)
+		if sbe.city_dmg_accum > 0:
+			break
+	_assert_true(sbe.city_dmg_accum > 0, "After all structures are destroyed, enemy may damage Citadel Keep")
+
+	# Structure repair (instant PREP, timed COMBAT Builder, and Repair All)
+	var rr := RunState.new(710)
+	var rbe := rr.battle
+	rbe.place_tower("P1", "t01_red", {"red": 3})
+	rbe.place_barracks("B1", "b02_archery", {"sky_blue": 3, "green": 1})
+	rr.pigments["red"] = 10
+	rr.pigments["sky_blue"] = 10
+	rr.pigments["yellow"] = 10
+	rbe.get_tower_plot("P1")["tower"]["hp"] = 50.0
+	var red_before := int(rr.pigments["red"])
+	_assert_true(rr.repair_structure("P1"), "PREP tower repair must succeed")
+	_assert_true(is_equal_approx(float(rbe.get_tower_plot("P1")["tower"]["hp"]), 140.0), "PREP tower repair must restore 100% HP instantly")
+	_assert_true(int(rr.pigments["red"]) == red_before - 2, "PREP red tower repair must deduct 2 red ink")
+
+	# Repair All (1 tower + 1 barracks + 1 wall)
+	rbe.get_tower_plot("P1")["tower"]["hp"] = 60.0
+	rbe.get_barracks_plot("B1")["barracks"]["hp"] = 40.0
+	rbe.walls[1]["hp"] = 50.0
+	_assert_true(rr.repair_all_damaged() == 3, "repair_all_damaged must repair tower, barracks, and wall in PREP")
+	_assert_true(is_equal_approx(float(rbe.get_tower_plot("P1")["tower"]["hp"]), 140.0), "Repair All must heal tower")
+	_assert_true(is_equal_approx(float(rbe.get_barracks_plot("B1")["barracks"]["hp"]), 150.0), "Repair All must heal barracks")
+	_assert_true(is_equal_approx(float(rbe.walls[1]["hp"]), float(rbe.walls[1]["max_hp"])), "Repair All must heal wall")
+
+	# Timed Barracks repair in COMBAT via Builder
+	rr.start_wave()
+	rbe.spawn_queue.clear()
+	rbe.enemies.clear()
+	rbe._spawn_enemy("e01_bug")
+	rbe.enemies[0]["speed"] = 0.0
+	rbe.enemies[0]["hp"] = 99999.0
+	rbe.enemies[0]["max_hp"] = 99999.0
+	rbe.enemies[0]["pos"] = rbe.tile_center_world(1, 1)
+	rbe.get_barracks_plot("B1")["barracks"]["hp"] = 45.0
+	_assert_true(rr.repair_structure("B1"), "COMBAT barracks repair must dispatch Builder")
+	_assert_true(bool(rbe.get_barracks_plot("B1")["barracks"]["repair_in_progress"]), "COMBAT barracks repair must set repair_in_progress=true")
+	var b_saw_partial := false
+	for _bi in range(40):
+		rr.step(0.25)
+		var bd_chk: Dictionary = rbe.get_barracks_plot("B1")["barracks"]
+		var brp := float(bd_chk.get("repair_pct", 1.0))
+		if bool(bd_chk.get("repair_in_progress", false)) and brp > 0.05 and brp < 1.0:
+			b_saw_partial = true
+	_assert_true(b_saw_partial, "COMBAT barracks repair must progress gradually before completion")
+	_assert_true(not bool(rbe.get_barracks_plot("B1")["barracks"]["repair_in_progress"]) and is_equal_approx(float(rbe.get_barracks_plot("B1")["barracks"]["hp"]), 150.0), "Builder must finish repairing barracks to 100% HP")
 
 func _test_14_dev_feedback_collector() -> void:
 	var fc := DevFeedbackCollector.new()
@@ -668,6 +783,7 @@ func _test_14_dev_feedback_collector() -> void:
 	_assert_true(GameData.calc_spin_cost(1) == 1, "Spin 2 cost must be smoothed to 1")
 	_assert_true(GameData.calc_spin_cost(2) == 2, "Spin 3 cost must be 2")
 	_assert_true(GameData.calc_spin_cost(3) == 3, "Spin 4 cost must be 3")
+	_assert_true(GameData.calc_spin_cost(4) == 5, "Spin 5 cost must escalate to 5")
 	_assert_true(GameData.get_tax_due(5) == 3, "W5 tax must remain 3")
 	_assert_true(GameData.get_tax_due(10) == 7, "W10 tax must be 7")
 	_assert_true(GameData.get_tax_due(15) == 12, "W15 tax must be 12")
@@ -687,3 +803,205 @@ func _test_14_dev_feedback_collector() -> void:
 	_assert_true(rr_run.pending_symbol_draft.has("s08_purple"), "Newly discovered purple swatch must be offered before reroll")
 	_assert_true(rr_run.reroll_symbol_draft(), "Reroll must succeed with reroll_tokens=1")
 	_assert_true(not rr_run.pending_new_swatch_offers.has("purple"), "Rerolling draft must consume pending_new_swatch_offers before rolling new options")
+
+func _test_15_tab_battle_and_color_victory() -> void:
+	# 1. Directional Swarm Warning schedule
+	var run := RunState.new(901)
+	var be := run.battle
+	be.roll_upcoming_wave_dirs(1)
+	_assert_true(be.upcoming_wave_dirs.size() == 1, "W1 must warn 1 direction")
+	be.roll_upcoming_wave_dirs(10)
+	_assert_true(be.upcoming_wave_dirs.size() == 1, "W10 must warn 1 direction")
+	be.roll_upcoming_wave_dirs(11)
+	_assert_true(be.upcoming_wave_dirs.size() == 2, "W11 must warn 2 directions")
+	be.roll_upcoming_wave_dirs(21)
+	_assert_true(be.upcoming_wave_dirs.size() == 3, "W21 must warn 3 directions")
+	be.roll_upcoming_wave_dirs(30)
+	_assert_true(be.upcoming_wave_dirs.size() == 4, "W30 must warn all 4 directions")
+
+	# 2. Exact Coat Color cost table
+	_assert_true(GameData.calc_coat_color_cost("U", 1, "red") == 2 and GameData.calc_coat_color_cost("U", 2, "red") == 4 and GameData.calc_coat_color_cost("U", 3, "red") == 6, "U chromatic coat cost must be 2/4/6")
+	_assert_true(GameData.calc_coat_color_cost("R", 1, "yellow") == 3 and GameData.calc_coat_color_cost("R", 2, "yellow") == 5 and GameData.calc_coat_color_cost("R", 3, "yellow") == 7, "R chromatic coat cost must be 3/5/7")
+	_assert_true(GameData.calc_coat_color_cost("U", 1, "black") == 1 and GameData.calc_coat_color_cost("U", 2, "black") == 2 and GameData.calc_coat_color_cost("U", 3, "black") == 3, "U B/W coat cost must be 1/2/3")
+	_assert_true(GameData.calc_coat_color_cost("R", 1, "white") == 2 and GameData.calc_coat_color_cost("R", 2, "white") == 3 and GameData.calc_coat_color_cost("R", 3, "white") == 4, "R B/W coat cost must be 2/3/4")
+	_assert_true(GameData.calc_coat_color_cost("U", 1, "orange") == 1 and GameData.calc_coat_color_cost("U", 2, "orange") == 2 and GameData.calc_coat_color_cost("U", 3, "orange") == 2, "U uncommon coat cost must be 1/2/2")
+	_assert_true(GameData.calc_coat_color_cost("R", 1, "green") == 1 and GameData.calc_coat_color_cost("R", 2, "green") == 2 and GameData.calc_coat_color_cost("R", 3, "green") == 3, "R uncommon coat cost must be 1/2/3")
+	_assert_true(GameData.calc_coat_color_cost("U", 1, "brown") == 1 and GameData.calc_coat_color_cost("U", 2, "brown") == 1 and GameData.calc_coat_color_cost("R", 3, "magenta") == 2, "Rare coat cost must be 1/1/2")
+	_assert_true(GameData.calc_coat_color_cost("R", 3, "prism") == 1, "Prism coat cost must always be 1")
+
+	# 3. Target priority: Threat vs Nearest
+	be.place_tower("P1", "t01_red", {"red": 3})
+	be.setup_wave(1, {}, ["red"], [], 1)
+	be.spawn_queue.clear()
+	be.enemies.clear()
+	be._spawn_enemy("e01_bug")
+	be._spawn_enemy("e05_hippo")
+	be.enemies[0]["pos"] = Vector2(be.get_tower_plot("P1")["pos"]) + Vector2(30.0, 0.0)
+	be.enemies[1]["pos"] = Vector2(be.get_tower_plot("P1")["pos"]) + Vector2(120.0, 0.0)
+	_assert_true(String(be._find_target_for_mode(Vector2(be.get_tower_plot("P1")["pos"]), 240.0, "nearest")["kind"]) == "e01_bug", "Nearest mode must pick closer bug")
+	_assert_true(String(be._find_target_for_mode(Vector2(be.get_tower_plot("P1")["pos"]), 240.0, "threat")["kind"]) == "e05_hippo", "Threat mode must pick higher-threat hippo")
+	_assert_true(be.toggle_target_mode("P1") == "threat", "toggle_target_mode must switch to threat")
+
+	# 4. Rally flag colored-only rule
+	be.place_barracks("B1", "b01_infantry", {"red": 3, "orange": 1})
+	be.grid_tiles[1][7]["color_val"] = 0.0
+	be.grid_tiles[1][7]["color_locked"] = false
+	be.grid_tiles[1][7]["terrain"] = "GRASS"
+	_assert_true(not be.set_barracks_rally("B1", BattleEngine.tile_center_world(7, 1)), "Rally flag must be rejected on colorless tile")
+	_assert_true(be.set_barracks_rally("B1", BattleEngine.tile_center_world(6, 7)), "Rally flag must be allowed on colored citadel tile")
+	_assert_true(be.set_nami_rally(BattleEngine.tile_center_world(8, 7)), "Nami rally flag must be allowed on colored citadel tile")
+
+	# 5. Auto-Veterancy (1★ and 5★)
+	be.setup_wave(2, {}, ["red"], [], 1)
+	_assert_true(not be.soldiers.is_empty(), "Barracks must spawn soldiers")
+	var s0: Dictionary = be.soldiers[0]
+	var base_dmg0 := float(s0["dmg"])
+	be._award_soldier_kill(s0, 3)
+	_assert_true(int(s0["vet_star"]) == 1 and float(s0["dmg"]) > base_dmg0 * 1.12, "3 kills must promote soldier to 1★ (+15% DMG)")
+	be._award_soldier_kill(s0, 42)
+	_assert_true(int(s0["vet_star"]) == 5 and bool(s0["vet_recolor_hit"]), "45 total kills must promote soldier to 5★ with recolor on hit")
+
+	# 6. Color-loss conversion & Ink Spill Domino (U=2, R=3)
+	var conv_run := RunState.new(902)
+	var cbe := conv_run.battle
+	cbe.place_barracks("B1", "b01_infantry", {"red": 3, "orange": 1})
+	cbe.setup_wave(1, {}, ["red"], [], 1)
+	cbe.spawn_queue.clear()
+	cbe.enemies.clear()
+	var s_victim: Dictionary = cbe.soldiers[0]
+	s_victim["color_integrity"] = 0.0
+	cbe._damage_ally(s_victim, 1.0)
+	var found_cs := false
+	for en in cbe.enemies:
+		if String(en["kind"]) == "corrupted_soldier":
+			found_cs = true
+	_assert_true(found_cs, "Soldier at 0% color without lock/coat must convert to corrupted_soldier")
+
+	# Ink Spill Domino on UnCommon barracks destruction -> +2 corrupted_soldier
+	var cs_before := cbe.enemies.size()
+	cbe._destroy_barracks_on_plot(cbe.get_barracks_plot("B1"))
+	_assert_true(cbe.enemies.size() == cs_before + 2, "Destroying U Barracks must trigger Ink Spill Domino spawning 2 corrupted_soldier")
+
+	# Coat Color immunity & cost deduction
+	conv_run.pigments["red"] = 10
+	cbe.place_barracks("B2", "b01_infantry", {"red": 3, "orange": 1})
+	cbe.setup_wave(1, {}, ["red"], [], 1)
+	_assert_true(conv_run.coat_barracks("B2", "red"), "Coat barracks with Red ink must succeed")
+	_assert_true(int(conv_run.pigments["red"]) == 6, "U Barracks with 2 units Red coat must deduct 4 ink")
+	var s_coated: Dictionary = cbe.soldiers[0]
+	s_coated["color_integrity"] = 100.0
+	cbe._damage_ally(s_coated, 5.0)
+	_assert_true(is_equal_approx(float(s_coated["color_integrity"]), 100.0), "Coated soldier must be immune to color loss")
+
+	# 7. Outer Defenses: Trap & Barricade
+	var tr_run := RunState.new(903)
+	var tbe := tr_run.battle
+	tr_run.pigments["red"] = 10
+	tr_run.pigments["sky_blue"] = 10
+	var tx := 6
+	var ty := 3
+	tbe.grid_tiles[ty][tx]["terrain"] = "GRASS"
+	_assert_true(tr_run.buy_outer_trap(tx, ty, "red"), "Placing outer trap must succeed")
+	_assert_true(int(tr_run.pigments["red"]) == 8 and tbe.outer_traps.size() == 1, "Trap must deduct 2 ink and appear")
+	tbe.grid_tiles[ty][tx + 1]["terrain"] = "GRASS"
+	_assert_true(tr_run.buy_outer_barricade(tx + 1, ty, "sky_blue"), "Placing outer barricade must succeed")
+	_assert_true(int(tr_run.pigments["sky_blue"]) == 7 and tbe.outer_barricades.size() == 1, "Barricade must deduct 3 ink and appear")
+
+	# 8. Tile Auto-Hardening (3 clean waves), Normal vs Hard adjacency, Coverage cost, & COLOR_100 Victory
+	var hc_run := RunState.new(904)
+	var hbe := hc_run.battle
+	hc_run.pigments["red"] = 50
+	hc_run.pigments["orange"] = 10
+	hbe.grid_tiles[2][2]["terrain"] = "GRASS"
+	hbe.grid_tiles[2][2]["color_val"] = 0.0
+	hbe.grid_tiles[2][2]["color_locked"] = false
+	for dy_c in [-1, 0, 1]:
+		for dx_c in [-1, 0, 1]:
+			var nx_c: int = 2 + int(dx_c)
+			var ny_c: int = 2 + int(dy_c)
+			if not (dx_c == 0 and dy_c == 0):
+				hbe.grid_tiles[ny_c][nx_c]["color_val"] = 0.0
+				hbe.grid_tiles[ny_c][nx_c]["color_locked"] = false
+	_assert_true(hbe.get_hard_color_common_cost(2, 2, false) == 3, "Colorless tile Normal cost must be 3")
+	_assert_true(hbe.get_hard_color_common_cost(2, 2, true) == 4, "Colorless tile Hard cost must be 4")
+	_assert_true(hbe.can_hard_color_tile(2, 2, false), "Normal mode allows hard-coloring isolated plot")
+	_assert_true(not hbe.can_hard_color_tile(2, 2, true), "Hard mode forbids hard-coloring isolated plot")
+	hbe.grid_tiles[2][2]["color_val"] = 0.40
+	_assert_true(hbe.get_hard_color_common_cost(2, 2, false) == 2, "Partially colored tile (>=0.25) cost must be 2")
+	hbe.grid_tiles[2][2]["color_val"] = 0.90
+	_assert_true(hbe.get_hard_color_common_cost(2, 2, false) == 1, "Mostly colored tile (>=0.70) cost must be 1")
+
+	# 3 clean waves auto-hardening
+	for _cw in range(3):
+		hbe.grid_tiles[2][2]["drained_this_wave"] = false
+		hbe.on_wave_cleared_tile_hardening()
+	_assert_true(bool(hbe.grid_tiles[2][2]["color_locked"]), "Tile >=0.85 for 3 clean waves must auto-harden")
+	hbe.drain_color_at_world(BattleEngine.tile_center_world(2, 2), 0.5, false)
+	_assert_true(is_equal_approx(float(hbe.grid_tiles[2][2]["color_val"]), 1.0), "Normal drain must NOT affect color_locked tile")
+	hbe.drain_color_at_world(BattleEngine.tile_center_world(2, 2), 0.5, true)
+	_assert_true(not bool(hbe.grid_tiles[2][2]["color_locked"]), "Boss/special drain must strip color_locked")
+
+	# COLOR_100 Instant Victory
+	var vic_run := RunState.new(905)
+	var vbe := vic_run.battle
+	for gy_v in range(BattleEngine.GRID_N):
+		for gx_v in range(BattleEngine.GRID_N):
+			var vt: Dictionary = vbe.grid_tiles[gy_v][gx_v]
+			if String(vt["terrain"]) != "VOID":
+				vt["color_val"] = 1.0
+	_assert_true(vic_run._check_color_victory(), "100% colored page must trigger COLOR_100 victory immediately")
+	_assert_true(vic_run.phase == "VICTORY" and vic_run.victory_reason == "COLOR_100", "Victory reason must be COLOR_100")
+
+	# 9. Healer moves toward and heals distant injured/fading ally + Trap trigger burst
+	var h_run := RunState.new(906)
+	var heal_be := h_run.battle
+	heal_be.place_barracks("B1", "b04_sanctuary", {"turquoise": 1, "white": 1})
+	heal_be.place_barracks("B2", "b01_infantry", {"red": 3, "orange": 1})
+	heal_be.setup_wave(1, {}, ["red"], [], 1)
+	heal_be.spawn_queue.clear()
+	heal_be.enemies.clear()
+	var healer_s: Dictionary = {}
+	var inf_s: Dictionary = {}
+	for su in heal_be.soldiers:
+		if String(su["role"]) == "healer" and healer_s.is_empty():
+			healer_s = su
+		elif String(su["role"]) == "melee_guard" and inf_s.is_empty():
+			inf_s = su
+	_assert_true(not healer_s.is_empty() and not inf_s.is_empty(), "Sanctuary & Infantry soldiers must spawn")
+	healer_s["pos"] = BattleEngine.tile_center_world(6, 7)
+	healer_s["home_pos"] = BattleEngine.tile_center_world(6, 7)
+	healer_s["cd_timer"] = 0.0
+	inf_s["pos"] = BattleEngine.tile_center_world(12, 7)
+	inf_s["home_pos"] = BattleEngine.tile_center_world(12, 7)
+	inf_s["hp"] = 30.0
+	inf_s["color_integrity"] = 40.0
+	# Keep wave active with a distant stationary dummy enemy
+	heal_be._spawn_enemy("e01_bug")
+	heal_be.enemies[0]["pos"] = BattleEngine.tile_center_world(1, 1)
+	heal_be.enemies[0]["speed"] = 0.0
+	heal_be.enemies[0]["hp"] = 99999.0
+	heal_be.enemies[0]["max_hp"] = 99999.0
+	var inf_start_hp := float(inf_s["hp"])
+	var heal_start_p := Vector2(healer_s["pos"])
+	for _hi in range(45):
+		heal_be.step(0.1)
+	_assert_true(Vector2(healer_s["pos"]).distance_to(heal_start_p) > 20.0, "Healer must walk toward distant injured ally")
+	_assert_true(float(inf_s["hp"]) > inf_start_hp and float(inf_s["color_integrity"]) > 40.0, "Healer must restore HP and color_integrity")
+
+	# Red Trap trigger burst damage + slow + splash VFX
+	heal_be.enemies.clear()
+	heal_be.effects.clear()
+	heal_be.grid_tiles[3][6]["terrain"] = "GRASS"
+	_assert_true(heal_be.place_outer_trap(6, 3, "red"), "Placing red trap must succeed")
+	heal_be._spawn_enemy("e01_bug")
+	var te: Dictionary = heal_be.enemies[0]
+	te["pos"] = BattleEngine.tile_center_world(6, 3)
+	te["speed"] = 0.0
+	var te_hp0 := float(te["hp"])
+	heal_be._step_outer_traps(0.1)
+	_assert_true(float(te["hp"]) < te_hp0 and float(te["slow_pct"]) >= 0.30, "Red trap must damage and slow enemy on contact")
+	var saw_splash := false
+	for fx_t in heal_be.effects:
+		if String(fx_t.get("kind", "")) == "splash":
+			saw_splash = true
+	_assert_true(saw_splash, "Trap trigger must emit splash VFX")

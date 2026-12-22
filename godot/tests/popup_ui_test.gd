@@ -42,6 +42,28 @@ func _check_ui() -> void:
 	var socket := view._project(Diorama3DBuilder.world2d_to_3d(barracks.pos, 0.06))
 	_check(view._hit_plot(socket) == "B2", "Barracks drop redirected onto a wall")
 	view.drag_bench_idx = -1
+	ui.selected_bench_idx = 0
+	ui._refresh_all()
+	_check(ui._bench_zoom_card != null and ui._bench_zoom_card.visible, "Selecting bench card must show zoomed card preview")
+	_check(ui._wr_rep_btn != null and ui._wr_rep_btn.custom_minimum_size.x <= 130.0, "Wall repair button must be compact (<= 130px wide)")
+	var esc_bench := InputEventKey.new()
+	esc_bench.pressed = true
+	esc_bench.keycode = KEY_ESCAPE
+	ui._unhandled_input(esc_bench)
+	_check(ui.selected_bench_idx == -1 and not ui._bench_zoom_card.visible, "Escape must deselect bench card and hide zoomed preview")
+	# Selecting a bench card must clear any active tactical toolbar mode so plot clicks deploy cleanly
+	view.active_tool_mode = "hard_color"
+	ui._rebuild_bench()
+	var first_bench_btn: Button = null
+	for ch_b in ui._bench_flow.get_children():
+		if ch_b is Button:
+			first_bench_btn = ch_b as Button
+			break
+	_check(first_bench_btn != null, "Bench card button must exist")
+	if first_bench_btn != null:
+		first_bench_btn.pressed.emit()
+		_check(view.active_tool_mode == "" and ui.selected_bench_idx == 0, "Selecting bench card must clear active_tool_mode")
+		ui._unhandled_input(esc_bench)
 	_check(run.rng.state == rng_state, "Camera changed RNG state")
 	ui._on_spin_requested()
 	var result := run.last_spin_result.duplicate(true)

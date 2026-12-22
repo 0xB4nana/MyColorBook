@@ -11,6 +11,8 @@ var logger: PlaytestLogger = PlaytestLogger.new()
 var wave: int = 1
 var tax_cycle: int = 1
 var phase: String = "PREP" # PREP, COMBAT, TAX, TAX_SYMBOL_DRAFT, RELIC_DRAFT, SHOP, GAME_OVER, VICTORY
+var difficulty: String = "NORMAL" # NORMAL or HARD
+var victory_reason: String = "" # WAVE_30 or COLOR_100
 var status_log: String = "Ready! Spin the 4x5 board, mix colors, or click START WAVE."
 
 var city_hp: int = 20
@@ -844,26 +846,26 @@ func merge_plot_onto_plot(src_plot_id: String, dst_plot_id: String) -> bool:
 	return true
 
 func paint_tower_secondary(plot_id: String, color_id: String) -> bool:
-	if phase != "PREP" or int(pigments.get(color_id, 0)) < 1:
+	if phase != "PREP" or int(pigments.get(color_id, 0)) < 2:
 		return false
 	var tp := battle.get_tower_plot(plot_id)
 	if tp.is_empty() or tp["tower"].is_empty():
 		return false
-	pigments[color_id] = int(pigments[color_id]) - 1
+	pigments[color_id] = int(pigments[color_id]) - 2
 	var tw: Dictionary = tp["tower"]
 	tw["secondary_color"] = color_id
 	var inv: Dictionary = tw.get("invested_colors", {})
-	inv[color_id] = int(inv.get(color_id, 0)) + 1
+	inv[color_id] = int(inv.get(color_id, 0)) + 2
 	tw["invested_colors"] = inv
 	logger.log_event("build_action", _log_meta(), {
 		"action": "paint_secondary",
 		"plot_id": plot_id,
 		"id": String(tw["tower_id"]),
 		"secondary_color": color_id,
-		"cost": {color_id: 1},
+		"cost": {color_id: 2},
 		"pigments_after": _pigments_nonzero(),
 	})
-	status_log = "Painted %s secondary onto %s." % [GameData.get_color_name(color_id), String(GameData.TOWERS[tw["tower_id"]]["name"])]
+	status_log = "Painted %s secondary onto %s (-2 %s)." % [GameData.get_color_name(color_id), String(GameData.TOWERS[tw["tower_id"]]["name"]), GameData.get_color_name(color_id)]
 	return true
 
 func upgrade_barracks_with_pigments(plot_id: String) -> bool:
@@ -969,10 +971,16 @@ func reroll_barracks_skill(plot_id: String) -> bool:
 	})
 	return true
 
+func get_wall_repair_cost(seg_idx: int) -> int:
+	if seg_idx >= 0 and seg_idx < battle.walls.size() and bool(battle.walls[seg_idx].get("breached", false)):
+		return 2
+	return 1
+
 func repair_wall(seg_idx: int, pigment_id: String = "") -> bool:
 	if pigment_id == "" and seg_idx >= 0 and seg_idx < battle.walls.size():
 		pigment_id = String(battle.walls[seg_idx].get("color", "white"))
-	if int(pigments.get(pigment_id, 0)) < 1:
+	var rep_cost := get_wall_repair_cost(seg_idx)
+	if int(pigments.get(pigment_id, 0)) < rep_cost:
 		return false
 	if not battle.can_repair_wall(seg_idx):
 		status_log = "Wall is Breach-Locked, already repairing, or at full HP!"
@@ -980,20 +988,20 @@ func repair_wall(seg_idx: int, pigment_id: String = "") -> bool:
 	var w_ref: Dictionary = battle.walls[seg_idx]
 	var hp_before := snappedf(float(w_ref["hp"]), 0.1)
 	var was_breached := bool(w_ref["breached"])
-	pigments[pigment_id] = int(pigments[pigment_id]) - 1
+	pigments[pigment_id] = int(pigments[pigment_id]) - rep_cost
 	var mode_str := "instant_prep"
-	if phase == "PREP":
+	if phase != "COMBAT":
 		battle.repair_wall_instant(seg_idx)
-		status_log = "Repaired %s to 100%% (-1 %s)." % [String(w_ref["name"]), GameData.get_color_name(pigment_id)]
+		status_log = "Repaired %s to 100%% (-%d %s)." % [String(w_ref["name"]), rep_cost, GameData.get_color_name(pigment_id)]
 	else:
 		battle.start_wall_repair_combat(seg_idx)
 		mode_str = "builder_combat"
-		status_log = "Builders dispatched to repair %s (-1 %s)!" % [String(w_ref["name"]), GameData.get_color_name(pigment_id)]
+		status_log = "Builders dispatched to repair %s (-%d %s)!" % [String(w_ref["name"]), rep_cost, GameData.get_color_name(pigment_id)]
 	logger.log_event("repair_wall", _log_meta(), {
 		"wall_idx": seg_idx,
 		"wall_name": String(w_ref["name"]),
 		"pigment_id": pigment_id,
-		"cost": 1,
+		"cost": rep_cost,
 		"mode": mode_str,
 		"hp_before": hp_before,
 		"hp_after": snappedf(float(w_ref["hp"]), 0.1),
@@ -1001,6 +1009,275 @@ func repair_wall(seg_idx: int, pigment_id: String = "") -> bool:
 		"pigments_after": _pigments_nonzero(),
 	})
 	return true
+
+func _structure_repair_color(raw_color: String) -> String:
+	var c := raw_color
+	for _i in range(4):
+		if GameData.COMMON_COLORS.has(c):
+			return c
+		var cdef: Dictionary = GameData.COLORS.get(c, {})
+		var parents: Array = cdef.get("parents", [])
+		if parents.is_empty():
+			return "red"
+		c = String(parents[0])
+	return "red"
+
+func get_structure_repair_cost(plot_id: String) -> Dictionary:
+	var sd := battle.get_structure_data(plot_id)
+	if sd.is_empty():
+		return {"color": "red", "qty": 2}
+	var data: Dictionary = sd["data"]
+	var col := "red"
+	if String(sd["kind"]) == "tower":
+		col = _structure_repair_color(String(data.get("primary_color", "red")))
+	else:
+		var bid := String(data.get("barracks_id", ""))
+		var bdef: Dictionary = GameData.BARRACKS.get(bid, {})
+		var cost_keys: Array = Dictionary(bdef.get("cost", {})).keys()
+		var picked := ""
+		for ck in cost_keys:
+			if GameData.COMMON_COLORS.has(String(ck)):
+				picked = String(ck)
+				break
+		if picked == "" and not cost_keys.is_empty():
+			picked = _structure_repair_color(String(cost_keys[0]))
+		col = picked if picked != "" else "red"
+	var qty := 1 if (col == "black" or col == "white") else 2
+	return {"color": col, "qty": qty}
+
+func repair_structure(plot_id: String) -> bool:
+	if not battle.can_repair_structure(plot_id):
+		status_log = "Structure is already repairing or at full HP!"
+		return false
+	var sd := battle.get_structure_data(plot_id)
+	var data: Dictionary = sd["data"]
+	var cost_info := get_structure_repair_cost(plot_id)
+	var col := String(cost_info["color"])
+	var qty := int(cost_info["qty"])
+	if int(pigments.get(col, 0)) < qty:
+		status_log = "Need %d %s Ink to repair." % [qty, GameData.get_color_name(col)]
+		return false
+	var hp_before := snappedf(float(data.get("hp", 0.0)), 0.1)
+	pigments[col] = int(pigments[col]) - qty
+	var mode_str := "instant_prep"
+	var sname := plot_id
+	if String(sd["kind"]) == "tower":
+		sname = String(GameData.TOWERS.get(String(data.get("tower_id", "")), {}).get("name", plot_id))
+	else:
+		sname = String(GameData.BARRACKS.get(String(data.get("barracks_id", "")), {}).get("name", plot_id))
+	if phase != "COMBAT":
+		battle.repair_structure_instant(plot_id)
+		status_log = "Repaired %s to 100%% (-%d %s)." % [sname, qty, GameData.get_color_name(col)]
+	else:
+		battle.start_structure_repair_combat(plot_id)
+		mode_str = "builder_combat"
+		status_log = "Builders dispatched to repair %s (-%d %s)!" % [sname, qty, GameData.get_color_name(col)]
+	logger.log_event("repair_structure", _log_meta(), {
+		"plot_id": plot_id,
+		"kind": String(sd["kind"]),
+		"name": sname,
+		"pigment_id": col,
+		"cost": qty,
+		"mode": mode_str,
+		"hp_before": hp_before,
+		"hp_after": snappedf(float(data.get("hp", 0.0)), 0.1),
+		"pigments_after": _pigments_nonzero(),
+	})
+	return true
+
+func get_repair_all_summary() -> Dictionary:
+	var sim_pig := pigments.duplicate(true)
+	var total_damaged := 0
+	var affordable_count := 0
+	var costs := {}
+	var struct_ids: Array[String] = []
+	for tp in battle.tower_plots:
+		var tid := String(tp["id"])
+		if battle.can_repair_structure(tid):
+			struct_ids.append(tid)
+	for bp in battle.barracks_plots:
+		var bid := String(bp["id"])
+		if battle.can_repair_structure(bid):
+			struct_ids.append(bid)
+	for pid in struct_ids:
+		total_damaged += 1
+		var ci := get_structure_repair_cost(pid)
+		var c_id := String(ci["color"])
+		var q := int(ci["qty"])
+		costs[c_id] = int(costs.get(c_id, 0)) + q
+		if int(sim_pig.get(c_id, 0)) >= q:
+			sim_pig[c_id] = int(sim_pig[c_id]) - q
+			affordable_count += 1
+	var wall_idxs: Array[int] = []
+	for wi in range(battle.walls.size()):
+		if battle.can_repair_wall(wi):
+			wall_idxs.append(wi)
+	wall_idxs.sort_custom(func(a: int, b: int) -> bool:
+		return float(battle.walls[a]["hp"]) < float(battle.walls[b]["hp"])
+	)
+	for wi in wall_idxs:
+		total_damaged += 1
+		var w_col := String(battle.walls[wi].get("color", "red"))
+		var w_q := get_wall_repair_cost(wi)
+		costs[w_col] = int(costs.get(w_col, 0)) + w_q
+		if int(sim_pig.get(w_col, 0)) >= w_q:
+			sim_pig[w_col] = int(sim_pig[w_col]) - w_q
+			affordable_count += 1
+	return {"total_damaged": total_damaged, "affordable_count": affordable_count, "costs": costs}
+
+func repair_all_damaged() -> int:
+	if phase == "COMBAT":
+		return 0
+	var repaired := 0
+	var struct_ids: Array[String] = []
+	for tp in battle.tower_plots:
+		var tid := String(tp["id"])
+		if battle.can_repair_structure(tid):
+			struct_ids.append(tid)
+	for bp in battle.barracks_plots:
+		var bid := String(bp["id"])
+		if battle.can_repair_structure(bid):
+			struct_ids.append(bid)
+	for pid in struct_ids:
+		if repair_structure(pid):
+			repaired += 1
+	var wall_idxs: Array[int] = []
+	for wi in range(battle.walls.size()):
+		if battle.can_repair_wall(wi):
+			wall_idxs.append(wi)
+	wall_idxs.sort_custom(func(a: int, b: int) -> bool:
+		return float(battle.walls[a]["hp"]) < float(battle.walls[b]["hp"])
+	)
+	for wi in wall_idxs:
+		if repair_wall(wi):
+			repaired += 1
+	if repaired > 0:
+		status_log = "Repaired %d damaged walls & structures." % repaired
+	return repaired
+
+func coat_barracks(plot_id: String, color_id: String) -> bool:
+	if phase != "PREP" and phase != "COMBAT":
+		return false
+	var bp := battle.get_barracks_plot(plot_id)
+	if bp.is_empty() or Dictionary(bp["barracks"]).is_empty():
+		return false
+	var bd: Dictionary = bp["barracks"]
+	var bid := String(bd.get("barracks_id", ""))
+	var bdef: Dictionary = GameData.BARRACKS.get(bid, {})
+	var btier := String(bdef.get("tier", "U"))
+	var unit_cnt := battle.get_barracks_unit_count(plot_id)
+	var cost := GameData.calc_coat_color_cost(btier, unit_cnt, color_id)
+	if int(pigments.get(color_id, 0)) < cost:
+		status_log = "Need %d %s Ink to coat %s." % [cost, GameData.get_color_name(color_id), String(bdef.get("name", plot_id))]
+		return false
+	pigments[color_id] = int(pigments[color_id]) - cost
+	battle.apply_barracks_coat(plot_id, color_id)
+	logger.log_event("coat_barracks", _log_meta(), {
+		"plot_id": plot_id,
+		"barracks_id": bid,
+		"color": color_id,
+		"unit_count": unit_cnt,
+		"cost": cost,
+		"pigments_after": _pigments_nonzero(),
+	})
+	status_log = "Coated %s squad with %s (-%d)!" % [String(bdef.get("name", plot_id)), GameData.get_color_name(color_id), cost]
+	return true
+
+func buy_outer_trap(gx: int, gy: int, color_id: String) -> bool:
+	if phase != "PREP" and phase != "COMBAT":
+		return false
+	if not GameData.CHROMATIC_COMMON.has(color_id):
+		color_id = "red"
+	if int(pigments.get(color_id, 0)) < 2:
+		status_log = "Need 2 %s Ink to place Ink Spikes Trap." % GameData.get_color_name(color_id)
+		return false
+	if not battle.can_place_outer_defense(gx, gy, "trap"):
+		status_log = "Cannot place trap there (blocked or cap 12/12 reached)."
+		return false
+	pigments[color_id] = int(pigments[color_id]) - 2
+	battle.place_outer_trap(gx, gy, color_id)
+	logger.log_event("outer_defense", _log_meta(), {"kind": "trap", "gx": gx, "gy": gy, "color": color_id, "cost": 2})
+	status_log = "Placed %s Ink Spikes Trap (-2)." % GameData.get_color_name(color_id)
+	return true
+
+func buy_outer_barricade(gx: int, gy: int, color_id: String) -> bool:
+	if phase != "PREP" and phase != "COMBAT":
+		return false
+	if not GameData.CHROMATIC_COMMON.has(color_id):
+		color_id = "sky_blue"
+	if int(pigments.get(color_id, 0)) < 3:
+		status_log = "Need 3 %s Ink to place Choke Barricade." % GameData.get_color_name(color_id)
+		return false
+	if not battle.can_place_outer_defense(gx, gy, "barricade"):
+		status_log = "Cannot place barricade there (blocked or cap 8/8 reached)."
+		return false
+	pigments[color_id] = int(pigments[color_id]) - 3
+	battle.place_outer_barricade(gx, gy, color_id)
+	logger.log_event("outer_defense", _log_meta(), {"kind": "barricade", "gx": gx, "gy": gy, "color": color_id, "cost": 3})
+	status_log = "Placed %s Choke Barricade (-3)." % GameData.get_color_name(color_id)
+	return true
+
+func hard_color_plot(gx: int, gy: int, ink_color: String = "") -> bool:
+	if phase != "PREP" and phase != "COMBAT":
+		return false
+	var hard := (difficulty == "HARD")
+	if not battle.can_hard_color_tile(gx, gy, hard):
+		status_log = "Cannot hard-color this tile (%s)." % ("must be adjacent to colored tile" if hard else "already locked or invalid")
+		return false
+	var use_col := ink_color
+	var cost := 0
+	if use_col == "":
+		cost = battle.get_hard_color_common_cost(gx, gy, hard)
+		var best_c := ""
+		var best_q := -1
+		for cc in GameData.CHROMATIC_COMMON:
+			var q := int(pigments.get(cc, 0))
+			if q >= cost and q > best_q:
+				best_q = q
+				best_c = cc
+		if best_c == "":
+			status_log = "Need %d basic R/Y/B ink to hard-color this plot." % cost
+			return false
+		use_col = best_c
+	elif GameData.COMMON_COLORS.has(use_col):
+		cost = battle.get_hard_color_common_cost(gx, gy, hard)
+	elif GameData.UNCOMMON_COLORS.has(use_col):
+		cost = 2
+	elif GameData.RARE_COLORS.has(use_col):
+		cost = 2
+	elif use_col == "prism":
+		cost = 1
+	else:
+		return false
+	if int(pigments.get(use_col, 0)) < cost:
+		status_log = "Need %d %s Ink to hard-color." % [cost, GameData.get_color_name(use_col)]
+		return false
+	var tiles := battle.get_hard_color_brush_tiles(gx, gy, use_col)
+	if tiles.is_empty():
+		return false
+	pigments[use_col] = int(pigments[use_col]) - cost
+	var applied := battle.apply_hard_color_tiles(tiles, use_col)
+	logger.log_event("hard_color", _log_meta(), {"gx": gx, "gy": gy, "color": use_col, "cost": cost, "tiles": applied, "difficulty": difficulty})
+	status_log = "Hard-colored %d plot(s) with %s (-%d)!" % [applied, GameData.get_color_name(use_col), cost]
+	_check_color_victory()
+	return true
+
+func _check_color_victory() -> bool:
+	if phase == "VICTORY" or phase == "GAME_OVER":
+		return false
+	if battle.get_restored_color_ratio() >= 0.995:
+		phase = "VICTORY"
+		victory_reason = "COLOR_100"
+		battle.trigger_victory_color_bloom()
+		logger.log_event("victory", _log_meta(), {
+			"reason": "COLOR_100",
+			"page_color_pct": int(round(battle.get_restored_color_ratio() * 100.0)),
+			"hard_colored_pct": int(round(battle.get_hard_colored_ratio() * 100.0)),
+		})
+		stop_logging("VICTORY_COLOR")
+		status_log = "VICTORY! You restored 100% color to the entire storybook page!"
+		return true
+	return false
 
 func start_wave() -> bool:
 	if phase != "PREP":
@@ -1044,7 +1321,6 @@ func step(delta: float) -> void:
 		battle.step_ambient_vfx(delta)
 		return
 	battle.step(delta)
-	battle.complete_pending_repairs()
 	_drain_battle_ink_credits()
 	if battle.city_dmg_accum > 0:
 		city_hp = maxi(0, city_hp - battle.city_dmg_accum)
@@ -1067,10 +1343,14 @@ func step(delta: float) -> void:
 		return
 	if battle.is_wave_done():
 		_on_wave_cleared()
+	else:
+		_check_color_victory()
 
 func _on_wave_cleared() -> void:
 	# Flush any remaining pending Black/White + recovered pigments (already credited live on kill)
 	battle.complete_pending_repairs()
+	battle.on_wave_cleared_tile_hardening()
+	battle.clear_all_barracks_coats()
 	_drain_battle_ink_credits()
 	_waves_cleared_count += 1
 	var b_add := int(battle.black_earned_wave)
@@ -1098,6 +1378,9 @@ func _on_wave_cleared() -> void:
 	sorter_used_wave = false
 	spins_this_wave = 0
 
+	battle.roll_upcoming_wave_dirs(wave + 1)
+	if _check_color_victory():
+		return
 	if wave % 5 == 0:
 		phase = "TAX"
 		status_log = "Wave %d cleared! Time to pay Black & White Tax." % wave
@@ -1151,6 +1434,7 @@ func resolve_tax() -> Dictionary:
 
 	if wave >= 30:
 		phase = "VICTORY"
+		victory_reason = "WAVE_30"
 		battle.trigger_victory_color_bloom()
 		logger.log_event("tax", _log_meta(), {
 			"due_each": due,

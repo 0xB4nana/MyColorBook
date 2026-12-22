@@ -834,6 +834,7 @@ func evaluate_grid(grid: Array, deck: Array, relics: Array, context: Dictionary,
 			if same_cnt >= 3:
 				mult *= 2
 
+		mult = mini(mult, 4)
 		cell_outputs[idx]["mult"] = mult
 
 		# Apply individual card payouts
@@ -849,16 +850,22 @@ func evaluate_grid(grid: Array, deck: Array, relics: Array, context: Dictionary,
 							wave_buffs["wall_shield_pct"] = maxf(float(wave_buffs["wall_shield_pct"]), 0.05)
 						break
 		elif sid == "s06_orange":
+			_add_pigment.call(String(sym["color"]), 1 * mult, idx)
 			wave_buffs["orange_dmg"] = maxf(float(wave_buffs["orange_dmg"]), 0.10)
 		elif sid == "s07_green":
+			_add_pigment.call(String(sym["color"]), 1 * mult, idx)
 			wave_buffs["green_dur"] = maxf(float(wave_buffs["green_dur"]), 1.5)
 		elif sid == "s08_purple":
+			_add_pigment.call(String(sym["color"]), 1 * mult, idx)
 			wave_buffs["purple_chain"] = maxi(int(wave_buffs["purple_chain"]), 1)
 		elif sid == "s09_brown":
+			_add_pigment.call(String(sym["color"]), 1 * mult, idx)
 			wave_buffs["brown_shred_dur"] = maxf(float(wave_buffs["brown_shred_dur"]), 0.20)
 		elif sid == "s10_turquoise":
+			_add_pigment.call(String(sym["color"]), 1 * mult, idx)
 			wave_buffs["turquoise_freeze"] = maxf(float(wave_buffs["turquoise_freeze"]), 0.6)
 		elif sid == "s11_magenta":
+			_add_pigment.call(String(sym["color"]), 1 * mult, idx)
 			wave_buffs["magenta_aoe"] = maxf(float(wave_buffs["magenta_aoe"]), 0.15)
 		elif sid == "s12_prism":
 			var r_adj := 0

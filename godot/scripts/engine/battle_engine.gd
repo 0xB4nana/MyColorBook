@@ -54,6 +54,8 @@ var collector_house_pos: Vector2 = Vector2.ZERO
 var builder_house_pos: Vector2 = Vector2.ZERO
 
 var enemies: Array = []
+var _pending_spill_enemies: Array = []
+var _in_step_enemies: bool = false
 var soldiers: Array = []
 var collectors: Array = []
 var builders: Array = []
@@ -65,6 +67,15 @@ var spawn_queue: Array = []
 
 var ari: Dictionary = {}
 var nami: Dictionary = {}
+var nami_rally_pos: Vector2 = Vector2.ZERO
+var nami_rally_custom: bool = false
+
+var upcoming_wave_dirs: Array[String] = []
+var outer_traps: Array = [] # max 12
+var outer_barricades: Array = [] # max 8
+const MAX_OUTER_TRAPS := 12
+const MAX_OUTER_BARRICADES := 8
+const RALLY_GUARD_RADIUS := 135.0
 
 var city_dmg_accum: int = 0
 var bw_earned_wave: int = 0
@@ -134,7 +145,13 @@ func _setup_map() -> void:
 				terrain = "MOAT"
 				elev = 0
 			var col_v := 1.0 if (terrain == "CITADEL" or terrain == "CITADEL_WALL") else 0.0
-			row.append({"gx": gx, "gy": gy, "terrain": terrain, "elev": elev, "color_val": col_v, "burned_clear": false})
+			var is_cit := (terrain == "CITADEL" or terrain == "CITADEL_WALL")
+			row.append({
+				"gx": gx, "gy": gy, "terrain": terrain, "elev": elev,
+				"color_val": col_v, "burned_clear": false,
+				"color_locked": is_cit, "clean_waves": 3 if is_cit else 0,
+				"drained_this_wave": false, "paint_color": "",
+			})
 		grid_tiles.append(row)
 
 	# Moat bridges: always keep SW Gate bridge at (7, 10) + 2 random moat crossings
@@ -488,7 +505,7 @@ func _setup_map() -> void:
 	]
 	tower_plots.clear()
 	for tc in t_coords:
-		tower_plots.append({"id": tc[0], "pos": tc[1], "layer": tc[2], "tower": {}, "cd_timer": 0.0, "haste_timer": 0.0})
+		tower_plots.append({"id": tc[0], "pos": tc[1], "layer": tc[2], "tower": {}, "cd_timer": 0.0, "haste_timer": 0.0, "target_mode": "nearest"})
 
 	# 6 Discrete Inner Courtyard Barracks Plots inside the 5x5 citadel (Keep centered at (7,7))
 	var b_coords := [
@@ -501,10 +518,10 @@ func _setup_map() -> void:
 	]
 	barracks_plots.clear()
 	for bc in b_coords:
-		barracks_plots.append({"id": bc[0], "pos": bc[1], "barracks": {}})
+		barracks_plots.append({"id": bc[0], "pos": bc[1], "barracks": {}, "rally_pos": Vector2.ZERO, "rally_custom": false, "target_mode": "nearest"})
 
 	collector_house_pos = tile_center_world(6, 6)
-	builder_house_pos = tile_center_world(7, 8)
+	builder_house_pos = CITADEL_POS
 	sync_builders_for_cycle(1)
 
 	ari = {
@@ -538,8 +555,13 @@ func _setup_map() -> void:
 		"facing_x": -1.0,
 		"hit_flash": 0.0,
 	}
+	nami_rally_pos = tile_center_world(7, 10)
+	nami_rally_custom = false
+	outer_traps.clear()
+	outer_barricades.clear()
 	_build_citadel_flow()
 	_ensure_outer_edge_paths()
+	roll_upcoming_wave_dirs(1)
 
 func _is_island_perimeter(gx: int, gy: int) -> bool:
 	if gx == 0 or gx == GRID_N - 1 or gy == 0 or gy == GRID_N - 1:
@@ -759,14 +781,14 @@ func sync_wall_tower_bonus(plot_id: String) -> void:
 func sync_builders_for_cycle(cycle_num: int) -> void:
 	var target_cnt := maxi(1, cycle_num)
 	while builders.size() < target_cnt:
-		var idx := builders.size()
-		var off := Vector2((float(idx % 3) - 1.0) * 14.0, float(idx / 3) * 12.0)
-		var hp_pos := builder_house_pos + off
 		builders.append({
 			"uid": _next_uid,
-			"pos": hp_pos,
-			"home_pos": hp_pos,
+			"pos": CITADEL_POS,
+			"home_pos": CITADEL_POS,
+			"build_pos": CITADEL_POS,
+			"build_timer": 0.0,
 			"target_wall_idx": -1,
+			"target_struct_id": "",
 			"speed": 110.0,
 			"work_rate": 0.24,
 			"working": false,
@@ -775,6 +797,21 @@ func sync_builders_for_cycle(cycle_num: int) -> void:
 			"work_anim": 0.0,
 		})
 		_next_uid += 1
+
+func dispatch_builder_for_construction(target_pos: Vector2) -> void:
+	if builders.is_empty():
+		return
+	var chosen: Dictionary = {}
+	for b in builders:
+		if int(b.get("target_wall_idx", -1)) < 0 and float(b.get("build_timer", 0.0)) <= 0.0:
+			chosen = b
+			break
+	if chosen.is_empty():
+		if wave_active:
+			return
+		chosen = builders[0]
+	chosen["build_pos"] = target_pos
+	chosen["build_timer"] = 0.95
 
 func place_tower(plot_id: String, tower_id: String, cost_paid: Dictionary) -> void:
 	var tp := get_tower_plot(plot_id)
@@ -792,8 +829,13 @@ func place_tower(plot_id: String, tower_id: String, cost_paid: Dictionary) -> vo
 		"invested_colors": cost_paid.duplicate(true),
 		"hp": 140.0,
 		"max_hp": 140.0,
+		"repair_in_progress": false,
+		"repair_pct": 1.0,
+		"repair_start_hp": 140.0,
+		"repair_target_hp": 140.0,
 	}
 	sync_wall_tower_bonus(plot_id)
+	dispatch_builder_for_construction(Vector2(tp["pos"]))
 
 func place_barracks(plot_id: String, barracks_id: String, cost_paid: Dictionary) -> void:
 	var bp := get_barracks_plot(plot_id)
@@ -804,9 +846,18 @@ func place_barracks(plot_id: String, barracks_id: String, cost_paid: Dictionary)
 		"star": 0,
 		"skills": [],
 		"invested_colors": cost_paid.duplicate(true),
+		"coat_color": "",
 		"hp": 150.0,
 		"max_hp": 150.0,
+		"repair_in_progress": false,
+		"repair_pct": 1.0,
+		"repair_start_hp": 150.0,
+		"repair_target_hp": 150.0,
 	}
+	bp["rally_pos"] = Vector2.ZERO
+	bp["rally_custom"] = false
+	bp["target_mode"] = "nearest"
+	dispatch_builder_for_construction(Vector2(bp["pos"]))
 
 func level_up_nami(new_level: int) -> void:
 	nami["level"] = new_level
@@ -865,6 +916,7 @@ func repair_wall_instant(seg_idx: int) -> void:
 	w["repair_in_progress"] = false
 	w["repair_pct"] = 1.0
 	w["hp"] = float(w["max_hp"])
+	dispatch_builder_for_construction(Vector2(w["pos"]))
 
 func start_wall_repair_combat(seg_idx: int) -> void:
 	if not can_repair_wall(seg_idx):
@@ -875,6 +927,44 @@ func start_wall_repair_combat(seg_idx: int) -> void:
 	w["repair_target_hp"] = float(w["max_hp"])
 	w["repair_pct"] = 0.0
 
+func get_structure_data(plot_id: String) -> Dictionary:
+	var tp := get_tower_plot(plot_id)
+	if not tp.is_empty() and not Dictionary(tp["tower"]).is_empty():
+		return {"kind": "tower", "plot": tp, "data": tp["tower"], "pos": Vector2(tp["pos"])}
+	var bp := get_barracks_plot(plot_id)
+	if not bp.is_empty() and not Dictionary(bp["barracks"]).is_empty():
+		return {"kind": "barracks", "plot": bp, "data": bp["barracks"], "pos": Vector2(bp["pos"])}
+	return {}
+
+func can_repair_structure(plot_id: String) -> bool:
+	var sd := get_structure_data(plot_id)
+	if sd.is_empty():
+		return false
+	var data: Dictionary = sd["data"]
+	if bool(data.get("repair_in_progress", false)):
+		return false
+	return float(data.get("hp", 0.0)) < float(data.get("max_hp", 1.0)) - 0.1
+
+func repair_structure_instant(plot_id: String) -> void:
+	if not can_repair_structure(plot_id):
+		return
+	var sd := get_structure_data(plot_id)
+	var data: Dictionary = sd["data"]
+	data["repair_in_progress"] = false
+	data["repair_pct"] = 1.0
+	data["hp"] = float(data.get("max_hp", 140.0))
+	dispatch_builder_for_construction(Vector2(sd["pos"]))
+
+func start_structure_repair_combat(plot_id: String) -> void:
+	if not can_repair_structure(plot_id):
+		return
+	var sd := get_structure_data(plot_id)
+	var data: Dictionary = sd["data"]
+	data["repair_in_progress"] = true
+	data["repair_start_hp"] = float(data.get("hp", 0.0))
+	data["repair_target_hp"] = float(data.get("max_hp", 140.0))
+	data["repair_pct"] = 0.0
+
 func complete_pending_repairs() -> void:
 	for wi in range(walls.size()):
 		var w: Dictionary = walls[wi]
@@ -883,10 +973,25 @@ func complete_pending_repairs() -> void:
 			w["repair_in_progress"] = false
 			w["repair_pct"] = 1.0
 			w["hp"] = float(w["max_hp"])
+	for tp in tower_plots:
+		var tw: Dictionary = tp["tower"]
+		if not tw.is_empty() and bool(tw.get("repair_in_progress", false)):
+			tw["repair_in_progress"] = false
+			tw["repair_pct"] = 1.0
+			tw["hp"] = float(tw.get("max_hp", 140.0))
+	for bp in barracks_plots:
+		var bd: Dictionary = bp["barracks"]
+		if not bd.is_empty() and bool(bd.get("repair_in_progress", false)):
+			bd["repair_in_progress"] = false
+			bd["repair_pct"] = 1.0
+			bd["hp"] = float(bd.get("max_hp", 150.0))
 	for b in builders:
 		b["working"] = false
 		b["target_wall_idx"] = -1
-		b["pos"] = b["home_pos"]
+		b["target_struct_id"] = ""
+		b["build_timer"] = 0.0
+		b["home_pos"] = CITADEL_POS
+		b["pos"] = CITADEL_POS
 
 func trigger_victory_color_bloom() -> void:
 	_victory_blooming = true
@@ -936,7 +1041,7 @@ func restore_color_at_world(wpos: Vector2, amount: float, splash_neighbors: floa
 					nt["color_val"] = next_n
 					tile_color_dirty = true
 
-func drain_color_at_world(wpos: Vector2, amount: float) -> void:
+func drain_color_at_world(wpos: Vector2, amount: float, is_boss_or_special: bool = false) -> void:
 	if _victory_blooming or amount <= 0.0:
 		return
 	var gv := world_to_grid(wpos)
@@ -946,10 +1051,498 @@ func drain_color_at_world(wpos: Vector2, amount: float) -> void:
 	var ter := String(tile["terrain"])
 	if ter == "CITADEL" or ter == "CITADEL_WALL" or ter == "VOID":
 		return
+	if bool(tile.get("color_locked", false)):
+		if not is_boss_or_special:
+			return
+		tile["color_locked"] = false
+		tile["clean_waves"] = 0
+		tile["paint_color"] = ""
+		tile_color_dirty = true
 	var prev := float(tile.get("color_val", 0.0))
 	if prev > 0.0:
 		tile["color_val"] = maxf(0.0, prev - amount)
+		tile["drained_this_wave"] = true
+		tile["clean_waves"] = 0
 		tile_color_dirty = true
+
+func on_wave_cleared_tile_hardening() -> void:
+	for gy in range(GRID_N):
+		for gx in range(GRID_N):
+			var tile: Dictionary = grid_tiles[gy][gx]
+			var ter := String(tile["terrain"])
+			if ter == "CITADEL" or ter == "CITADEL_WALL" or ter == "VOID":
+				continue
+			if not bool(tile.get("color_locked", false)):
+				if not bool(tile.get("drained_this_wave", false)) and float(tile.get("color_val", 0.0)) >= 0.85:
+					var cw := int(tile.get("clean_waves", 0)) + 1
+					tile["clean_waves"] = cw
+					if cw >= 3:
+						tile["color_locked"] = true
+						tile["color_val"] = 1.0
+						tile_color_dirty = true
+				elif bool(tile.get("drained_this_wave", false)):
+					tile["clean_waves"] = 0
+			tile["drained_this_wave"] = false
+	tile_color_dirty = true
+
+func is_tile_colored_for_rally(gx: int, gy: int) -> bool:
+	if gx < 0 or gx >= GRID_N or gy < 0 or gy >= GRID_N:
+		return false
+	var tile: Dictionary = grid_tiles[gy][gx]
+	var ter := String(tile["terrain"])
+	if ter == "VOID":
+		return false
+	if ter == "CITADEL" or ter == "CITADEL_WALL":
+		return true
+	if bool(tile.get("color_locked", false)):
+		return true
+	return float(tile.get("color_val", 0.0)) >= 0.25
+
+func is_pos_colored_for_rally(wpos: Vector2) -> bool:
+	var gv := world_to_grid(wpos)
+	var gx := clampi(int(floor(gv.x)), 0, GRID_N - 1)
+	var gy := clampi(int(floor(gv.y)), 0, GRID_N - 1)
+	return is_tile_colored_for_rally(gx, gy)
+
+func can_hard_color_tile(gx: int, gy: int, hard_mode: bool) -> bool:
+	if gx < 0 or gx >= GRID_N or gy < 0 or gy >= GRID_N:
+		return false
+	var tile: Dictionary = grid_tiles[gy][gx]
+	var ter := String(tile["terrain"])
+	if ter == "VOID" or ter == "CITADEL" or ter == "CITADEL_WALL":
+		return false
+	if bool(tile.get("color_locked", false)):
+		return false
+	if not hard_mode:
+		return true
+	for d: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		var nx := gx + d.x
+		var ny := gy + d.y
+		if is_tile_colored_for_rally(nx, ny):
+			return true
+	return false
+
+func get_hard_color_common_cost(gx: int, gy: int, hard_mode: bool) -> int:
+	if gx < 0 or gx >= GRID_N or gy < 0 or gy >= GRID_N:
+		return 3
+	var cv := float(grid_tiles[gy][gx].get("color_val", 0.0))
+	if cv >= 0.70:
+		return 1
+	if cv >= 0.25:
+		return 2
+	return 4 if hard_mode else 3
+
+func get_hard_color_brush_tiles(gx: int, gy: int, ink_color: String) -> Array[Vector2i]:
+	var raw: Array[Vector2i] = []
+	if ink_color == "prism":
+		for dy in range(-2, 3):
+			for dx in range(-2, 3):
+				raw.append(Vector2i(gx + dx, gy + dy))
+	elif GameData.RARE_COLORS.has(ink_color):
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				raw.append(Vector2i(gx + dx, gy + dy))
+	elif GameData.UNCOMMON_COLORS.has(ink_color):
+		raw = [Vector2i(gx, gy), Vector2i(gx + 1, gy), Vector2i(gx - 1, gy), Vector2i(gx, gy + 1), Vector2i(gx, gy - 1)]
+	else:
+		raw = [Vector2i(gx, gy)]
+	var out: Array[Vector2i] = []
+	for pt in raw:
+		if pt.x < 0 or pt.x >= GRID_N or pt.y < 0 or pt.y >= GRID_N:
+			continue
+		var tile: Dictionary = grid_tiles[pt.y][pt.x]
+		var ter := String(tile["terrain"])
+		if ter == "VOID" or ter == "CITADEL" or ter == "CITADEL_WALL":
+			continue
+		if bool(tile.get("color_locked", false)):
+			continue
+		out.append(pt)
+	return out
+
+func apply_hard_color_tiles(tiles: Array[Vector2i], ink_color: String) -> int:
+	var count := 0
+	for pt in tiles:
+		if pt.x < 0 or pt.x >= GRID_N or pt.y < 0 or pt.y >= GRID_N:
+			continue
+		var tile: Dictionary = grid_tiles[pt.y][pt.x]
+		var ter := String(tile["terrain"])
+		if ter == "VOID" or ter == "CITADEL" or ter == "CITADEL_WALL":
+			continue
+		tile["color_val"] = 1.0
+		tile["color_locked"] = true
+		tile["clean_waves"] = 3
+		tile["drained_this_wave"] = false
+		tile["paint_color"] = ink_color
+		count += 1
+	if count > 0:
+		tile_color_dirty = true
+	return count
+
+func get_hard_colored_ratio() -> float:
+	var locked := 0
+	var count := 0
+	for gy in range(GRID_N):
+		for gx in range(GRID_N):
+			var tile: Dictionary = grid_tiles[gy][gx]
+			var ter := String(tile["terrain"])
+			if ter != "CITADEL" and ter != "CITADEL_WALL" and ter != "VOID":
+				count += 1
+				if bool(tile.get("color_locked", false)):
+					locked += 1
+	return (float(locked) / float(count)) if count > 0 else 0.0
+
+func _tile_dir_edge(px: int, py: int) -> String:
+	var dx := px - 7
+	var dy := py - 7
+	if absf(float(dy)) >= absf(float(dx)):
+		return "N" if dy < 0 else "S"
+	return "W" if dx < 0 else "E"
+
+func roll_upcoming_wave_dirs(next_wave: int) -> void:
+	var all_dirs: Array[String] = ["N", "E", "S", "W"]
+	if next_wave >= 30:
+		upcoming_wave_dirs = all_dirs.duplicate()
+		return
+	var dir_cnt := 1 if next_wave <= 10 else (2 if next_wave <= 20 else 3)
+	var pool: Array[String] = all_dirs.duplicate()
+	for i in range(pool.size() - 1, 0, -1):
+		var j := _rng.randi_range(0, i)
+		var tmp := pool[i]
+		pool[i] = pool[j]
+		pool[j] = tmp
+	upcoming_wave_dirs.clear()
+	for i in range(dir_cnt):
+		upcoming_wave_dirs.append(pool[i])
+
+func toggle_target_mode(plot_id: String) -> String:
+	var tp := get_tower_plot(plot_id)
+	if not tp.is_empty():
+		var nxt := "threat" if String(tp.get("target_mode", "nearest")) == "nearest" else "nearest"
+		tp["target_mode"] = nxt
+		return nxt
+	var bp := get_barracks_plot(plot_id)
+	if not bp.is_empty():
+		var nxt_b := "threat" if String(bp.get("target_mode", "nearest")) == "nearest" else "nearest"
+		bp["target_mode"] = nxt_b
+		for s in soldiers:
+			if String(s.get("plot_id", "")) == plot_id:
+				s["target_mode"] = nxt_b
+		return nxt_b
+	return ""
+
+func set_barracks_rally(plot_id: String, wpos: Vector2) -> bool:
+	var bp := get_barracks_plot(plot_id)
+	if bp.is_empty() or Dictionary(bp["barracks"]).is_empty():
+		return false
+	if not is_pos_colored_for_rally(wpos):
+		return false
+	var gv := world_to_grid(wpos)
+	var gx := clampi(int(floor(gv.x)), 0, GRID_N - 1)
+	var gy := clampi(int(floor(gv.y)), 0, GRID_N - 1)
+	if not is_tile_walkable(gx, gy, false):
+		return false
+	bp["rally_pos"] = wpos
+	bp["rally_custom"] = true
+	for s in soldiers:
+		if String(s.get("plot_id", "")) == plot_id:
+			s["home_pos"] = wpos
+			s["rally_custom"] = true
+	effects.append({"kind": "ring", "pos": wpos, "radius": 24.0, "color": Color("#22c55e"), "timer": 0.35, "max_timer": 0.35})
+	return true
+
+func set_nami_rally(wpos: Vector2) -> bool:
+	if not is_pos_colored_for_rally(wpos):
+		return false
+	var gv := world_to_grid(wpos)
+	var gx := clampi(int(floor(gv.x)), 0, GRID_N - 1)
+	var gy := clampi(int(floor(gv.y)), 0, GRID_N - 1)
+	if not is_tile_walkable(gx, gy, false):
+		return false
+	nami_rally_pos = wpos
+	nami_rally_custom = true
+	nami["home_pos"] = wpos
+	effects.append({"kind": "ring", "pos": wpos, "radius": 24.0, "color": Color("#f43f5e"), "timer": 0.35, "max_timer": 0.35})
+	return true
+
+func get_barracks_unit_count(plot_id: String) -> int:
+	var bp := get_barracks_plot(plot_id)
+	if bp.is_empty() or Dictionary(bp["barracks"]).is_empty():
+		return 1
+	var bd: Dictionary = bp["barracks"]
+	var bdef: Dictionary = GameData.BARRACKS.get(String(bd.get("barracks_id", "")), {})
+	var counts: Array = bdef.get("unit_counts", [1])
+	var st := clampi(int(bd.get("star", 0)), 0, counts.size() - 1)
+	return maxi(1, int(counts[st]))
+
+func apply_barracks_coat(plot_id: String, color_id: String) -> void:
+	var bp := get_barracks_plot(plot_id)
+	if bp.is_empty() or Dictionary(bp["barracks"]).is_empty():
+		return
+	var bd: Dictionary = bp["barracks"]
+	bd["coat_color"] = color_id
+	for s in soldiers:
+		if String(s.get("plot_id", "")) == plot_id and float(s.get("hp", 0.0)) > 0.0:
+			s["coat_color"] = color_id
+			s["color_integrity"] = 100.0
+			_apply_soldier_veterancy_and_coat(s)
+			if color_id == "white":
+				s["shield_hp"] = float(s["max_hp"]) * 0.15
+				s["shield_timer"] = 20.0
+
+func clear_all_barracks_coats() -> void:
+	for bp in barracks_plots:
+		var bd: Dictionary = bp["barracks"]
+		if not bd.is_empty():
+			bd["coat_color"] = ""
+	for s in soldiers:
+		s["coat_color"] = ""
+		_apply_soldier_veterancy_and_coat(s)
+
+func can_place_outer_defense(gx: int, gy: int, kind: String) -> bool:
+	if gx < 0 or gx >= GRID_N or gy < 0 or gy >= GRID_N:
+		return false
+	var ter := String(grid_tiles[gy][gx]["terrain"])
+	if ter == "CITADEL" or ter == "CITADEL_WALL" or ter == "VOID" or ter == "RUINS" or ter == "WATER":
+		return false
+	for tr in outer_traps:
+		if int(tr["gx"]) == gx and int(tr["gy"]) == gy:
+			return false
+	for bar in outer_barricades:
+		if int(bar["gx"]) == gx and int(bar["gy"]) == gy:
+			return false
+	if kind == "trap":
+		return outer_traps.size() < MAX_OUTER_TRAPS
+	if kind == "barricade":
+		return outer_barricades.size() < MAX_OUTER_BARRICADES
+	return false
+
+func place_outer_trap(gx: int, gy: int, color_id: String) -> bool:
+	if not can_place_outer_defense(gx, gy, "trap"):
+		return false
+	var wpos := tile_center_world(gx, gy)
+	outer_traps.append({
+		"uid": _next_uid,
+		"gx": gx,
+		"gy": gy,
+		"pos": wpos,
+		"color": color_id,
+		"hp": 100.0,
+		"max_hp": 100.0,
+		"tick_cd": 0.0,
+		"flash": 0.30,
+	})
+	_next_uid += 1
+	var tc := GameData.get_color_hex(color_id)
+	effects.append({"kind": "ring", "pos": wpos, "radius": 26.0, "color": tc, "timer": 0.35, "max_timer": 0.35})
+	effects.append({"kind": "dmg_num", "pos": wpos + Vector2(0.0, -18.0), "text": "TRAP!", "color": tc, "timer": 0.55, "max_timer": 0.55})
+	return true
+
+func place_outer_barricade(gx: int, gy: int, color_id: String) -> bool:
+	if not can_place_outer_defense(gx, gy, "barricade"):
+		return false
+	var wpos := tile_center_world(gx, gy)
+	outer_barricades.append({
+		"uid": _next_uid,
+		"gx": gx,
+		"gy": gy,
+		"pos": wpos,
+		"color": color_id,
+		"hp": 180.0,
+		"max_hp": 180.0,
+		"hit_flash": 0.25,
+	})
+	_next_uid += 1
+	var bc := GameData.get_color_hex(color_id)
+	effects.append({"kind": "ring", "pos": wpos, "radius": 28.0, "color": bc, "timer": 0.35, "max_timer": 0.35})
+	effects.append({"kind": "dmg_num", "pos": wpos + Vector2(0.0, -20.0), "text": "WALL!", "color": bc, "timer": 0.55, "max_timer": 0.55})
+	return true
+
+func _step_outer_traps(delta: float) -> void:
+	for bar in outer_barricades:
+		bar["hit_flash"] = maxf(0.0, float(bar.get("hit_flash", 0.0)) - delta)
+	if outer_traps.is_empty():
+		return
+	var kept: Array = []
+	for tr in outer_traps:
+		tr["flash"] = maxf(0.0, float(tr.get("flash", 0.0)) - delta)
+		tr["tick_cd"] = maxf(0.0, float(tr.get("tick_cd", 0.0)) - delta)
+		var tpos: Vector2 = tr["pos"]
+		var tcol := String(tr["color"])
+		var hp := float(tr["hp"])
+		var inside: Array = []
+		for e in enemies:
+			if float(e["hp"]) <= 0.0 or bool(e.get("flying", false)):
+				continue
+			if Vector2(e["pos"]).distance_to(tpos) <= 34.0:
+				inside.append(e)
+				if tcol == "red":
+					e["slow_pct"] = maxf(float(e["slow_pct"]), 0.30)
+					e["slow_timer"] = maxf(float(e["slow_timer"]), 0.45)
+				elif tcol == "sky_blue":
+					e["slow_pct"] = maxf(float(e["slow_pct"]), 0.60)
+					e["slow_timer"] = maxf(float(e["slow_timer"]), 0.55)
+				else: # yellow
+					e["armor_shred"] = maxf(float(e["armor_shred"]), 0.20)
+					e["shred_timer"] = maxf(float(e["shred_timer"]), 0.55)
+		if not inside.is_empty() and float(tr["tick_cd"]) <= 0.0:
+			var tick_dt := 0.35
+			tr["tick_cd"] = tick_dt
+			tr["flash"] = 0.25
+			var tc := GameData.get_color_hex(tcol)
+			for e in inside:
+				hp -= 9.0 * tick_dt
+				if tcol == "red":
+					_damage_enemy(e, 18.0 * tick_dt, false, "trap", null, "red")
+				elif tcol == "sky_blue":
+					_damage_enemy(e, 8.0 * tick_dt, false, "trap", null, "sky_blue")
+				else:
+					_damage_enemy(e, 12.0 * tick_dt, false, "trap", null, "yellow")
+					_ignite_flammable_near(tpos)
+			effects.append({"kind": "splash", "pos": tpos, "color": tc, "radius": 18.0, "timer": 0.22, "max_timer": 0.22})
+			effects.append({"kind": "ring", "pos": tpos, "radius": 26.0, "color": tc, "timer": 0.22, "max_timer": 0.22})
+		tr["hp"] = hp
+		if hp > 0.0:
+			kept.append(tr)
+		else:
+			effects.append({"kind": "poof", "pos": tpos, "color": Color("#94a3b8"), "radius": 18.0, "timer": 0.32, "max_timer": 0.32})
+	outer_traps = kept
+
+func _find_blocking_barricade(ep: Vector2) -> Dictionary:
+	var best := {}
+	var best_d := 32.0
+	for bar in outer_barricades:
+		if float(bar["hp"]) <= 0.0:
+			continue
+		var d := ep.distance_to(Vector2(bar["pos"]))
+		if d <= best_d:
+			best_d = d
+			best = bar
+	return best
+
+func _damage_barricade(bar: Dictionary, dmg: float) -> void:
+	bar["hp"] = maxf(0.0, float(bar["hp"]) - dmg)
+	bar["hit_flash"] = 0.18
+	effects.append({"kind": "splash", "pos": Vector2(bar["pos"]), "color": Color("#f59e0b"), "radius": 14.0, "timer": 0.20, "max_timer": 0.20})
+	effects.append({"kind": "dmg_num", "pos": Vector2(bar["pos"]) + Vector2(0.0, -16.0), "text": "-%d" % int(round(dmg)), "color": Color("#fbbf24"), "timer": 0.45, "max_timer": 0.45})
+	if float(bar["hp"]) <= 0.0:
+		effects.append({"kind": "poof", "pos": Vector2(bar["pos"]), "color": Color("#78716c"), "radius": 22.0, "timer": 0.38, "max_timer": 0.38})
+		outer_barricades.erase(bar)
+
+func _apply_soldier_veterancy_and_coat(s: Dictionary) -> void:
+	var pid := String(s.get("plot_id", ""))
+	var bp_ref := get_barracks_plot(pid)
+	var b_star := 0
+	if not bp_ref.is_empty() and not Dictionary(bp_ref["barracks"]).is_empty():
+		b_star = int(Dictionary(bp_ref["barracks"]).get("star", 0))
+	var v_star := clampi(int(s.get("vet_star", 0)), 0, 5)
+	var vb: Dictionary = GameData.VETERAN_BONUSES.get(v_star, GameData.VETERAN_BONUSES[0])
+	var coat := String(s.get("coat_color", ""))
+
+	var base_hp := float(s.get("base_hp", s.get("max_hp", 80.0)))
+	var base_dmg := float(s.get("base_dmg", s.get("dmg", 10.0)))
+	var base_cd := float(s.get("base_cd", 1.0))
+	var base_spd := float(s.get("base_speed", s.get("speed", 68.0)))
+
+	var hp_mult := (1.0 + 0.25 * float(b_star)) * float(vb["hp_mult"])
+	var dmg_mult := (1.0 + 0.20 * float(b_star)) * float(vb["dmg_mult"])
+	var aspd_mult := float(vb["aspd_mult"])
+	var spd_mult := float(vb["speed_mult"])
+
+	if coat == "red":
+		dmg_mult *= 1.10
+	elif coat == "yellow":
+		aspd_mult *= 1.10
+	elif GameData.UNCOMMON_COLORS.has(coat):
+		hp_mult *= 1.15
+		if coat == "purple":
+			aspd_mult *= 1.12
+	elif GameData.RARE_COLORS.has(coat):
+		dmg_mult *= 1.20
+	elif coat == "prism":
+		dmg_mult *= 1.25
+		aspd_mult *= 1.25
+
+	var old_max := maxf(1.0, float(s.get("max_hp", base_hp)))
+	var hp_ratio := clampf(float(s.get("hp", old_max)) / old_max, 0.0, 1.0)
+	s["max_hp"] = base_hp * hp_mult
+	s["hp"] = minf(float(s["max_hp"]), float(s["max_hp"]) * hp_ratio) if hp_ratio > 0.0 else 0.0
+	s["dmg"] = base_dmg * dmg_mult
+	s["cd"] = base_cd / maxf(0.1, aspd_mult)
+	s["speed"] = base_spd * spd_mult
+	s["vet_range_mult"] = float(vb["range_mult"])
+	s["vet_regen_pct"] = float(vb["regen_pct"]) + (0.02 if coat == "green" else 0.0)
+	s["vet_color_resist"] = float(vb["color_resist"])
+	s["vet_recolor_hit"] = bool(vb["recolor_hit"])
+
+func _award_soldier_kill(s: Dictionary, amount: int = 1) -> void:
+	if s.is_empty() or float(s.get("hp", 0.0)) <= 0.0:
+		return
+	var next_k := int(s.get("vet_kills", 0)) + amount
+	s["vet_kills"] = next_k
+	var old_star := int(s.get("vet_star", 0))
+	var new_star := old_star
+	for st in range(1, GameData.VETERAN_KILL_THRESHOLDS.size()):
+		if next_k >= int(GameData.VETERAN_KILL_THRESHOLDS[st]):
+			new_star = st
+	if new_star > old_star:
+		s["vet_star"] = new_star
+		_apply_soldier_veterancy_and_coat(s)
+		s["hp"] = s["max_hp"]
+		effects.append({
+			"kind": "dmg_num",
+			"pos": Vector2(s["pos"]) + Vector2(0.0, -26.0),
+			"text": "★%d!" % new_star,
+			"color": Color("#facc15"),
+			"timer": 0.72,
+			"max_timer": 0.72,
+		})
+
+func _convert_soldier_to_enemy(s: Dictionary) -> void:
+	if bool(s.get("converted", false)):
+		return
+	s["converted"] = true
+	s["hp"] = 0.0
+	var cpos := Vector2(s["pos"])
+	var edef: Dictionary = GameData.ENEMIES["corrupted_soldier"]
+	var wf := float(wave - 1)
+	var scale := 1.0 + wf * 0.12 + wf * wf * 0.008
+	enemies.append({
+		"uid": _next_uid,
+		"kind": "corrupted_soldier",
+		"pos": cpos,
+		"hp": float(edef["hp"]) * scale,
+		"max_hp": float(edef["hp"]) * scale,
+		"armor": float(edef["armor"]),
+		"armor_shred": 0.0,
+		"shred_timer": 0.0,
+		"slow_pct": 0.0,
+		"slow_timer": 0.0,
+		"freeze_timer": 0.0,
+		"stun_timer": 0.0,
+		"shocked_timer": 0.0,
+		"shocked_dmg": 0.0,
+		"shocked_explosive": false,
+		"marked_timer": 0.0,
+		"color_amp": 0.0,
+		"speed": float(edef["speed"]),
+		"dmg": float(edef["dmg"]) * (1.0 + wf * 0.08),
+		"cd_timer": 0.65,
+		"flying": false,
+		"aquatic": false,
+		"ranged": false,
+		"is_thief": false,
+		"stolen_color": "",
+		"bw_chance": float(edef["bw_chance"]),
+		"bw_qty": int(edef["bw_qty"]),
+		"radius": float(edef["radius"]),
+		"walk_phase": 0.0,
+		"facing_x": 1.0,
+		"attack_anim": 0.0,
+		"hit_flash": 0.0,
+	})
+	_next_uid += 1
+	effects.append({"kind": "poof", "pos": cpos, "radius": 20.0, "color": Color("#09090b"), "timer": 0.40, "max_timer": 0.40})
+	effects.append({"kind": "dmg_num", "pos": cpos + Vector2(0.0, -24.0), "text": "CORRUPTED!", "color": Color("#09090b"), "timer": 0.78, "max_timer": 0.78})
 
 func get_restored_color_ratio() -> float:
 	if _victory_blooming and page_color_progress >= 0.99:
@@ -1002,6 +1595,8 @@ func setup_wave(wave_num: int, wave_buffs: Dictionary, ari_colors: Array[String]
 	level_up_nami(tax_cycle)
 	nami["ko"] = false
 	nami["respawn_timer"] = 0.0
+	if nami_rally_custom:
+		nami["home_pos"] = nami_rally_pos
 	nami["pos"] = nami["home_pos"]
 	var r16_spd := 1.25 if _relics.has("r16") else 1.0
 	nami["speed"] = 96.0 * r16_spd
@@ -1042,15 +1637,36 @@ func setup_wave(wave_num: int, wave_buffs: Dictionary, ari_colors: Array[String]
 	_build_wave_spawns(wave_num)
 
 func _spawn_barracks_units() -> void:
-	# Clean out dead units first, keep alive ones
+	# Clean out dead units first, keep alive ones (preserving veterancy stars & kills) and refresh upgrades
 	var alive_by_plot := {}
 	var kept: Array = []
 	for s in soldiers:
 		if float(s["hp"]) > 0.0:
-			s["hp"] = s["max_hp"]
 			var pid := String(s["plot_id"])
-			alive_by_plot[pid] = int(alive_by_plot.get(pid, 0)) + 1
-			kept.append(s)
+			var bp_ref := get_barracks_plot(pid)
+			if not bp_ref.is_empty() and not Dictionary(bp_ref["barracks"]).is_empty():
+				var bd_ref: Dictionary = bp_ref["barracks"]
+				var bdef_ref: Dictionary = GameData.BARRACKS[String(bd_ref["barracks_id"])]
+				s["base_hp"] = float(bdef_ref["unit_hp"])
+				s["base_dmg"] = float(bdef_ref["unit_dmg"])
+				s["base_cd"] = 1.0
+				s["base_speed"] = float(bdef_ref["unit_speed"])
+				s["skills"] = bd_ref.get("skills", []).duplicate()
+				s["coat_color"] = String(bd_ref.get("coat_color", ""))
+				s["target_mode"] = String(bp_ref.get("target_mode", "nearest"))
+				s["color_integrity"] = 100.0
+				s["out_of_combat_t"] = 0.0
+				s["converted"] = false
+				if bool(bp_ref.get("rally_custom", false)):
+					s["home_pos"] = Vector2(bp_ref["rally_pos"])
+					s["rally_custom"] = true
+				_apply_soldier_veterancy_and_coat(s)
+				s["hp"] = s["max_hp"]
+				if String(s["coat_color"]) == "white":
+					s["shield_hp"] = float(s["max_hp"]) * 0.15
+					s["shield_timer"] = 20.0
+				alive_by_plot[pid] = int(alive_by_plot.get(pid, 0)) + 1
+				kept.append(s)
 	soldiers = kept
 
 	for bp in barracks_plots:
@@ -1062,23 +1678,33 @@ func _spawn_barracks_units() -> void:
 		var star := int(b_data["star"])
 		var cap := int(bdef["unit_counts"][clampi(star, 0, 3)])
 		var have := int(alive_by_plot.get(String(bp["id"]), 0))
-		for _i in range(maxi(0, cap - have)):
-			var hp_m := 1.0 + 0.25 * float(star)
-			var dmg_m := 1.0 + 0.20 * float(star)
+		var b_coat := String(b_data.get("coat_color", ""))
+		var is_rc := bool(bp.get("rally_custom", false))
+		for i in range(maxi(0, cap - have)):
 			var gate_anchor := Vector2(V_S.x - 40.0 + _rng.randf_range(-28.0, 28.0), V_S.y + 18.0)
-			if String(bdef["role"]) == "ranged_hunter" or String(bdef["role"]) == "mage":
-				gate_anchor = Vector2(bp["pos"])
-			soldiers.append({
+			if is_rc:
+				var off_a := float(have + i) * 2.1
+				gate_anchor = Vector2(bp["rally_pos"]) + Vector2(cos(off_a), sin(off_a)) * 12.0
+			elif String(bdef["role"]) == "ranged_hunter" or String(bdef["role"]) == "mage":
+				var ang := float(have + i) * 2.1 + 0.4
+				gate_anchor = Vector2(bp["pos"]) + Vector2(cos(ang), sin(ang)) * 16.0
+			var new_s := {
 				"uid": _next_uid,
 				"plot_id": bp["id"],
 				"barracks_id": bid,
 				"role": String(bdef["role"]),
 				"skills": b_data.get("skills", []).duplicate(),
 				"pos": gate_anchor,
-				"home_pos": gate_anchor,
-				"hp": float(bdef["unit_hp"]) * hp_m,
-				"max_hp": float(bdef["unit_hp"]) * hp_m,
-				"dmg": float(bdef["unit_dmg"]) * dmg_m,
+				"home_pos": Vector2(bp["rally_pos"]) if is_rc else gate_anchor,
+				"rally_custom": is_rc,
+				"target_mode": String(bp.get("target_mode", "nearest")),
+				"base_hp": float(bdef["unit_hp"]),
+				"base_dmg": float(bdef["unit_dmg"]),
+				"base_cd": 1.0,
+				"base_speed": float(bdef["unit_speed"]),
+				"hp": float(bdef["unit_hp"]),
+				"max_hp": float(bdef["unit_hp"]),
+				"dmg": float(bdef["unit_dmg"]),
 				"speed": float(bdef["unit_speed"]),
 				"cd": 1.0,
 				"cd_timer": _rng.randf_range(0.0, 0.4),
@@ -1086,7 +1712,28 @@ func _spawn_barracks_units() -> void:
 				"skill_cd": 2.0,
 				"shield_hp": 0.0,
 				"shield_timer": 0.0,
-			})
+				"walk_phase": 0.0,
+				"facing_x": 1.0,
+				"attack_anim": 0.0,
+				"hit_flash": 0.0,
+				"vet_kills": 0,
+				"vet_star": 0,
+				"vet_range_mult": 1.0,
+				"vet_regen_pct": 0.0,
+				"vet_color_resist": 0.0,
+				"vet_recolor_hit": false,
+				"heal_xp_accum": 0,
+				"out_of_combat_t": 0.0,
+				"color_integrity": 100.0,
+				"coat_color": b_coat,
+				"converted": false,
+			}
+			_apply_soldier_veterancy_and_coat(new_s)
+			new_s["hp"] = new_s["max_hp"]
+			if b_coat == "white":
+				new_s["shield_hp"] = float(new_s["max_hp"]) * 0.15
+				new_s["shield_timer"] = 20.0
+			soldiers.append(new_s)
 			_next_uid += 1
 
 func _build_wave_spawns(w: int) -> void:
@@ -1115,7 +1762,8 @@ func _build_wave_spawns(w: int) -> void:
 
 func _spawn_enemy(kind: String) -> void:
 	var edef: Dictionary = GameData.ENEMIES[kind]
-	var scale := 1.0 + float(wave - 1) * 0.12
+	var wf := float(wave - 1)
+	var scale := 1.0 + wf * 0.16 + wf * wf * 0.012
 	var can_swim := bool(edef.get("aquatic", false))
 	var is_fly := bool(edef["flying"])
 	var candidates: Array[Vector2i] = []
@@ -1129,9 +1777,14 @@ func _spawn_enemy(kind: String) -> void:
 			elif is_tile_walkable(px, py, can_swim):
 				if flow_ref.size() == GRID_N and flow_ref[py][px] != Vector2i(px, py):
 					candidates.append(Vector2i(px, py))
+	var dir_candidates: Array[Vector2i] = []
+	for c_pt in candidates:
+		if upcoming_wave_dirs.is_empty() or upcoming_wave_dirs.has(_tile_dir_edge(c_pt.x, c_pt.y)):
+			dir_candidates.append(c_pt)
+	var use_pool := dir_candidates if not dir_candidates.is_empty() else candidates
 	var spawn_cell := Vector2i(7, 0)
-	if not candidates.is_empty():
-		spawn_cell = candidates[_rng.randi_range(0, candidates.size() - 1)]
+	if not use_pool.is_empty():
+		spawn_cell = use_pool[_rng.randi_range(0, use_pool.size() - 1)]
 	var sgx: int = spawn_cell.x
 	var sgy: int = spawn_cell.y
 	var sp := tile_center_world(sgx, sgy)
@@ -1157,7 +1810,7 @@ func _spawn_enemy(kind: String) -> void:
 		"marked_timer": 10.0 if marked else 0.0,
 		"color_amp": 0.0,
 		"speed": float(edef["speed"]),
-		"dmg": float(edef["dmg"]) * (1.0 + float(wave - 1) * 0.07),
+		"dmg": float(edef["dmg"]) * (1.0 + wf * 0.10 + wf * wf * 0.003),
 		"cd_timer": 0.0,
 		"flying": bool(edef["flying"]),
 		"aquatic": can_swim,
@@ -1228,6 +1881,7 @@ func step_ambient_vfx(delta: float) -> void:
 	_step_effects(delta)
 	_step_zones(delta)
 	_step_burning_tiles(delta)
+	_step_builders(delta)
 	if not projectiles.is_empty():
 		projectiles.clear()
 	if not ari.is_empty():
@@ -1237,6 +1891,10 @@ func step_ambient_vfx(delta: float) -> void:
 		nami["hit_flash"] = maxf(0.0, float(nami.get("hit_flash", 0.0)) - delta)
 	for tp in tower_plots:
 		tp["recoil"] = maxf(0.0, float(tp.get("recoil", 0.0)) - delta)
+	for tr in outer_traps:
+		tr["flash"] = maxf(0.0, float(tr.get("flash", 0.0)) - delta)
+	for bar in outer_barricades:
+		bar["hit_flash"] = maxf(0.0, float(bar.get("hit_flash", 0.0)) - delta)
 
 func _step_burning_tiles(delta: float) -> void:
 	if burning_tiles.is_empty():
@@ -1291,6 +1949,7 @@ func step(delta: float) -> void:
 	_step_builders(delta)
 	_step_projectiles(delta)
 	_step_zones(delta)
+	_step_outer_traps(delta)
 	_step_burning_tiles(delta)
 	_step_enemies(delta)
 	_step_effects(delta)
@@ -1333,7 +1992,7 @@ func _step_ari_and_towers(delta: float) -> void:
 		tp["cd_timer"] = maxf(0.0, float(tp["cd_timer"]) - delta * haste_mult)
 		if float(tp["cd_timer"]) <= 0.0:
 			var rng_dist := float(tdef["range"]) * (1.0 + 0.08 * float(star - 1))
-			var tgt := _find_closest_enemy(Vector2(tp["pos"]), rng_dist, false)
+			var tgt := _find_target_for_mode(Vector2(tp["pos"]), rng_dist, String(tp.get("target_mode", "nearest")))
 			if not tgt.is_empty():
 				var dmg := float(tdef["dmg"]) * (1.0 + 0.38 * float(star - 1))
 				if String(tw["primary_color"]) == "orange":
@@ -1361,9 +2020,11 @@ func _step_nami(delta: float) -> void:
 	nami["attack_anim"] = maxf(0.0, float(nami.get("attack_anim", 0.0)) - delta)
 	nami["hit_flash"] = maxf(0.0, float(nami.get("hit_flash", 0.0)) - delta)
 
-	# Prioritize loot-carrying thief, else any thief, else closest enemy within 380px
-	var tgt := _find_priority_enemy(Vector2(nami["pos"]), 380.0, true)
-	var dest: Vector2 = tgt["pos"] if not tgt.is_empty() else nami["home_pos"]
+	# Prioritize loot-carrying thief, else enemy near Nami's rally flag / within leash
+	var n_home := Vector2(nami["home_pos"])
+	var search_n := RALLY_GUARD_RADIUS + 40.0 if nami_rally_custom else 380.0
+	var tgt := _find_priority_enemy(n_home if nami_rally_custom else Vector2(nami["pos"]), search_n, true)
+	var dest: Vector2 = tgt["pos"] if not tgt.is_empty() else n_home
 	var np: Vector2 = nami["pos"]
 	var dist := np.distance_to(dest)
 	if dist > 22.0:
@@ -1398,50 +2059,217 @@ func _step_soldiers(delta: float) -> void:
 		s["skill_cd"] = maxf(0.0, float(s["skill_cd"]) - delta)
 		s["attack_anim"] = maxf(0.0, float(s.get("attack_anim", 0.0)) - delta)
 		s["hit_flash"] = maxf(0.0, float(s.get("hit_flash", 0.0)) - delta)
+		s["out_of_combat_t"] = float(s.get("out_of_combat_t", 0.0)) + delta
 
 		var role := String(s["role"])
 		var skills: Array = s.get("skills", [])
 		var sp: Vector2 = s["pos"]
+		var home_p := Vector2(s["home_pos"])
+		var is_rc := bool(s.get("rally_custom", false))
+		var t_mode := String(s.get("target_mode", "nearest"))
+		var coat := String(s.get("coat_color", ""))
+		var c_resist := float(s.get("vet_color_resist", 0.0))
+
+		# Out-of-combat veteran regen & green coat regen
+		var regen_pct := float(s.get("vet_regen_pct", 0.0))
+		if regen_pct > 0.0 and (float(s["out_of_combat_t"]) >= 3.5 or coat == "green"):
+			var use_r := regen_pct if float(s["out_of_combat_t"]) >= 3.5 else (0.02 if coat == "green" else 0.0)
+			if use_r > 0.0:
+				s["hp"] = minf(float(s["max_hp"]), float(s["hp"]) + float(s["max_hp"]) * use_r * delta)
+
+		# Rare-coated soldier footsteps recolor tiles
+		if GameData.RARE_COLORS.has(coat):
+			restore_color_at_world(sp, 0.25 * delta, 0.0)
+		# Prism-coated ally color aura
+		if coat == "prism":
+			for ally_o in soldiers:
+				if float(ally_o["hp"]) > 0.0 and Vector2(ally_o["pos"]).distance_to(sp) <= RALLY_GUARD_RADIUS:
+					ally_o["color_integrity"] = minf(100.0, float(ally_o.get("color_integrity", 100.0)) + 10.0 * delta)
+
+		# Color integrity drain / restore based on tile color
+		var on_colored := is_pos_colored_for_rally(sp)
+		var gvs := world_to_grid(sp)
+		var s_gx := clampi(int(floor(gvs.x)), 0, GRID_N - 1)
+		var s_gy := clampi(int(floor(gvs.y)), 0, GRID_N - 1)
+		var s_locked := bool(grid_tiles[s_gy][s_gx].get("color_locked", false))
+		if not s_locked and coat == "":
+			var ci := float(s.get("color_integrity", 100.0))
+			if on_colored:
+				ci = minf(100.0, ci + 8.0 * delta)
+			else:
+				ci = maxf(0.0, ci - 4.5 * (1.0 - c_resist) * delta)
+			s["color_integrity"] = ci
+			if ci <= 0.0:
+				_convert_soldier_to_enemy(s)
+				continue
+		else:
+			s["color_integrity"] = minf(100.0, float(s.get("color_integrity", 100.0)) + 14.0 * delta)
 
 		if role == "healer":
+			var heal_range := 220.0 * float(s.get("vet_range_mult", 1.0))
+			var search_r := (RALLY_GUARD_RADIUS + heal_range * 0.65) if is_rc else 520.0
+			var search_origin := home_p if is_rc else sp
+			var ally := _find_injured_ally(search_origin, search_r)
+			if not ally.is_empty():
+				var a_pos := Vector2(ally["pos"])
+				if sp.distance_to(a_pos) > heal_range * 0.85 and (not is_rc or sp.distance_to(home_p) <= RALLY_GUARD_RADIUS):
+					var mh_a := _move_ground_towards(sp, a_pos, float(s["speed"]) * delta, false)
+					if mh_a.distance_to(sp) > 0.1:
+						s["walk_phase"] = float(s.get("walk_phase", 0.0)) + delta * 10.0
+						s["facing_x"] = -1.0 if mh_a.x < sp.x else 1.0
+					s["pos"] = mh_a
+			elif is_rc:
+				if sp.distance_to(home_p) > 22.0:
+					var mh_h := _move_ground_towards(sp, home_p, float(s["speed"]) * delta, false)
+					if mh_h.distance_to(sp) > 0.1:
+						s["walk_phase"] = float(s.get("walk_phase", 0.0)) + delta * 10.0
+						s["facing_x"] = -1.0 if mh_h.x < sp.x else 1.0
+					s["pos"] = mh_h
+			else:
+				var follow_pos := Vector2.ZERO
+				var has_follow := false
+				if not bool(nami["ko"]):
+					follow_pos = Vector2(nami["pos"])
+					has_follow = true
+				else:
+					var best_fd := 99999.0
+					for o_s in soldiers:
+						if float(o_s["hp"]) > 0.0 and String(o_s["role"]) != "healer":
+							var od := sp.distance_to(Vector2(o_s["pos"]))
+							if od < best_fd:
+								best_fd = od
+								follow_pos = Vector2(o_s["pos"])
+								has_follow = true
+				if has_follow and sp.distance_to(follow_pos) > 110.0:
+					var mh_f := _move_ground_towards(sp, follow_pos, float(s["speed"]) * delta, false)
+					if mh_f.distance_to(sp) > 0.1:
+						s["walk_phase"] = float(s.get("walk_phase", 0.0)) + delta * 10.0
+						s["facing_x"] = -1.0 if mh_f.x < sp.x else 1.0
+					s["pos"] = mh_f
+			var cur_sp_h := Vector2(s["pos"])
 			if float(s["cd_timer"]) <= 0.0:
-				var ally := _find_injured_ally(sp, 220.0)
-				if not ally.is_empty():
-					var heal_amt := float(s["dmg"]) * 2.0
+				if not ally.is_empty() and cur_sp_h.distance_to(Vector2(ally["pos"])) <= heal_range:
+					var heal_amt := float(s["dmg"]) * 2.2
 					ally["hp"] = minf(float(ally["max_hp"]), float(ally["hp"]) + heal_amt)
-					effects.append({"kind": "beam", "p0": sp, "p1": ally["pos"], "color": Color("#0d9488"), "timer": 0.25, "max_timer": 0.25})
+					if ally != nami:
+						ally["color_integrity"] = minf(100.0, float(ally.get("color_integrity", 100.0)) + 25.0)
+					var a_pos2 := Vector2(ally["pos"])
+					s["attack_anim"] = 0.28
+					s["out_of_combat_t"] = 0.0
+					s["facing_x"] = -1.0 if a_pos2.x < cur_sp_h.x else 1.0
+					effects.append({"kind": "beam", "p0": cur_sp_h, "p1": a_pos2, "color": Color("#14b8a6"), "timer": 0.32, "max_timer": 0.32})
+					effects.append({"kind": "ring", "pos": a_pos2, "radius": 22.0, "color": Color("#2dd4bf"), "timer": 0.32, "max_timer": 0.32})
+					effects.append({"kind": "dmg_num", "pos": a_pos2 + Vector2(0.0, -20.0), "text": "+%d" % int(round(heal_amt)), "color": Color("#2dd4bf"), "timer": 0.55, "max_timer": 0.55})
 					if skills.has("b04_s1"):
-						var ally2 := _find_injured_ally(sp, 220.0, ally)
+						var ally2 := _find_injured_ally(a_pos2, heal_range, ally)
 						if not ally2.is_empty():
-							ally2["hp"] = minf(float(ally2["max_hp"]), float(ally2["hp"]) + heal_amt * 0.6)
-					s["cd_timer"] = 1.6
+							var h2 := heal_amt * 0.6
+							ally2["hp"] = minf(float(ally2["max_hp"]), float(ally2["hp"]) + h2)
+							if ally2 != nami:
+								ally2["color_integrity"] = minf(100.0, float(ally2.get("color_integrity", 100.0)) + 15.0)
+							var a2_pos := Vector2(ally2["pos"])
+							effects.append({"kind": "beam", "p0": a_pos2, "p1": a2_pos, "color": Color("#14b8a6"), "timer": 0.30, "max_timer": 0.30})
+							effects.append({"kind": "dmg_num", "pos": a2_pos + Vector2(0.0, -20.0), "text": "+%d" % int(round(h2)), "color": Color("#2dd4bf"), "timer": 0.50, "max_timer": 0.50})
+					s["heal_xp_accum"] = int(s.get("heal_xp_accum", 0)) + 1
+					if int(s["heal_xp_accum"]) >= 2:
+						s["heal_xp_accum"] = 0
+						_award_soldier_kill(s, 1)
+					s["cd_timer"] = float(s["cd"]) * 1.45
+				elif ally.is_empty():
+					var best_w := {}
+					var best_wr := 99.0
+					for w_h in walls:
+						if not bool(w_h["breached"]) and float(w_h["hp"]) < float(w_h["max_hp"]) - 0.5:
+							if cur_sp_h.distance_to(Vector2(w_h["pos"])) <= heal_range * 1.35:
+								var wr := float(w_h["hp"]) / maxf(1.0, float(w_h["max_hp"]))
+								if wr < best_wr:
+									best_wr = wr
+									best_w = w_h
+					if not best_w.is_empty():
+						var w_heal := 14.0 if skills.has("b04_s3") else 8.0
+						best_w["hp"] = minf(float(best_w["max_hp"]), float(best_w["hp"]) + w_heal)
+						var w_pos := Vector2(best_w["pos"])
+						s["attack_anim"] = 0.25
+						s["facing_x"] = -1.0 if w_pos.x < cur_sp_h.x else 1.0
+						effects.append({"kind": "beam", "p0": cur_sp_h, "p1": w_pos, "color": Color("#5eead4"), "timer": 0.30, "max_timer": 0.30})
+						effects.append({"kind": "dmg_num", "pos": w_pos + Vector2(0.0, -18.0), "text": "+%d" % int(round(w_heal)), "color": Color("#5eead4"), "timer": 0.50, "max_timer": 0.50})
+						s["cd_timer"] = 1.8
 			if skills.has("b04_s2") and float(s["skill_cd"]) <= 0.0:
-				nami["shield_hp"] = float(nami["max_hp"]) * 0.15
-				nami["shield_timer"] = 4.0
-				s["skill_cd"] = 8.0
+				var shielded_any := false
+				if not bool(nami["ko"]) and cur_sp_h.distance_to(Vector2(nami["pos"])) <= 260.0:
+					nami["shield_hp"] = maxf(float(nami["shield_hp"]), float(nami["max_hp"]) * 0.15)
+					nami["shield_timer"] = maxf(float(nami["shield_timer"]), 4.5)
+					shielded_any = true
+				for o_s2 in soldiers:
+					if float(o_s2["hp"]) > 0.0 and cur_sp_h.distance_to(Vector2(o_s2["pos"])) <= 220.0:
+						o_s2["shield_hp"] = maxf(float(o_s2["shield_hp"]), float(o_s2["max_hp"]) * 0.15)
+						o_s2["shield_timer"] = maxf(float(o_s2["shield_timer"]), 4.5)
+						shielded_any = true
+				if shielded_any:
+					effects.append({"kind": "ring", "pos": cur_sp_h, "radius": 75.0, "color": Color("#38bdf8"), "timer": 0.42, "max_timer": 0.42})
+					s["skill_cd"] = 8.0
 			if skills.has("b04_s3"):
 				mend_weakest_wall(0.005 * delta)
 			continue
 
 		if role == "ranged_hunter" or role == "mage":
-			var rng_r := 255.0 if role == "ranged_hunter" else 230.0
-			var tgt := _find_priority_enemy(sp, rng_r, role == "ranged_hunter")
-			if not tgt.is_empty() and float(s["cd_timer"]) <= 0.0:
-				s["shot_count"] = int(s["shot_count"]) + 1
-				var col := "sky_blue" if role == "ranged_hunter" else "magenta"
-				_spawn_projectile(sp, int(tgt["uid"]), float(s["dmg"]), 410.0, col, "", 0, {"soldier": s})
-				if role == "ranged_hunter" and skills.has("b02_s2") and int(s["shot_count"]) % 4 == 0:
-					_spawn_projectile(sp + Vector2(6, -6), int(tgt["uid"]), float(s["dmg"]) * 0.85, 410.0, col, "", 0, {"soldier": s})
-				if role == "mage" and skills.has("b05_s3") and int(s["shot_count"]) % 3 == 0:
-					_spawn_projectile(sp + Vector2(-8, 4), int(tgt["uid"]), float(s["dmg"]) * 0.75, 410.0, "purple", "", 0, {"soldier": s})
-				s["cd_timer"] = float(s["cd"])
+			var r_mult := float(s.get("vet_range_mult", 1.0))
+			var rng_r := (260.0 if role == "ranged_hunter" else 235.0) * r_mult
+			var detect_r := (RALLY_GUARD_RADIUS + rng_r * 0.65) if is_rc else (440.0 if role == "ranged_hunter" else 380.0)
+			var search_origin := home_p if is_rc else sp
+			var tgt: Dictionary
+			if t_mode == "threat":
+				tgt = _find_target_for_mode(search_origin, detect_r, "threat")
+			else:
+				tgt = _find_ranged_hunter_target(search_origin, detect_r) if role == "ranged_hunter" else _find_priority_enemy(search_origin, detect_r, false)
+			if not tgt.is_empty():
+				var tpos := Vector2(tgt["pos"])
+				var dist_t := sp.distance_to(tpos)
+				s["facing_x"] = -1.0 if tpos.x < sp.x else 1.0
+				if dist_t > rng_r * 0.88 and (not is_rc or sp.distance_to(home_p) <= RALLY_GUARD_RADIUS):
+					var moved_r := _move_ground_towards(sp, tpos, float(s["speed"]) * delta, false)
+					if moved_r.distance_to(sp) > 0.1:
+						s["walk_phase"] = float(s.get("walk_phase", 0.0)) + delta * 11.0
+						s["facing_x"] = -1.0 if moved_r.x < sp.x else 1.0
+					s["pos"] = moved_r
+				elif role == "ranged_hunter" and dist_t < 68.0 and sp.distance_to(home_p) > 6.0:
+					var moved_k := _move_ground_towards(sp, home_p, float(s["speed"]) * 0.7 * delta, false)
+					if moved_k.distance_to(sp) > 0.1:
+						s["walk_phase"] = float(s.get("walk_phase", 0.0)) + delta * 10.0
+					s["pos"] = moved_k
+				var cur_sp := Vector2(s["pos"])
+				if cur_sp.distance_to(tpos) <= rng_r and float(s["cd_timer"]) <= 0.0:
+					s["shot_count"] = int(s["shot_count"]) + 1
+					s["out_of_combat_t"] = 0.0
+					var col := "sky_blue" if role == "ranged_hunter" else "magenta"
+					_spawn_projectile(cur_sp, int(tgt["uid"]), float(s["dmg"]), 410.0, col, "", 0, {"soldier": s})
+					if role == "ranged_hunter" and skills.has("b02_s2") and int(s["shot_count"]) % 4 == 0:
+						_spawn_projectile(cur_sp + Vector2(6, -6), int(tgt["uid"]), float(s["dmg"]) * 0.85, 410.0, col, "", 0, {"soldier": s})
+					if role == "mage" and skills.has("b05_s3") and int(s["shot_count"]) % 3 == 0:
+						_spawn_projectile(cur_sp + Vector2(-8, 4), int(tgt["uid"]), float(s["dmg"]) * 0.75, 410.0, "purple", "", 0, {"soldier": s})
+					if bool(s.get("vet_recolor_hit", false)):
+						restore_color_at_world(tpos, 0.35, 0.0)
+					s["cd_timer"] = float(s["cd"])
+					s["attack_anim"] = 0.28
+					s["facing_x"] = -1.0 if tpos.x < cur_sp.x else 1.0
+			elif sp.distance_to(home_p) > 14.0:
+				var moved_home := _move_ground_towards(sp, home_p, float(s["speed"]) * delta, false)
+				if moved_home.distance_to(sp) > 0.1:
+					s["walk_phase"] = float(s.get("walk_phase", 0.0)) + delta * 10.0
+					s["facing_x"] = -1.0 if moved_home.x < sp.x else 1.0
+				s["pos"] = moved_home
 			continue
 
 		# Melee guard, cavalry, siege cart
 		var prio_thief := (role == "cavalry")
-		var search_r := 360.0 if role == "cavalry" else 210.0
-		var tgt := _find_priority_enemy(sp, search_r, prio_thief)
-		var dest: Vector2 = tgt["pos"] if not tgt.is_empty() else s["home_pos"]
+		var search_r := RALLY_GUARD_RADIUS if is_rc else (360.0 if role == "cavalry" else 210.0)
+		var search_orig := home_p if is_rc else sp
+		var tgt: Dictionary
+		if t_mode == "threat":
+			tgt = _find_target_for_mode(search_orig, search_r, "threat")
+		else:
+			tgt = _find_priority_enemy(search_orig, search_r, prio_thief)
+		var dest: Vector2 = tgt["pos"] if not tgt.is_empty() else home_p
 		if sp.distance_to(dest) > 20.0:
 			var moved_s := _move_ground_towards(sp, dest, float(s["speed"]) * delta, false)
 			if moved_s.distance_to(sp) > 0.1:
@@ -1450,6 +2278,7 @@ func _step_soldiers(delta: float) -> void:
 			s["pos"] = moved_s
 		if not tgt.is_empty() and Vector2(s["pos"]).distance_to(tgt["pos"]) <= 28.0 and float(s["cd_timer"]) <= 0.0:
 			var dmg := float(s["dmg"])
+			s["out_of_combat_t"] = 0.0
 			if role == "cavalry" and skills.has("b03_s1") and bool(tgt["is_thief"]):
 				dmg *= 2.0
 				tgt["stun_timer"] = maxf(float(tgt["stun_timer"]), 1.2)
@@ -1457,6 +2286,16 @@ func _step_soldiers(delta: float) -> void:
 			s["attack_anim"] = 0.24
 			s["facing_x"] = -1.0 if Vector2(tgt["pos"]).x < float(s["pos"].x) else 1.0
 			_damage_enemy(tgt, dmg, false, "soldier", s)
+			if coat == "sky_blue":
+				tgt["slow_pct"] = maxf(float(tgt["slow_pct"]), 0.15)
+				tgt["slow_timer"] = maxf(float(tgt["slow_timer"]), 2.5)
+			elif coat == "black":
+				tgt["armor_shred"] = maxf(float(tgt["armor_shred"]), 0.10)
+				tgt["shred_timer"] = maxf(float(tgt["shred_timer"]), 3.0)
+			elif coat == "orange":
+				_trigger_aoe(Vector2(tgt["pos"]), 42.0, dmg * 0.10, Color("#f97316"), 0.0, 0.0, "orange")
+			if bool(s.get("vet_recolor_hit", false)):
+				restore_color_at_world(Vector2(tgt["pos"]), 0.35, 0.0)
 			if role == "siege_cart":
 				if skills.has("b06_s1"):
 					tgt["armor_shred"] = maxf(float(tgt["armor_shred"]), 0.30)
@@ -1512,44 +2351,122 @@ func _step_builders(delta: float) -> void:
 	if builders.is_empty():
 		return
 	var active_walls: Array[int] = []
-	for wi in range(walls.size()):
-		var w: Dictionary = walls[wi]
-		if bool(w.get("repair_in_progress", false)):
-			if bool(w["breached"]) and is_wall_breach_locked(wi):
-				continue
-			active_walls.append(wi)
-	var claimed := {}
+	var active_structs: Array[String] = []
+	if wave_active:
+		for wi in range(walls.size()):
+			var w: Dictionary = walls[wi]
+			if bool(w.get("repair_in_progress", false)):
+				if bool(w["breached"]) and is_wall_breach_locked(wi):
+					continue
+				active_walls.append(wi)
+		for tp in tower_plots:
+			var tw_s: Dictionary = tp["tower"]
+			if not tw_s.is_empty() and bool(tw_s.get("repair_in_progress", false)):
+				active_structs.append(String(tp["id"]))
+		for bp in barracks_plots:
+			var bd_s: Dictionary = bp["barracks"]
+			if not bd_s.is_empty() and bool(bd_s.get("repair_in_progress", false)):
+				active_structs.append(String(bp["id"]))
+	var claimed_walls := {}
+	var claimed_structs := {}
 	for b in builders:
 		var bp: Vector2 = b["pos"]
 		var cur_wi := int(b.get("target_wall_idx", -1))
+		var cur_sid := String(b.get("target_struct_id", ""))
 		if cur_wi >= 0 and not active_walls.has(cur_wi):
 			cur_wi = -1
-		if cur_wi < 0 and not active_walls.is_empty():
-			for cand_wi in active_walls:
-				if not claimed.has(cand_wi):
-					cur_wi = cand_wi
+		if cur_sid != "" and not active_structs.has(cur_sid):
+			cur_sid = ""
+		if cur_wi < 0 and cur_sid == "":
+			# Prefer unclaimed structure or wall first
+			for cand_sid in active_structs:
+				if not claimed_structs.has(cand_sid):
+					cur_sid = cand_sid
 					break
-			if cur_wi < 0:
-				var best_wi := active_walls[0]
-				var best_pct := float(walls[best_wi].get("repair_pct", 0.0))
+			if cur_sid == "":
 				for cand_wi in active_walls:
-					var cpct := float(walls[cand_wi].get("repair_pct", 0.0))
-					if cpct < best_pct:
-						best_pct = cpct
-						best_wi = cand_wi
-				cur_wi = best_wi
+					if not claimed_walls.has(cand_wi):
+						cur_wi = cand_wi
+						break
+			# Otherwise assist the job with lowest repair progress
+			if cur_wi < 0 and cur_sid == "":
+				var best_pct := 99.0
+				for cand_sid in active_structs:
+					var sd_c := get_structure_data(cand_sid)
+					if not sd_c.is_empty():
+						var cp := float(Dictionary(sd_c["data"]).get("repair_pct", 0.0))
+						if cp < best_pct:
+							best_pct = cp
+							cur_sid = cand_sid
+							cur_wi = -1
+				for cand_wi in active_walls:
+					var wp := float(walls[cand_wi].get("repair_pct", 0.0))
+					if wp < best_pct:
+						best_pct = wp
+						cur_wi = cand_wi
+						cur_sid = ""
 		b["target_wall_idx"] = cur_wi
+		b["target_struct_id"] = cur_sid
+		if cur_sid != "":
+			claimed_structs[cur_sid] = true
+			var sd := get_structure_data(cur_sid)
+			if sd.is_empty():
+				b["target_struct_id"] = ""
+				b["working"] = false
+				continue
+			var sdata: Dictionary = sd["data"]
+			var spos: Vector2 = sd["pos"]
+			var s_work_pos := spos.lerp(CITADEL_POS, 0.25)
+			if bp.distance_to(s_work_pos) > 24.0:
+				b["working"] = false
+				var ms := _move_ground_towards(bp, s_work_pos, float(b["speed"]) * delta, false)
+				if ms.distance_to(bp) > 0.1:
+					b["walk_phase"] = float(b.get("walk_phase", 0.0)) + delta * 12.0
+					b["facing_x"] = -1.0 if ms.x < bp.x else 1.0
+				b["pos"] = ms
+			else:
+				b["working"] = true
+				b["work_anim"] = float(b.get("work_anim", 0.0)) + delta * 12.0
+				b["facing_x"] = -1.0 if spos.x < bp.x else 1.0
+				var s_next_pct := minf(1.0, float(sdata.get("repair_pct", 0.0)) + float(b["work_rate"]) * delta)
+				sdata["repair_pct"] = s_next_pct
+				var s_cur_hp := lerpf(float(sdata.get("repair_start_hp", 0.0)), float(sdata.get("repair_target_hp", float(sdata.get("max_hp", 140.0)))), s_next_pct)
+				sdata["hp"] = maxf(float(sdata.get("hp", 0.0)), s_cur_hp)
+				if s_next_pct >= 1.0:
+					sdata["repair_in_progress"] = false
+					sdata["repair_pct"] = 1.0
+					sdata["hp"] = float(sdata.get("max_hp", 140.0))
+					b["working"] = false
+					b["target_struct_id"] = ""
+			continue
 		if cur_wi < 0:
+			var btimer := float(b.get("build_timer", 0.0))
+			if btimer > 0.0:
+				var btarget := Vector2(b.get("build_pos", CITADEL_POS)).lerp(CITADEL_POS, 0.25)
+				if bp.distance_to(btarget) > 24.0:
+					b["working"] = false
+					var mb := _move_ground_towards(bp, btarget, float(b["speed"]) * 1.25 * delta, false)
+					if mb.distance_to(bp) > 0.1:
+						b["walk_phase"] = float(b.get("walk_phase", 0.0)) + delta * 12.0
+						b["facing_x"] = -1.0 if mb.x < bp.x else 1.0
+					b["pos"] = mb
+				else:
+					b["working"] = true
+					b["work_anim"] = float(b.get("work_anim", 0.0)) + delta * 14.0
+					b["facing_x"] = -1.0 if Vector2(b.get("build_pos", CITADEL_POS)).x < bp.x else 1.0
+					b["build_timer"] = maxf(0.0, btimer - delta)
+				continue
 			b["working"] = false
-			var home: Vector2 = b["home_pos"]
-			if bp.distance_to(home) > 6.0:
-				var mh := _move_ground_towards(bp, home, float(b["speed"]) * delta, false)
+			if bp.distance_to(CITADEL_POS) > 6.0:
+				var mh := _move_ground_towards(bp, CITADEL_POS, float(b["speed"]) * delta, false)
 				if mh.distance_to(bp) > 0.1:
 					b["walk_phase"] = float(b.get("walk_phase", 0.0)) + delta * 11.0
 					b["facing_x"] = -1.0 if mh.x < bp.x else 1.0
 				b["pos"] = mh
+			else:
+				b["pos"] = CITADEL_POS
 			continue
-		claimed[cur_wi] = true
+		claimed_walls[cur_wi] = true
 		var tw: Dictionary = walls[cur_wi]
 		var work_pos := Vector2(tw["pos"]).lerp(CITADEL_POS, 0.30)
 		var dist_w := bp.distance_to(work_pos)
@@ -1758,7 +2675,7 @@ func _trigger_aoe(pos: Vector2, rad: float, dmg: float, col: Color, shred_amt: f
 				e["shred_timer"] = maxf(float(e["shred_timer"]), shred_dur)
 			_damage_enemy(e, dmg, false, "aoe", null, color_tag)
 
-func _damage_enemy(e: Dictionary, raw_dmg: float, is_true: bool, source_tag: String, _soldier_ref = null, color_tag: String = "") -> void:
+func _damage_enemy(e: Dictionary, raw_dmg: float, is_true: bool, source_tag: String, soldier_ref = null, color_tag: String = "") -> void:
 	if float(e["hp"]) <= 0.0:
 		return
 	var eff_armor := 0.0 if is_true else maxf(0.0, float(e["armor"]) - float(e["armor_shred"]))
@@ -1791,9 +2708,11 @@ func _damage_enemy(e: Dictionary, raw_dmg: float, is_true: bool, source_tag: Str
 		"max_timer": 0.55,
 	})
 	if float(e["hp"]) <= 0.0:
-		_on_enemy_killed(e, source_tag)
+		_on_enemy_killed(e, source_tag, soldier_ref)
 
-func _on_enemy_killed(e: Dictionary, source_tag: String) -> void:
+func _on_enemy_killed(e: Dictionary, source_tag: String, soldier_ref = null) -> void:
+	if soldier_ref is Dictionary:
+		_award_soldier_kill(soldier_ref, 1)
 	var ek_map: Dictionary = wave_stats.get("enemies_killed", {})
 	var ek_kind := String(e["kind"])
 	ek_map[ek_kind] = int(ek_map.get(ek_kind, 0)) + 1
@@ -1891,7 +2810,15 @@ func _step_zones(delta: float) -> void:
 			kept.append(z)
 	zones = kept
 
+func _flush_pending_spill_enemies() -> void:
+	if _pending_spill_enemies.is_empty():
+		return
+	for pe in _pending_spill_enemies:
+		enemies.append(pe)
+	_pending_spill_enemies.clear()
+
 func _step_enemies(delta: float) -> void:
+	_in_step_enemies = true
 	var kept: Array = []
 	for e in enemies:
 		if float(e["hp"]) <= 0.0:
@@ -1977,43 +2904,124 @@ func _step_enemies(delta: float) -> void:
 				kept.append(e)
 				continue
 
-		# Standard attack/siege progression toward Citadel / blocking soldier / Nami / 16 wall tiles
-		var breached_gap := _nearest_breached_wall(ep)
-		var through_breach := (not breached_gap.is_empty()) and ep.distance_to(Vector2(breached_gap["pos"])) <= 30.0
-		var target_wall := {} if through_breach else _nearest_intact_wall(ep)
-		var wall_dist := dist_to_segment(ep, target_wall["p0"], target_wall["p1"]) if not target_wall.is_empty() else 9999.0
-
-		if not bool(e["flying"]) and not through_breach and not target_wall.is_empty() and wall_dist <= 26.0:
-			if float(e["cd_timer"]) <= 0.0:
-				_damage_wall(target_wall, float(e["dmg"]))
-				e["cd_timer"] = 1.15
-				e["attack_anim"] = 0.24
-				effects.append({"kind": "slash", "pos": Vector2(target_wall["pos"]), "p0": ep, "color": Color("#cbd5e1"), "timer": 0.18, "max_timer": 0.18})
-		elif ep.distance_to(CITADEL_POS) <= 44.0:
-			city_dmg_accum += 1
-			var el_map: Dictionary = wave_stats.get("enemies_leaked", {})
-			var el_kind := String(e["kind"])
-			el_map[el_kind] = int(el_map.get(el_kind, 0)) + 1
-			wave_stats["enemies_leaked"] = el_map
-			continue
-		else:
-			# Check Nami or blocking melee soldier
-			var blocker := _find_blocking_ally(ep)
-			if not blocker.is_empty() and Vector2(blocker["pos"]).distance_to(ep) <= 26.0:
-				if float(e["cd_timer"]) <= 0.0:
-					_damage_ally(blocker, float(e["dmg"]))
-					e["cd_timer"] = 1.1
-					e["attack_anim"] = 0.24
-					effects.append({"kind": "slash", "pos": Vector2(blocker["pos"]), "p0": ep, "color": Color("#cbd5e1"), "timer": 0.18, "max_timer": 0.18})
+		# Standard attack/siege progression: walls -> structures (barracks/towers) -> Citadel Keep
+		var is_fly := bool(e["flying"])
+		if is_fly:
+			var f_struct := _find_nearest_intact_structure(ep, false)
+			if not f_struct.is_empty():
+				var fs_pos := Vector2(f_struct["pos"])
+				if ep.distance_to(fs_pos) <= 30.0:
+					if float(e["cd_timer"]) <= 0.0:
+						if String(f_struct["kind"]) == "barracks":
+							_damage_barracks(f_struct["plot"], float(e["dmg"]))
+						else:
+							_damage_tower(f_struct["plot"], float(e["dmg"]))
+						e["cd_timer"] = 1.15
+						e["attack_anim"] = 0.24
+						effects.append({"kind": "slash", "pos": fs_pos, "p0": ep, "color": Color("#cbd5e1"), "timer": 0.18, "max_timer": 0.18})
+				else:
+					var next_fs := ep + (fs_pos - ep).normalized() * spd * delta
+					if next_fs.distance_to(ep) > 0.1:
+						e["walk_phase"] = float(e.get("walk_phase", 0.0)) + delta * 10.0
+						e["facing_x"] = -1.0 if next_fs.x < ep.x else 1.0
+					e["pos"] = next_fs
+			elif ep.distance_to(CITADEL_POS) <= 44.0:
+				city_dmg_accum += 1
+				var el_map_f: Dictionary = wave_stats.get("enemies_leaked", {})
+				var el_kind_f := String(e["kind"])
+				el_map_f[el_kind_f] = int(el_map_f.get(el_kind_f, 0)) + 1
+				wave_stats["enemies_leaked"] = el_map_f
+				continue
 			else:
-				var next_e := (ep + (CITADEL_POS - ep).normalized() * spd * delta) if bool(e["flying"]) else _move_ground_towards(ep, CITADEL_POS, spd * delta, true, can_swim)
-				if next_e.distance_to(ep) > 0.1:
+				var next_fc := ep + (CITADEL_POS - ep).normalized() * spd * delta
+				if next_fc.distance_to(ep) > 0.1:
 					e["walk_phase"] = float(e.get("walk_phase", 0.0)) + delta * 10.0
-					e["facing_x"] = -1.0 if next_e.x < ep.x else 1.0
-				e["pos"] = next_e
-		drain_color_at_world(Vector2(e["pos"]), 0.42 * delta)
+					e["facing_x"] = -1.0 if next_fc.x < ep.x else 1.0
+				e["pos"] = next_fc
+		else:
+			var gv_e := world_to_grid(ep)
+			var in_courtyard := gv_e.x >= 5.4 and gv_e.x <= 9.6 and gv_e.y >= 5.4 and gv_e.y <= 9.6
+			var breached_gap := _nearest_breached_wall(ep)
+			var through_breach := (not breached_gap.is_empty()) and ep.distance_to(Vector2(breached_gap["pos"])) <= 30.0
+			var target_wall := {} if (in_courtyard or through_breach) else _nearest_intact_wall(ep)
+			var wall_dist := dist_to_segment(ep, target_wall["p0"], target_wall["p1"]) if not target_wall.is_empty() else 9999.0
+
+			if not in_courtyard and not through_breach and not target_wall.is_empty() and wall_dist <= 26.0:
+				if float(e["cd_timer"]) <= 0.0:
+					_damage_wall(target_wall, float(e["dmg"]))
+					e["cd_timer"] = 1.15
+					e["attack_anim"] = 0.24
+					effects.append({"kind": "slash", "pos": Vector2(target_wall["pos"]), "p0": ep, "color": Color("#cbd5e1"), "timer": 0.18, "max_timer": 0.18})
+			else:
+				var hit_bar := _find_blocking_barricade(ep)
+				if not hit_bar.is_empty():
+					if float(e["cd_timer"]) <= 0.0:
+						_damage_barricade(hit_bar, float(e["dmg"]))
+						e["cd_timer"] = 1.15
+						e["attack_anim"] = 0.24
+						effects.append({"kind": "slash", "pos": Vector2(hit_bar["pos"]), "p0": ep, "color": Color("#cbd5e1"), "timer": 0.18, "max_timer": 0.18})
+				else:
+					# Check Nami or blocking melee soldier first
+					var blocker := _find_blocking_ally(ep)
+					if not blocker.is_empty() and Vector2(blocker["pos"]).distance_to(ep) <= 26.0:
+						if float(e["cd_timer"]) <= 0.0:
+							_damage_ally(blocker, float(e["dmg"]))
+							e["cd_timer"] = 1.1
+							e["attack_anim"] = 0.24
+							effects.append({"kind": "slash", "pos": Vector2(blocker["pos"]), "p0": ep, "color": Color("#cbd5e1"), "timer": 0.18, "max_timer": 0.18})
+					elif in_courtyard or through_breach:
+						var g_struct := _find_nearest_intact_structure(ep, true)
+						if not g_struct.is_empty():
+							var gs_pos := Vector2(g_struct["pos"])
+							if ep.distance_to(gs_pos) <= 34.0:
+								if float(e["cd_timer"]) <= 0.0:
+									if String(g_struct["kind"]) == "barracks":
+										_damage_barracks(g_struct["plot"], float(e["dmg"]))
+									else:
+										_damage_tower(g_struct["plot"], float(e["dmg"]))
+									e["cd_timer"] = 1.15
+									e["attack_anim"] = 0.24
+									effects.append({"kind": "slash", "pos": gs_pos, "p0": ep, "color": Color("#cbd5e1"), "timer": 0.18, "max_timer": 0.18})
+							else:
+								var d_gs := ep.distance_to(gs_pos)
+								var next_gs := ep + (gs_pos - ep) / maxf(0.001, d_gs) * minf(d_gs, spd * delta)
+								if next_gs.distance_to(ep) > 0.1:
+									e["walk_phase"] = float(e.get("walk_phase", 0.0)) + delta * 10.0
+									e["facing_x"] = -1.0 if next_gs.x < ep.x else 1.0
+								e["pos"] = next_gs
+						elif ep.distance_to(CITADEL_POS) <= 44.0:
+							city_dmg_accum += 1
+							var el_map: Dictionary = wave_stats.get("enemies_leaked", {})
+							var el_kind := String(e["kind"])
+							el_map[el_kind] = int(el_map.get(el_kind, 0)) + 1
+							wave_stats["enemies_leaked"] = el_map
+							continue
+						else:
+							var next_gc := _move_ground_towards(ep, CITADEL_POS, spd * delta, true, can_swim)
+							if next_gc.distance_to(ep) > 0.1:
+								e["walk_phase"] = float(e.get("walk_phase", 0.0)) + delta * 10.0
+								e["facing_x"] = -1.0 if next_gc.x < ep.x else 1.0
+							e["pos"] = next_gc
+					elif ep.distance_to(CITADEL_POS) <= 44.0:
+						city_dmg_accum += 1
+						var el_map2: Dictionary = wave_stats.get("enemies_leaked", {})
+						var el_kind2 := String(e["kind"])
+						el_map2[el_kind2] = int(el_map2.get(el_kind2, 0)) + 1
+						wave_stats["enemies_leaked"] = el_map2
+						continue
+					else:
+						var next_e := _move_ground_towards(ep, CITADEL_POS, spd * delta, true, can_swim)
+						if next_e.distance_to(ep) > 0.1:
+							e["walk_phase"] = float(e.get("walk_phase", 0.0)) + delta * 10.0
+							e["facing_x"] = -1.0 if next_e.x < ep.x else 1.0
+						e["pos"] = next_e
+		var e_kind_d := String(e["kind"])
+		var is_boss_d := (e_kind_d == "mini_boss" or e_kind_d == "boss_ink_tyrant")
+		drain_color_at_world(Vector2(e["pos"]), 0.42 * delta, is_boss_d)
 		kept.append(e)
 	enemies = kept
+	_in_step_enemies = false
+	_flush_pending_spill_enemies()
 
 func _damage_wall(w: Dictionary, raw_dmg: float) -> void:
 	var dmg := raw_dmg
@@ -2050,6 +3058,146 @@ func _destroy_tower_on_plot(plot_id: String) -> void:
 		tp["tower"] = {}
 		sync_wall_tower_bonus(plot_id)
 		wave_stats["towers_destroyed_breach"] = int(wave_stats.get("towers_destroyed_breach", 0)) + 1
+		effects.append({"kind": "poof", "pos": Vector2(tp["pos"]), "color": Color("#94a3b8"), "radius": 24.0, "timer": 0.45, "max_timer": 0.45})
+		effects.append({"kind": "dmg_num", "pos": Vector2(tp["pos"]) + Vector2(0, -18), "text": "DESTROYED!", "color": Color("#dc2626"), "timer": 0.70, "max_timer": 0.70})
+
+func _damage_tower(tp: Dictionary, dmg: float) -> void:
+	if tp.is_empty() or Dictionary(tp["tower"]).is_empty():
+		return
+	var tw: Dictionary = tp["tower"]
+	tw["hp"] = maxf(0.0, float(tw.get("hp", 140.0)) - dmg)
+	if float(tw["hp"]) <= 0.0:
+		_destroy_tower_on_plot(String(tp["id"]))
+
+func _destroy_barracks_on_plot(bp: Dictionary) -> void:
+	if bp.is_empty() or Dictionary(bp["barracks"]).is_empty():
+		return
+	var bd: Dictionary = bp["barracks"]
+	var bid := String(bp["id"])
+	var btype := String(bd.get("barracks_id", ""))
+	var btier := String(GameData.BARRACKS.get(btype, {}).get("tier", "U"))
+	var bpos := Vector2(bp["pos"])
+	_drop_invested_pigments(bd.get("invested_colors", {}), bpos)
+	var kept_s: Array = []
+	for s in soldiers:
+		if String(s.get("plot_id", "")) != bid:
+			kept_s.append(s)
+	soldiers = kept_s
+	bp["barracks"] = {}
+	# Ink Spill Domino: spawn 2 (U) or 3 (R) corrupted_soldier enemies
+	var spill_cnt := 3 if btier == "R" else 2
+	var edef: Dictionary = GameData.ENEMIES["corrupted_soldier"]
+	var wf := float(wave - 1)
+	var scale := 1.0 + wf * 0.12 + wf * wf * 0.008
+	var out_dir := (bpos - CITADEL_POS).normalized()
+	if out_dir.length_squared() < 0.01:
+		out_dir = Vector2(-1.0, 0.5).normalized()
+	for si in range(spill_cnt):
+		var spread := (float(si) - float(spill_cnt - 1) * 0.5) * 0.65
+		var sp_dir := out_dir.rotated(spread)
+		var sp_pos := bpos + sp_dir * 16.0
+		_pending_spill_enemies.append({
+			"uid": _next_uid,
+			"kind": "corrupted_soldier",
+			"pos": sp_pos,
+			"hp": float(edef["hp"]) * scale,
+			"max_hp": float(edef["hp"]) * scale,
+			"armor": float(edef["armor"]),
+			"armor_shred": 0.0,
+			"shred_timer": 0.0,
+			"slow_pct": 0.0,
+			"slow_timer": 0.0,
+			"freeze_timer": 0.0,
+			"stun_timer": 0.0,
+			"shocked_timer": 0.0,
+			"shocked_dmg": 0.0,
+			"shocked_explosive": false,
+			"marked_timer": 0.0,
+			"color_amp": 0.0,
+			"speed": float(edef["speed"]),
+			"dmg": float(edef["dmg"]) * (1.0 + wf * 0.08),
+			"cd_timer": 0.85,
+			"flying": false,
+			"aquatic": false,
+			"ranged": false,
+			"is_thief": false,
+			"stolen_color": "",
+			"bw_chance": float(edef["bw_chance"]),
+			"bw_qty": int(edef["bw_qty"]),
+			"radius": float(edef["radius"]),
+			"walk_phase": 0.0,
+			"facing_x": 1.0,
+			"attack_anim": 0.0,
+			"hit_flash": 0.0,
+		})
+		_next_uid += 1
+	if not _in_step_enemies:
+		_flush_pending_spill_enemies()
+	effects.append({"kind": "poof", "pos": bpos, "color": Color("#09090b"), "radius": 28.0, "timer": 0.50, "max_timer": 0.50})
+	effects.append({"kind": "dmg_num", "pos": bpos + Vector2(0, -18), "text": "INK SPILL!", "color": Color("#dc2626"), "timer": 0.80, "max_timer": 0.80})
+
+func _damage_barracks(bp: Dictionary, dmg: float) -> void:
+	if bp.is_empty() or Dictionary(bp["barracks"]).is_empty():
+		return
+	var bd: Dictionary = bp["barracks"]
+	bd["hp"] = maxf(0.0, float(bd.get("hp", 150.0)) - dmg)
+	if float(bd["hp"]) <= 0.0:
+		_destroy_barracks_on_plot(bp)
+
+func _find_nearest_intact_structure(ep: Vector2, prefer_barracks: bool) -> Dictionary:
+	var best_b := {}
+	var best_bd := 99999.0
+	for bp in barracks_plots:
+		if not Dictionary(bp["barracks"]).is_empty():
+			var d := ep.distance_to(Vector2(bp["pos"]))
+			if d < best_bd:
+				best_bd = d
+				best_b = {"kind": "barracks", "plot": bp, "pos": Vector2(bp["pos"])}
+	if prefer_barracks and not best_b.is_empty():
+		return best_b
+	var best_t := {}
+	var best_td := 99999.0
+	for tp in tower_plots:
+		if not Dictionary(tp["tower"]).is_empty():
+			var d := ep.distance_to(Vector2(tp["pos"]))
+			if d < best_td:
+				best_td = d
+				best_t = {"kind": "tower", "plot": tp, "pos": Vector2(tp["pos"])}
+	if prefer_barracks:
+		return best_t
+	if best_b.is_empty():
+		return best_t
+	if best_t.is_empty():
+		return best_b
+	return best_b if best_bd <= best_td else best_t
+
+func _find_ranged_hunter_target(pos: Vector2, max_r: float) -> Dictionary:
+	var best_thief := {}
+	var best_td := max_r
+	var best_fly := {}
+	var best_fd := max_r
+	var best_any := {}
+	var best_ad := max_r
+	for e in enemies:
+		if float(e["hp"]) <= 0.0:
+			continue
+		var d := pos.distance_to(Vector2(e["pos"]))
+		if d > max_r:
+			continue
+		if bool(e["is_thief"]) and d <= best_td:
+			best_td = d
+			best_thief = e
+		if bool(e["flying"]) and d <= best_fd:
+			best_fd = d
+			best_fly = e
+		if d <= best_ad:
+			best_ad = d
+			best_any = e
+	if not best_thief.is_empty():
+		return best_thief
+	if not best_fly.is_empty():
+		return best_fly
+	return best_any
 
 func _drop_invested_pigments(invested: Dictionary, pos: Vector2) -> void:
 	var flat: Array[String] = []
@@ -2079,9 +3227,28 @@ func _damage_ally(a: Dictionary, dmg: float) -> void:
 			nami["ko"] = true
 			nami["respawn_timer"] = 12.0
 		return
+	a["out_of_combat_t"] = 0.0
+	if float(a.get("shield_hp", 0.0)) > 0.0 and float(a.get("shield_timer", 0.0)) > 0.0:
+		var abs_s := minf(float(a["shield_hp"]), dmg)
+		a["shield_hp"] = float(a["shield_hp"]) - abs_s
+		dmg -= abs_s
 	if a.get("skills", []).has("b01_s1"):
 		dmg *= 0.75
+	# Color loss on hit unless on color_locked tile or coated
+	var ap := Vector2(a["pos"])
+	var gva := world_to_grid(ap)
+	var a_gx := clampi(int(floor(gva.x)), 0, GRID_N - 1)
+	var a_gy := clampi(int(floor(gva.y)), 0, GRID_N - 1)
+	var a_locked := bool(grid_tiles[a_gy][a_gx].get("color_locked", false))
+	var a_coat := String(a.get("coat_color", ""))
+	if not a_locked and a_coat == "":
+		var c_res := float(a.get("vet_color_resist", 0.0))
+		a["color_integrity"] = maxf(0.0, float(a.get("color_integrity", 100.0)) - 12.0 * (1.0 - c_res))
 	a["hp"] = maxf(0.0, float(a["hp"]) - dmg)
+	if float(a["hp"]) <= 0.0 and not a_locked and a_coat == "" and float(a.get("color_integrity", 100.0)) < 30.0:
+		_convert_soldier_to_enemy(a)
+	elif float(a.get("color_integrity", 100.0)) <= 0.0 and not a_locked and a_coat == "":
+		_convert_soldier_to_enemy(a)
 
 func _step_effects(delta: float) -> void:
 	var kept: Array = []
@@ -2123,6 +3290,25 @@ func _find_enemy_by_uid(uid: int) -> Dictionary:
 			return e
 	return {}
 
+func _find_target_for_mode(pos: Vector2, max_r: float, mode: String, exclude_uids: Array = []) -> Dictionary:
+	if mode != "threat":
+		return _find_closest_enemy(pos, max_r, false, exclude_uids)
+	var best := {}
+	var best_rank := -1
+	var best_d := max_r
+	for e in enemies:
+		if float(e["hp"]) <= 0.0 or exclude_uids.has(int(e["uid"])):
+			continue
+		var d := pos.distance_to(Vector2(e["pos"]))
+		if d > max_r:
+			continue
+		var rnk := GameData.get_enemy_threat_rank(String(e.get("kind", "")))
+		if rnk > best_rank or (rnk == best_rank and d < best_d):
+			best_rank = rnk
+			best_d = d
+			best = e
+	return best
+
 func _find_closest_enemy(pos: Vector2, max_r: float, _unused: bool = false, exclude_uids: Array = []) -> Dictionary:
 	var best := {}
 	var best_d := max_r
@@ -2161,17 +3347,20 @@ func _find_enemies_sorted(pos: Vector2, max_r: float) -> Array:
 
 func _find_injured_ally(pos: Vector2, max_r: float, exclude = null) -> Dictionary:
 	var best := {}
-	var best_ratio := 0.99
+	var best_score := 0.99
 	if not bool(nami["ko"]) and nami != exclude and pos.distance_to(Vector2(nami["pos"])) <= max_r:
 		var nr := float(nami["hp"]) / maxf(1.0, float(nami["max_hp"]))
-		if nr < best_ratio:
-			best_ratio = nr
+		if nr < best_score:
+			best_score = nr
 			best = nami
 	for s in soldiers:
 		if float(s["hp"]) > 0.0 and s != exclude and pos.distance_to(Vector2(s["pos"])) <= max_r:
 			var sr := float(s["hp"]) / maxf(1.0, float(s["max_hp"]))
-			if sr < best_ratio:
-				best_ratio = sr
+			var cr := float(s.get("color_integrity", 100.0)) / 100.0
+			var needs_heal := (sr < 0.99) or (cr < 0.85)
+			var score := minf(sr, cr)
+			if needs_heal and score < best_score:
+				best_score = score
 				best = s
 	return best
 

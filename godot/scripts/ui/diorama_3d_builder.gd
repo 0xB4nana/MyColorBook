@@ -432,7 +432,7 @@ void vertex() {
 void fragment() {
 	vec2 gxy = clamp(floor(v_world_xz + vec2(7.5)), vec2(0.0), vec2(14.0));
 	vec2 state_uv = (gxy + vec2(0.5)) / 15.0;
-	vec3 st_val = texture(tile_state_tex, state_uv).rgb;
+	vec4 st_val = texture(tile_state_tex, state_uv);
 
 	float is_cit = step(0.85, v_tag);
 	float color_amt = (is_cit > 0.5) ? 1.0 : max(st_val.r, bloom_amount);
@@ -503,6 +503,12 @@ void fragment() {
 	}
 	if (st_val.g > 0.5) {
 		base_col = mix(base_col, srgb_to_lin(vec3(0.98, 0.55, 0.20)), 0.36 + 0.14 * sin(TIME * 12.0));
+	}
+	if (st_val.a > 0.5 && is_cit < 0.5) {
+		float tw = 0.5 + 0.5 * sin(TIME * 3.8 + gxy.x * 1.7 + gxy.y * 2.3);
+		float sweep = smoothstep(0.62, 1.0, sin((v_world_xz.x + v_world_xz.y) * 2.1 - TIME * 2.5) * 0.5 + 0.5);
+		float glow = 0.08 + 0.14 * tw + 0.16 * sweep;
+		base_col = mix(base_col, srgb_to_lin(vec3(1.0, 0.99, 0.86)), glow);
 	}
 
 	ALBEDO = base_col;
@@ -656,7 +662,8 @@ void vertex() {
 void fragment() {
 	vec2 gxy = clamp(floor(v_world_xz + vec2(7.5)), vec2(0.0), vec2(14.0));
 	vec2 state_uv = (gxy + vec2(0.5)) / 15.0;
-	float col_v = texture(tile_state_tex, state_uv).r;
+	vec4 st_w = texture(tile_state_tex, state_uv);
+	float col_v = st_w.r;
 	float blend_t = smoothstep(0.0, 1.0, max(col_v, bloom_amount));
 
 	vec3 water_bw = srgb_to_lin(vec3(0.968, 0.972, 0.976));
@@ -667,6 +674,10 @@ void fragment() {
 	water_col = clamp(water_col * (0.90 + 0.22 * w_st), vec3(0.0), vec3(1.1));
 	water_col = mix(water_col, srgb_to_lin(vec3(0.985, 0.992, 0.998)), smoothstep(0.70, 0.95, w_tooth) * (1.0 - smoothstep(0.35, 0.72, w_st)) * 0.24);
 	vec3 base = mix(water_bw, water_col, blend_t);
+	if (st_w.a > 0.5) {
+		float w_tw = 0.5 + 0.5 * sin(TIME * 3.8 + gxy.x * 1.7 + gxy.y * 2.3);
+		base = mix(base, srgb_to_lin(vec3(1.0, 0.99, 0.86)), 0.06 + 0.12 * w_tw);
+	}
 
 	// Long graceful calligraphic flowing ink ribbons + visible continuous surface shimmer (NO polka dots!)
 	float stream_u = (v_world_xz.x + v_world_xz.y * 0.65) * 2.3 + sin(v_world_xz.y * 1.9 - v_world_xz.x * 1.1) * 0.85;
@@ -784,7 +795,9 @@ static func sync_tile_state_texture(battle: BattleEngine, img: Image, tex: Image
 			var r := clampf(float(tile.get("color_val", 0.0)), 0.0, 1.0)
 			var g := 1.0 if battle.burning_tiles.has("%d,%d" % [gx, gy]) else 0.0
 			var b := 1.0 if bool(tile.get("burned_clear", false)) else 0.0
-			img.set_pixel(gx, gy, Color(r, g, b, 1.0))
+			var ter := String(tile["terrain"])
+			var a := 1.0 if (bool(tile.get("color_locked", false)) and ter != "CITADEL" and ter != "CITADEL_WALL" and ter != "VOID") else 0.0
+			img.set_pixel(gx, gy, Color(r, g, b, a))
 	tex.update(img)
 
 static func _tile_top_color(ter: String, gx: int, gy: int) -> Color:
@@ -810,7 +823,7 @@ static func build_terrain_node(battle: BattleEngine) -> Dictionary:
 	var root := Node3D.new()
 	root.name = "TerrainDiorama"
 
-	var tile_state_img := Image.create(BattleEngine.GRID_N, BattleEngine.GRID_N, false, Image.FORMAT_RGB8)
+	var tile_state_img := Image.create(BattleEngine.GRID_N, BattleEngine.GRID_N, false, Image.FORMAT_RGBA8)
 	var tile_state_tex := ImageTexture.create_from_image(tile_state_img)
 	sync_tile_state_texture(battle, tile_state_img, tile_state_tex)
 
