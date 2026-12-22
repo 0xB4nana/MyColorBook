@@ -1,0 +1,99 @@
+name: Godot CI/CD (Debian Local)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      export_preset:
+        description: "Optional Godot export preset name from godot/export_presets.cfg (e.g. Linux, Windows, Android)"
+        required: false
+        default: ""
+        type: string
+
+concurrency:
+  group: godot-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: [self-hosted, linux]
+    env:
+      GODOT_SILENCE_ROOT_WARNING: "1"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Detect Godot binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          FOUND=""
+          if [ -n "${GODOT_BIN:-}" ] && [ -x "${GODOT_BIN}" ]; then
+            FOUND="${GODOT_BIN}"
+          elif command -v godot4 >/dev/null 2>&1; then
+            FOUND="$(command -v godot4)"
+          elif command -v godot >/dev/null 2>&1; then
+            FOUND="$(command -v godot)"
+          elif [ -x /usr/local/bin/godot4 ]; then
+            FOUND="/usr/local/bin/godot4"
+          elif [ -x /usr/local/bin/godot ]; then
+            FOUND="/usr/local/bin/godot"
+          else
+            CANDIDATE="$(find /opt -maxdepth 3 -type f -executable -name 'Godot*' 2>/dev/null | head -n 1 || true)"
+            if [ -n "${CANDIDATE}" ]; then
+              FOUND="${CANDIDATE}"
+            fi
+          fi
+
+          if [ -z "${FOUND}" ]; then
+            echo "ERROR: Godot binary not found on runner. Install godot4/godot in PATH or set GODOT_BIN." >&2
+            exit 1
+          fi
+
+          echo "Using Godot binary: ${FOUND}"
+          echo "GODOT_BIN=${FOUND}" >> "$GITHUB_ENV"
+          "${FOUND}" --version
+
+      - name: Import Godot project & build class cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          "${GODOT_BIN}" --headless --path godot --import
+
+      - name: Run Headless Gameplay & Engine Tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          "${GODOT_BIN}" --headless --path godot -s res://tests/run_tests.gd
+
+      - name: Run Headless Popup & UI Tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          "${GODOT_BIN}" --headless --path godot -s res://tests/popup_ui_test.gd
+
+      - name: Optional Export Build
+        if: ${{ inputs.export_preset != '' }}
+        shell: bash
+        env:
+          EXPORT_PRESET: ${{ inputs.export_preset }}
+        run: |
+          set -euo pipefail
+          if [ ! -f godot/export_presets.cfg ]; then
+            echo "ERROR: godot/export_presets.cfg not found. Configure export presets in Godot Editor first." >&2
+            exit 1
+          fi
+          mkdir -p build
+          SAFE_NAME="$(echo "${EXPORT_PRESET}" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9._-' '-')"
+          "${GODOT_BIN}" --headless --path godot --export-release "${EXPORT_PRESET}" "../build/${SAFE_NAME}"
+
+      - name: Upload Export Artifact
+        if: ${{ inputs.export_preset != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: godot-export-${{ inputs.export_preset }}
+          path: build/
