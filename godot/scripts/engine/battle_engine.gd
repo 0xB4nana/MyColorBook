@@ -154,17 +154,8 @@ func _setup_map() -> void:
 			})
 		grid_tiles.append(row)
 
-	# Moat bridges: always keep SW Gate bridge at (7, 10) + 2 random moat crossings
-	grid_tiles[10][7]["terrain"] = "BRIDGE"
-	grid_tiles[10][7]["elev"] = 1
-	var extra_moat_bridges := [Vector2i(4, 7), Vector2i(10, 7), Vector2i(7, 4)]
-	for bi in range(extra_moat_bridges.size()):
-		var sw := map_rng.randi_range(bi, extra_moat_bridges.size() - 1)
-		var tmp: Vector2i = extra_moat_bridges[bi]
-		extra_moat_bridges[bi] = extra_moat_bridges[sw]
-		extra_moat_bridges[sw] = tmp
-	for i in range(2):
-		var mb: Vector2i = extra_moat_bridges[i]
+	# Moat bridges: always keep all 4 cardinal gate bridges open (N, E, S, W)
+	for mb: Vector2i in [Vector2i(7, 4), Vector2i(10, 7), Vector2i(7, 10), Vector2i(4, 7)]:
 		grid_tiles[mb.y][mb.x]["terrain"] = "BRIDGE"
 		grid_tiles[mb.y][mb.x]["elev"] = 1
 
@@ -447,12 +438,12 @@ func _setup_map() -> void:
 			grid_tiles[cgy][cgx]["elev"] = 1
 			cracked_placed += 1
 
-	# 16 Individual Perimeter Wall Tiles (1 per grid tile around 5x5 Citadel; randomized Red/Yellow/Blue)
+	# 16 Individual Perimeter Wall Tiles (1 per grid tile around 5x5 Citadel; 4 Cardinal Gates + randomized Red/Yellow/Blue)
 	var wall_specs := [
-		[5, 5, "P1", "NE Corner", 0], [6, 5, "", "NE Wall 1", 0], [7, 5, "P5", "NE Bastion", 0], [8, 5, "", "NE Wall 2", 0],
-		[9, 5, "P2", "SE Corner", 1], [9, 6, "", "SE Wall 1", 1], [9, 7, "P6", "SE Bastion", 1], [9, 8, "", "SE Wall 2", 1],
+		[5, 5, "P1", "NE Corner", 0], [6, 5, "", "NE Wall 1", 0], [7, 5, "P5", "NE Gate", 0], [8, 5, "", "NE Wall 2", 0],
+		[9, 5, "P2", "SE Corner", 1], [9, 6, "", "SE Wall 1", 1], [9, 7, "P6", "SE Gate", 1], [9, 8, "", "SE Wall 2", 1],
 		[9, 9, "P3", "SW Corner", 2], [8, 9, "", "SW Wall 1", 2], [7, 9, "P7", "SW Gate", 2], [6, 9, "", "SW Wall 2", 2],
-		[5, 9, "P4", "NW Corner", 3], [5, 8, "", "NW Wall 1", 3], [5, 7, "P8", "NW Bastion", 3], [5, 6, "", "NW Wall 2", 3],
+		[5, 9, "P4", "NW Corner", 3], [5, 8, "", "NW Wall 1", 3], [5, 7, "P8", "NW Gate", 3], [5, 6, "", "NW Wall 2", 3],
 	]
 	walls.clear()
 	_wall_grid_map.clear()
@@ -467,7 +458,7 @@ func _setup_map() -> void:
 		var wp := tile_center_world(wgx, wgy)
 		var htan := Vector2(TILE_HW * 0.5, TILE_HH * 0.5) if (wface == 0 or wface == 2) else Vector2(-TILE_HW * 0.5, TILE_HH * 0.5)
 		var wcol := String(basic_wall_cols[map_rng.randi_range(0, basic_wall_cols.size() - 1)])
-		var base_hp := 150.0 if (wgx == 7 and wgy == 9) else 120.0
+		var base_hp := 150.0 if is_gate_tile(wgx, wgy) else 120.0
 		walls.append({
 			"idx": wi,
 			"gx": wgx,
@@ -585,7 +576,7 @@ func _ensure_outer_edge_paths() -> void:
 			for gx in range(GRID_N):
 				if not _is_island_perimeter(gx, gy):
 					continue
-				if not is_tile_walkable(gx, gy, false):
+				if not is_tile_walkable(gx, gy, false, true):
 					continue
 				if _citadel_flow[gy][gx] != Vector2i(gx, gy):
 					continue
@@ -622,7 +613,10 @@ func _ensure_outer_edge_paths() -> void:
 			break
 		_build_citadel_flow()
 
-func is_tile_walkable(gx: int, gy: int, can_swim: bool = false) -> bool:
+func is_gate_tile(gx: int, gy: int) -> bool:
+	return (gx == 7 and gy == 5) or (gx == 9 and gy == 7) or (gx == 7 and gy == 9) or (gx == 5 and gy == 7)
+
+func is_tile_walkable(gx: int, gy: int, can_swim: bool = false, allow_walls: bool = false) -> bool:
 	if gx < 0 or gx >= GRID_N or gy < 0 or gy >= GRID_N:
 		return false
 	var ter := String(grid_tiles[gy][gx]["terrain"])
@@ -630,6 +624,13 @@ func is_tile_walkable(gx: int, gy: int, can_swim: bool = false) -> bool:
 		return false
 	if ter == "WATER":
 		return can_swim
+	if ter == "CITADEL_WALL" and not allow_walls:
+		if is_gate_tile(gx, gy):
+			return true
+		var wi := get_wall_idx_at_grid(gx, gy)
+		if wi >= 0 and wi < walls.size():
+			return bool(walls[wi]["breached"])
+		return false
 	return true
 
 func _build_flow_grid(can_swim: bool) -> Array:
@@ -656,7 +657,7 @@ func _build_flow_grid(can_swim: bool) -> Array:
 		for d: Vector2i in dirs:
 			var nx: int = cur.x + d.x
 			var ny: int = cur.y + d.y
-			if is_tile_walkable(nx, ny, can_swim) and not bool(visited[ny][nx]):
+			if is_tile_walkable(nx, ny, can_swim, true) and not bool(visited[ny][nx]):
 				visited[ny][nx] = true
 				flow[ny][nx] = cur
 				q.append(Vector2i(nx, ny))
@@ -666,7 +667,7 @@ func _build_citadel_flow() -> void:
 	_citadel_flow = _build_flow_grid(false)
 	_citadel_flow_aquatic = _build_flow_grid(true)
 
-func _bfs_next_tile(start_g: Vector2i, goal_g: Vector2i, can_swim: bool = false) -> Vector2i:
+func _bfs_next_tile(start_g: Vector2i, goal_g: Vector2i, can_swim: bool = false, allow_walls: bool = false) -> Vector2i:
 	if start_g == goal_g:
 		return goal_g
 	var visited: Array = []
@@ -684,6 +685,8 @@ func _bfs_next_tile(start_g: Vector2i, goal_g: Vector2i, can_swim: bool = false)
 	var q: Array[Vector2i] = [start_g]
 	var head := 0
 	var found := false
+	var best_g := start_g
+	var best_d: int = absi(start_g.x - goal_g.x) + absi(start_g.y - goal_g.y)
 	var dirs: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 	while head < q.size():
 		var cur: Vector2i = q[head]
@@ -691,16 +694,21 @@ func _bfs_next_tile(start_g: Vector2i, goal_g: Vector2i, can_swim: bool = false)
 		if cur == goal_g:
 			found = true
 			break
+		var cd: int = absi(cur.x - goal_g.x) + absi(cur.y - goal_g.y)
+		if cd < best_d:
+			best_d = cd
+			best_g = cur
 		for d: Vector2i in dirs:
 			var nx: int = cur.x + d.x
 			var ny: int = cur.y + d.y
-			if is_tile_walkable(nx, ny, can_swim) and not bool(visited[ny][nx]):
+			if is_tile_walkable(nx, ny, can_swim, allow_walls) and not bool(visited[ny][nx]):
 				visited[ny][nx] = true
 				parent[ny][nx] = cur
 				q.append(Vector2i(nx, ny))
-	if not found:
+	var target_step := goal_g if found else best_g
+	if target_step == start_g:
 		return start_g
-	var step := goal_g
+	var step := target_step
 	while parent[step.y][step.x] != start_g and parent[step.y][step.x] != Vector2i(-1, -1):
 		step = parent[step.y][step.x]
 	return step
@@ -710,13 +718,14 @@ func _move_ground_towards(cur_pos: Vector2, target_pos: Vector2, max_step: float
 	var gg_v := world_to_grid(target_pos)
 	var sg := Vector2i(clampi(int(floor(sg_v.x)), 0, GRID_N - 1), clampi(int(floor(sg_v.y)), 0, GRID_N - 1))
 	var gg := Vector2i(clampi(int(floor(gg_v.x)), 0, GRID_N - 1), clampi(int(floor(gg_v.y)), 0, GRID_N - 1))
+	var allow_walls := to_citadel
 	var dest := target_pos
 	if sg != gg:
 		var nxt: Vector2i = sg
 		if to_citadel and _citadel_flow.size() == GRID_N:
 			nxt = _citadel_flow_aquatic[sg.y][sg.x] if can_swim else _citadel_flow[sg.y][sg.x]
 		else:
-			nxt = _bfs_next_tile(sg, gg, can_swim)
+			nxt = _bfs_next_tile(sg, gg, can_swim, allow_walls)
 		if nxt != sg and nxt != gg:
 			dest = tile_center_world(nxt.x, nxt.y)
 		elif nxt == sg:
@@ -727,8 +736,13 @@ func _move_ground_towards(cur_pos: Vector2, target_pos: Vector2, max_step: float
 	var cand := cur_pos + (dest - cur_pos) / d * minf(d, max_step)
 	var cg_v := world_to_grid(cand)
 	var cg := Vector2i(clampi(int(floor(cg_v.x)), 0, GRID_N - 1), clampi(int(floor(cg_v.y)), 0, GRID_N - 1))
-	if not is_tile_walkable(cg.x, cg.y, can_swim):
+	if not is_tile_walkable(cg.x, cg.y, can_swim, allow_walls):
 		return cur_pos
+	if not allow_walls and sg != cg:
+		var mid_v := world_to_grid(cur_pos.lerp(cand, 0.5))
+		var mg := Vector2i(clampi(int(floor(mid_v.x)), 0, GRID_N - 1), clampi(int(floor(mid_v.y)), 0, GRID_N - 1))
+		if mg != sg and mg != cg and not is_tile_walkable(mg.x, mg.y, can_swim, false):
+			return cur_pos
 	return cand
 
 func get_tower_plot(plot_id: String) -> Dictionary:
@@ -1681,7 +1695,7 @@ func _spawn_barracks_units() -> void:
 		var b_coat := String(b_data.get("coat_color", ""))
 		var is_rc := bool(bp.get("rally_custom", false))
 		for i in range(maxi(0, cap - have)):
-			var gate_anchor := Vector2(V_S.x - 40.0 + _rng.randf_range(-28.0, 28.0), V_S.y + 18.0)
+			var gate_anchor := tile_center_world(7, 10) + Vector2(_rng.randf_range(-10.0, 10.0), _rng.randf_range(-10.0, 10.0))
 			if is_rc:
 				var off_a := float(have + i) * 2.1
 				gate_anchor = Vector2(bp["rally_pos"]) + Vector2(cos(off_a), sin(off_a)) * 12.0

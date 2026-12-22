@@ -23,9 +23,10 @@ func _init() -> void:
 	_test_13_16_walls_tower_bonus_and_builders()
 	_test_14_dev_feedback_collector()
 	_test_15_tab_battle_and_color_victory()
+	_test_16_four_gates_and_wall_collision()
 
 	if _failures.is_empty():
-		print("ALL_TESTS_PASSED (15 suites)")
+		print("ALL_TESTS_PASSED (16 suites)")
 		quit(0)
 	else:
 		print("TESTS_FAILED: %d" % _failures.size())
@@ -1005,3 +1006,42 @@ func _test_15_tab_battle_and_color_victory() -> void:
 		if String(fx_t.get("kind", "")) == "splash":
 			saw_splash = true
 	_assert_true(saw_splash, "Trap trigger must emit splash VFX")
+
+func _test_16_four_gates_and_wall_collision() -> void:
+	var run := RunState.new(916)
+	var be := run.battle
+
+	# All 4 cardinal gates & moat bridges must exist and be walkable
+	for g: Vector2i in [Vector2i(7, 5), Vector2i(9, 7), Vector2i(7, 9), Vector2i(5, 7)]:
+		_assert_true(be.is_gate_tile(g.x, g.y), "Gate tile must be recognized: %s" % str(g))
+		_assert_true(be.is_tile_walkable(g.x, g.y, false, false), "Gate tile must be walkable: %s" % str(g))
+	for b: Vector2i in [Vector2i(7, 4), Vector2i(10, 7), Vector2i(7, 10), Vector2i(4, 7)]:
+		_assert_true(String(be.grid_tiles[b.y][b.x]["terrain"]) == "BRIDGE", "Moat bridge must exist at %s" % str(b))
+
+	# Intact non-gate walls must BLOCK friendly movement
+	for w: Vector2i in [Vector2i(6, 5), Vector2i(5, 5), Vector2i(8, 9), Vector2i(9, 6)]:
+		_assert_true(not be.is_tile_walkable(w.x, w.y, false, false), "Intact wall must block units: %s" % str(w))
+
+	# Nami walking from outside (6, 10) into courtyard (6, 6) must NEVER step on an intact non-gate wall
+	var pos := BattleEngine.tile_center_world(6, 10)
+	var goal := BattleEngine.tile_center_world(6, 6)
+	var entered_gate := false
+	for _i in range(120):
+		var nxt := be._move_ground_towards(pos, goal, 10.0, false, false)
+		var gv := be.world_to_grid(nxt)
+		var gx := clampi(int(floor(gv.x)), 0, BattleEngine.GRID_N - 1)
+		var gy := clampi(int(floor(gv.y)), 0, BattleEngine.GRID_N - 1)
+		if be.is_gate_tile(gx, gy):
+			entered_gate = true
+		if String(be.grid_tiles[gy][gx]["terrain"]) == "CITADEL_WALL":
+			_assert_true(be.is_gate_tile(gx, gy), "Nami walked through intact non-gate wall at (%d,%d)" % [gx, gy])
+		pos = nxt
+		if pos.distance_to(goal) < 12.0:
+			break
+	_assert_true(entered_gate and pos.distance_to(goal) < 20.0, "Nami must route through a gate into the courtyard")
+
+	# Breaching a solid wall makes it passable
+	var wi := be.get_wall_idx_at_grid(6, 5)
+	_assert_true(wi >= 0, "Wall index at (6,5) must exist")
+	be.walls[wi]["breached"] = true
+	_assert_true(be.is_tile_walkable(6, 5, false, false), "Breached wall must become walkable")

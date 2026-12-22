@@ -7,6 +7,7 @@ const WATER_Y := -0.30
 const SWAMP_Y := -0.04
 const CLIFF_BOTTOM_Y := -1.15
 const BASE_BOTTOM_Y := -1.15
+const Building3DProp := preload("res://scripts/ui/building_3d_prop.gd")
 
 static var _tex_cache: Dictionary = {}
 
@@ -333,11 +334,17 @@ static func _add_cliff_strip_continuous(st: SurfaceTool, lines: PackedVector3Arr
 		corner_graph[ka]["bot_y"] = minf(float(corner_graph[ka]["bot_y"]), bot_y)
 		corner_graph[kb]["bot_y"] = minf(float(corner_graph[kb]["bot_y"]), bot_y)
 
+	var total_len := 0.0
+	for si in range(pts_sub.size() - 1):
+		total_len += (pts_sub[si + 1] - pts_sub[si]).length()
+	var u_span := maxf(1.0, roundf(total_len))
+	var u_acc := 0.0
 	for si in range(pts_sub.size() - 1):
 		var a_xz: Vector2 = pts_sub[si]
 		var b_xz: Vector2 = pts_sub[si + 1]
 		var seg := b_xz - a_xz
-		if seg.length() < 0.001:
+		var seg_len := seg.length()
+		if seg_len < 0.001:
 			continue
 		var outward := Vector2(seg.y, -seg.x).normalized()
 		var ab_y := _cliff_bot_y(a_xz, bot_y, is_outer_cliff)
@@ -346,9 +353,10 @@ static func _add_cliff_strip_continuous(st: SurfaceTool, lines: PackedVector3Arr
 		var b_top := Vector3(b_xz.x, top_y, b_xz.y)
 		var a_bot := Vector3(a_xz.x, ab_y, a_xz.y)
 		var b_bot := Vector3(b_xz.x, bb_y, b_xz.y)
-		# Continuous world-space u coordinate along perimeter (zero per-tile UV reset!)
-		var u0 := a_xz.x + a_xz.y
-		var u1 := b_xz.x + b_xz.y
+		# Continuous world-locked arc-length U coordinate along perimeter (zero camera slide!)
+		var u0 := (u_acc / maxf(total_len, 0.001)) * u_span
+		u_acc += seg_len
+		var u1 := (u_acc / maxf(total_len, 0.001)) * u_span
 
 		if is_outer_cliff and (top_y - minf(ab_y, bb_y)) > 0.65:
 			var a_mid_y := lerpf(top_y, ab_y, 0.52)
@@ -553,8 +561,8 @@ void fragment() {
 	float is_cit = step(5.0, v_tile_xy.x) * step(v_tile_xy.x, 9.0) * step(5.0, v_tile_xy.y) * step(v_tile_xy.y, 9.0);
 	float blend_t = smoothstep(0.0, 1.0, (is_cit > 0.5) ? 1.0 : max(col_v, bloom_amount));
 
-	vec3 view_n = normalize((VIEW_MATRIX * vec4(v_world_n, 0.0)).xyz);
-	float shadow_side = smoothstep(-0.08, 0.22, view_n.x);
+	float sun_x = dot(normalize(v_world_n.xz + vec2(0.0001, 0.0)), vec2(0.70710678, -0.70710678));
+	float shadow_side = smoothstep(-0.08, 0.22, sun_x);
 
 	vec3 bw_lit = srgb_to_lin(vec3(0.999, 0.998, 0.995));
 	vec3 bw_sh = srgb_to_lin(vec3(0.980, 0.978, 0.972));
@@ -568,22 +576,22 @@ void fragment() {
 	rock_pencil = mix(rock_pencil, bw_lit, cliff_tooth * 0.22);
 	vec3 rock_col = mix(rock_bw, rock_pencil, blend_t);
 
-	// World-anchored continuous screen-horizontal coordinate (ZERO jumps across curves, ZERO pan slide, ZERO wood-grain moire!)
-	vec2 cam_r = normalize(vec2(INV_VIEW_MATRIX[0].x, INV_VIEW_MATRIX[0].z));
-	float u_scr = dot(v_world_pos.xz, cam_r);
+	// World-locked arc-length coordinate (ZERO camera slide, ZERO view-dependent swimming!)
+	float tile_seed = v_tile_xy.x * 13.7 + v_tile_xy.y * 29.3;
+	float u_scr = v_cuv.x;
 
-	// 1. Sparse organic wavy vertical rock cracks (matching Image 3 fissures on both faces)
-	float u_crack = u_scr + sin(v_cuv.y * 5.2 + u_scr * 2.1) * 0.042 + cos(v_cuv.y * 8.7 - u_scr * 3.4) * 0.014;
-	float c_freq = 1.45;
+	// 1. Sparse organic wavy vertical rock cracks locked to 3D cliff face
+	float u_crack = u_scr + sin(v_cuv.y * 5.2 + u_scr * 2.1 + tile_seed * 0.17) * 0.042 + cos(v_cuv.y * 8.7 - u_scr * 3.4) * 0.014;
+	float c_freq = 1.0;
 	float cp = u_crack * c_freq;
 	float cid = floor(cp);
 	float cf = fract(cp);
-	float cr = hash11(cid * 3.7 + 7.1);
+	float cr = hash11(cid * 3.7 + tile_seed * 0.31 + 7.1);
 	float cpos = 0.22 + 0.56 * cr;
 	float cdist = abs(cf - cpos);
 	float cfw = max(fwidth(cp), 0.012);
 	float crack_w = 0.018 + 0.010 * cr * (1.0 - v_cuv.y * 0.35);
-	float c_top_in = 0.03 + 0.16 * hash11(cid + 1.9);
+	float c_top_in = 0.03 + 0.16 * hash11(cid + tile_seed * 0.19 + 1.9);
 	float crack_v = smoothstep(c_top_in, c_top_in + 0.09, v_cuv.y) * smoothstep(0.02, 0.14, 1.0 - v_cuv.y * (0.20 + 0.55 * cr));
 	float crack_line = (1.0 - smoothstep(crack_w - cfw, crack_w + cfw, cdist)) * crack_v;
 
@@ -591,7 +599,7 @@ void fragment() {
 	float lp = u_scr * 16.0;
 	float lid = floor(lp);
 	float lf = fract(lp);
-	float lr = hash11(lid * 2.1 + 3.1);
+	float lr = hash11(lid * 2.1 + tile_seed * 0.13 + 3.1);
 	float lfw = max(fwidth(lp), 0.045);
 	float lit_stroke = (1.0 - smoothstep(0.11 - lfw, 0.11 + lfw, abs(lf - (0.36 + 0.28 * lr)))) * clamp(1.0 - lfw * 0.55, 0.35, 1.0);
 	float lit_cluster = smoothstep(0.28, 0.72, sin(u_scr * 2.7 + 0.6) * 0.5 + 0.5);
@@ -601,11 +609,11 @@ void fragment() {
 
 	// 3. Shadow face (right): straight, fine parallel slanted-vertical (/) pen hatching with analytic fwidth AA
 	float u_hat = u_scr + v_cuv.y * 0.23 + sin(v_cuv.y * 3.1 + u_scr * 1.4) * 0.008;
-	float h_freq = 14.5;
+	float h_freq = 15.0;
 	float hp = u_hat * h_freq;
 	float hid = floor(hp);
 	float hf = fract(hp);
-	float hr = hash11(hid * 1.73 + 0.31);
+	float hr = hash11(hid * 1.73 + tile_seed * 0.11 + 0.31);
 	float hpos = 0.36 + 0.28 * hr;
 	float hdist = abs(hf - hpos);
 	float hfw = max(fwidth(hp), 0.045);
@@ -1015,7 +1023,6 @@ void fragment() {
 						_add_cliff_strip_continuous(cliff_st, island_lines, sub_e, top_y, seg_ny[si], gx, gy, seg_void[si], corner_graph)
 
 			if ter == "BRIDGE":
-				# Span smoothly across the recessed 1x1 channel from LAND_Y (0.0) up to CITADEL_Y (0.08) where attached
 				var _is_open_water := func(t_w: String) -> bool: return t_w == "WATER" or t_w == "MOAT"
 				var w_ns := int(_is_open_water.call(_tile_terrain(grid, gx, gy - 1))) + int(_is_open_water.call(_tile_terrain(grid, gx, gy + 1)))
 				var w_ew := int(_is_open_water.call(_tile_terrain(grid, gx - 1, gy))) + int(_is_open_water.call(_tile_terrain(grid, gx + 1, gy)))
@@ -1024,6 +1031,13 @@ void fragment() {
 					var land_ew := int(not _is_open_water.call(_tile_terrain(grid, gx - 1, gy))) + int(not _is_open_water.call(_tile_terrain(grid, gx + 1, gy)))
 					var land_ns := int(not _is_open_water.call(_tile_terrain(grid, gx, gy - 1))) + int(not _is_open_water.call(_tile_terrain(grid, gx, gy + 1)))
 					span_ew = land_ew >= land_ns
+				var bridge_3d := Building3DProp.try_create_modular("citadel", "stone_bridge", Vector3(1.16, 0.44, 0.76), 0.006)
+				if bridge_3d != null:
+					bridge_3d.position = Vector3(float(gx) - 7.0, WATER_Y + 0.02, float(gy) - 7.0)
+					bridge_3d.rotation.y = 0.0 if span_ew else PI * 0.5
+					root.add_child(bridge_3d)
+					continue
+				# Span smoothly across the recessed 1x1 channel from LAND_Y (0.0) up to CITADEL_Y (0.08) where attached
 				var along := Vector3.RIGHT if span_ew else Vector3.BACK
 				var across := Vector3.BACK if span_ew else Vector3.LEFT
 				var dx_a := 1 if span_ew else 0
@@ -1270,20 +1284,283 @@ static func _make_castle_sprite(tex: Texture2D, px_sz: float, mod: Color) -> Spr
 	sp.centered = true
 	return sp
 
+static func _make_citadel_3d_shader() -> Shader:
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode unshaded, depth_draw_opaque, cull_back;
+uniform vec4 wall_tint : source_color = vec4(0.92, 0.45, 0.42, 1.0);
+uniform float is_rainbow = 0.0;
+uniform float shield_amt = 0.0;
+uniform float highlight_amt = 0.0;
+
+varying vec3 v_world_pos;
+varying vec3 v_world_n;
+varying float v_local_y;
+
+float hash21(vec2 p) {
+	p = fract(p * vec2(123.34, 456.21));
+	p += dot(p, p + 45.32);
+	return fract(p.x * p.y);
+}
+
+vec3 rainbow_band(float t) {
+	vec3 c0 = vec3(0.93, 0.43, 0.42); // coral red
+	vec3 c1 = vec3(0.96, 0.66, 0.34); // warm orange
+	vec3 c2 = vec3(0.95, 0.87, 0.44); // sunny yellow
+	vec3 c3 = vec3(0.55, 0.84, 0.56); // soft green
+	vec3 c4 = vec3(0.45, 0.74, 0.93); // sky blue
+	vec3 c5 = vec3(0.68, 0.54, 0.87); // pastel violet
+	float s = clamp(t, 0.0, 1.0) * 5.0;
+	if (s < 1.0) return mix(c0, c1, s);
+	if (s < 2.0) return mix(c1, c2, s - 1.0);
+	if (s < 3.0) return mix(c2, c3, s - 2.0);
+	if (s < 4.0) return mix(c3, c4, s - 3.0);
+	return mix(c4, c5, s - 4.0);
+}
+
+void vertex() {
+	v_local_y = VERTEX.y;
+	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+
+void fragment() {
+	vec3 n = normalize(v_world_n);
+	vec3 base_c = (is_rainbow > 0.5) ? rainbow_band(v_local_y / 1.66) : wall_tint.rgb;
+
+	// Fixed world-space storybook sun direction (ZERO camera dependence!)
+	vec3 sun_d = normalize(vec3(-0.55, 0.72, 0.42));
+	float ndl = dot(n, sun_d);
+	float shade = (n.y > 0.55) ? 1.08 : (ndl > 0.25 ? 1.00 : (ndl > -0.20 ? 0.87 : 0.74));
+
+	// World-space triplanar brick courses & subtle wax colored-pencil grain
+	vec2 muv = (abs(n.y) > 0.6) ? v_world_pos.xz : ((abs(n.x) > 0.6) ? vec2(v_world_pos.z, v_world_pos.y) : vec2(v_world_pos.x, v_world_pos.y));
+	float row_y = muv.y * 7.5;
+	float row_id = floor(row_y);
+	float row_f = fract(row_y);
+	float col_x = muv.x * 3.8 + mod(row_id, 2.0) * 0.5;
+	float col_f = fract(col_x);
+	float mortar = 0.0;
+	if (abs(n.y) <= 0.6) {
+		float h_line = 1.0 - smoothstep(0.035, 0.085, min(row_f, 1.0 - row_f));
+		float v_line = 1.0 - smoothstep(0.030, 0.075, min(col_f, 1.0 - col_f));
+		mortar = max(h_line, v_line * 0.85) * 0.42;
+	}
+	float block_var = (hash21(vec2(floor(col_x), row_id)) - 0.5) * 0.08;
+	float grain = (hash21(floor(muv * 34.0)) - 0.5) * 0.05;
+
+	vec3 col = clamp((base_c + block_var + grain) * shade, vec3(0.0), vec3(1.0));
+	col = mix(col, vec3(0.16, 0.14, 0.12), mortar);
+
+	if (shield_amt > 0.01) {
+		col = mix(col, vec3(0.73, 0.90, 0.99), 0.28 * shield_amt);
+	}
+	if (highlight_amt > 0.01) {
+		col = mix(col, vec3(1.0, 0.97, 0.86), 0.24 * highlight_amt);
+	}
+	ALBEDO = col;
+}
+"""
+	return sh
+
+static func _add_ink_box(st: SurfaceTool, lines: PackedVector3Array, center: Vector3, sz: Vector3, draw_edges: bool = true) -> void:
+	var h := sz * 0.5
+	var p000 := center + Vector3(-h.x, -h.y, -h.z)
+	var p100 := center + Vector3( h.x, -h.y, -h.z)
+	var p101 := center + Vector3( h.x, -h.y,  h.z)
+	var p001 := center + Vector3(-h.x, -h.y,  h.z)
+	var p010 := center + Vector3(-h.x,  h.y, -h.z)
+	var p110 := center + Vector3( h.x,  h.y, -h.z)
+	var p111 := center + Vector3( h.x,  h.y,  h.z)
+	var p011 := center + Vector3(-h.x,  h.y,  h.z)
+
+	var faces := [
+		[p011, p111, p110, p010, Vector3.UP],
+		[p000, p100, p101, p001, Vector3.DOWN],
+		[p001, p101, p111, p011, Vector3.BACK],
+		[p100, p000, p010, p110, Vector3.FORWARD],
+		[p101, p100, p110, p111, Vector3.RIGHT],
+		[p000, p001, p011, p010, Vector3.LEFT],
+	]
+	for f in faces:
+		var a: Vector3 = f[0]
+		var b: Vector3 = f[1]
+		var c: Vector3 = f[2]
+		var d: Vector3 = f[3]
+		var n: Vector3 = f[4]
+		# Godot 4 front-face winding is CLOCKWISE when viewed from outside (+n)
+		st.set_normal(n)
+		st.set_uv(Vector2(0.0, a.y))
+		st.add_vertex(a)
+		st.set_uv(Vector2(1.0, c.y))
+		st.add_vertex(c)
+		st.set_uv(Vector2(1.0, b.y))
+		st.add_vertex(b)
+
+		st.set_normal(n)
+		st.set_uv(Vector2(0.0, a.y))
+		st.add_vertex(a)
+		st.set_uv(Vector2(0.0, d.y))
+		st.add_vertex(d)
+		st.set_uv(Vector2(1.0, c.y))
+		st.add_vertex(c)
+
+	if draw_edges:
+		var edges := [
+			p000, p100, p100, p101, p101, p001, p001, p000,
+			p010, p110, p110, p111, p111, p011, p011, p010,
+			p000, p010, p100, p110, p101, p111, p001, p011,
+		]
+		for ev: Vector3 in edges:
+			lines.append(ev)
+
+static func _attach_ink_mesh_pair(parent: Node3D, st: SurfaceTool, lines: PackedVector3Array, mat: Material, ink_mat: Material, cast_shadow: bool = true) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	if lines.size() >= 2:
+		var lm := ArrayMesh.new()
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = lines
+		lm.add_surface_from_arrays(Mesh.PRIMITIVE_LINES, arrays)
+		var lmi := MeshInstance3D.new()
+		lmi.mesh = lm
+		lmi.material_override = ink_mat
+		lmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(lmi)
+
+static func _build_wall_unit_mesh(role: String, along_x: bool, outer_sign: float, mat: Material, ink_mat: Material, iron_mat: Material) -> Node3D:
+	var node := Node3D.new()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var lines := PackedVector3Array()
+
+	if role == "bastion":
+		# Chunky corner bastion with recessed center socket for integrated tower
+		_add_ink_box(st, lines, Vector3(0.0, 0.36, 0.0), Vector3(0.98, 0.72, 0.98))
+		_add_ink_box(st, lines, Vector3(0.0, 0.76, 0.0), Vector3(0.82, 0.08, 0.82))
+		for mx in [-0.36, 0.0, 0.36]:
+			for mz in [-0.41, 0.41]:
+				_add_ink_box(st, lines, Vector3(mx, 0.80, mz), Vector3(0.20, 0.16, 0.14))
+		for mz in [0.0]:
+			for mx in [-0.41, 0.41]:
+				_add_ink_box(st, lines, Vector3(mx, 0.80, mz), Vector3(0.14, 0.16, 0.22))
+	elif role == "gate":
+		# True open-arch cardinal gatehouse (0.48 x 0.48 real walk-through tunnel!)
+		var pier_st := SurfaceTool.new()
+		pier_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var pier_lines := PackedVector3Array()
+		if along_x:
+			_add_ink_box(st, lines, Vector3(-0.37, 0.24, 0.0), Vector3(0.26, 0.48, 0.68))
+			_add_ink_box(st, lines, Vector3( 0.37, 0.24, 0.0), Vector3(0.26, 0.48, 0.68))
+			_add_ink_box(st, lines, Vector3(0.0, 0.60, 0.0), Vector3(1.00, 0.24, 0.72))
+			_add_ink_box(st, lines, Vector3(0.0, 0.75, 0.0), Vector3(0.76, 0.06, 0.60))
+			for mx in [-0.36, 0.0, 0.36]:
+				_add_ink_box(st, lines, Vector3(mx, 0.79,  0.29), Vector3(0.18, 0.14, 0.13))
+				_add_ink_box(st, lines, Vector3(mx, 0.79, -0.29), Vector3(0.18, 0.14, 0.13))
+			# Portcullis iron teeth tucked at archway top
+			for bx in [-0.16, -0.05, 0.05, 0.16]:
+				_add_ink_box(pier_st, pier_lines, Vector3(bx, 0.43, 0.0), Vector3(0.035, 0.12, 0.06), false)
+			_add_ink_box(pier_st, pier_lines, Vector3(0.0, 0.46, 0.0), Vector3(0.46, 0.04, 0.07), false)
+		else:
+			_add_ink_box(st, lines, Vector3(0.0, 0.24, -0.37), Vector3(0.68, 0.48, 0.26))
+			_add_ink_box(st, lines, Vector3(0.0, 0.24,  0.37), Vector3(0.68, 0.48, 0.26))
+			_add_ink_box(st, lines, Vector3(0.0, 0.60, 0.0), Vector3(0.72, 0.24, 1.00))
+			_add_ink_box(st, lines, Vector3(0.0, 0.75, 0.0), Vector3(0.60, 0.06, 0.76))
+			for mz in [-0.36, 0.0, 0.36]:
+				_add_ink_box(st, lines, Vector3( 0.29, 0.79, mz), Vector3(0.13, 0.14, 0.18))
+				_add_ink_box(st, lines, Vector3(-0.29, 0.79, mz), Vector3(0.13, 0.14, 0.18))
+			for bz in [-0.16, -0.05, 0.05, 0.16]:
+				_add_ink_box(pier_st, pier_lines, Vector3(0.0, 0.43, bz), Vector3(0.06, 0.12, 0.035), false)
+			_add_ink_box(pier_st, pier_lines, Vector3(0.0, 0.46, 0.0), Vector3(0.07, 0.04, 0.46), false)
+		_attach_ink_mesh_pair(node, pier_st, pier_lines, iron_mat, ink_mat, false)
+	else:
+		# Straight curtain wall flush with bastions & gatehouses
+		if along_x:
+			_add_ink_box(st, lines, Vector3(0.0, 0.33, 0.0), Vector3(1.00, 0.66, 0.56))
+			for mx in [-0.32, 0.0, 0.32]:
+				_add_ink_box(st, lines, Vector3(mx, 0.735, outer_sign * 0.21), Vector3(0.19, 0.15, 0.14))
+		else:
+			_add_ink_box(st, lines, Vector3(0.0, 0.33, 0.0), Vector3(0.56, 0.66, 1.00))
+			for mz in [-0.32, 0.0, 0.32]:
+				_add_ink_box(st, lines, Vector3(outer_sign * 0.21, 0.735, mz), Vector3(0.14, 0.15, 0.19))
+
+	_attach_ink_mesh_pair(node, st, lines, mat, ink_mat, true)
+	return node
+
+static func _build_breach_rubble(mat: Material, ink_mat: Material) -> Node3D:
+	var node := Node3D.new()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var lines := PackedVector3Array()
+	_add_ink_box(st, lines, Vector3(-0.24, 0.08, 0.10), Vector3(0.26, 0.16, 0.22))
+	_add_ink_box(st, lines, Vector3( 0.20, 0.06, -0.14), Vector3(0.28, 0.12, 0.24))
+	_add_ink_box(st, lines, Vector3( 0.02, 0.045, 0.20), Vector3(0.20, 0.09, 0.16))
+	_add_ink_box(st, lines, Vector3(-0.08, 0.04, -0.22), Vector3(0.18, 0.08, 0.16))
+	_attach_ink_mesh_pair(node, st, lines, mat, ink_mat, false)
+	return node
+
+static func _build_rainbow_keep_3d(keep_mat: Material, ink_mat: Material, dark_mat: Material) -> Node3D:
+	var node := Node3D.new()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var lines := PackedVector3Array()
+	var dst := SurfaceTool.new()
+	dst.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var dlines := PackedVector3Array()
+
+	# Tier 1 Base Hall (y: 0.0 -> 0.68) + 4 corner buttresses
+	_add_ink_box(st, lines, Vector3(0.0, 0.34, 0.0), Vector3(0.94, 0.68, 0.94))
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_add_ink_box(st, lines, Vector3(sx * 0.43, 0.30, sz * 0.43), Vector3(0.20, 0.60, 0.20))
+	# Ground floor dark archway & arrow slits on all 4 sides
+	_add_ink_box(dst, dlines, Vector3(0.0, 0.20,  0.475), Vector3(0.24, 0.36, 0.04), false)
+	_add_ink_box(dst, dlines, Vector3(0.0, 0.20, -0.475), Vector3(0.24, 0.36, 0.04), false)
+	_add_ink_box(dst, dlines, Vector3( 0.475, 0.30, 0.0), Vector3(0.04, 0.24, 0.12), false)
+	_add_ink_box(dst, dlines, Vector3(-0.475, 0.30, 0.0), Vector3(0.04, 0.24, 0.12), false)
+
+	# Tier 2 Mid Spire (y: 0.68 -> 1.30) + stone belt ledge
+	_add_ink_box(st, lines, Vector3(0.0, 0.715, 0.0), Vector3(0.84, 0.07, 0.84))
+	_add_ink_box(st, lines, Vector3(0.0, 1.02, 0.0), Vector3(0.74, 0.56, 0.74))
+	for win_s in [-1.0, 1.0]:
+		_add_ink_box(dst, dlines, Vector3(0.0, 1.02, win_s * 0.375), Vector3(0.12, 0.22, 0.04), false)
+		_add_ink_box(dst, dlines, Vector3(win_s * 0.375, 1.02, 0.0), Vector3(0.04, 0.22, 0.12), false)
+
+	# Tier 3 Flared Crown Belfry & Roof Deck (roof at y = 1.58)
+	_add_ink_box(st, lines, Vector3(0.0, 1.44, 0.0), Vector3(0.88, 0.28, 0.88))
+	for mx in [-0.33, 0.0, 0.33]:
+		_add_ink_box(st, lines, Vector3(mx, 1.65,  0.38), Vector3(0.18, 0.14, 0.12))
+		_add_ink_box(st, lines, Vector3(mx, 1.65, -0.38), Vector3(0.18, 0.14, 0.12))
+	for mz in [0.0]:
+		_add_ink_box(st, lines, Vector3( 0.38, 1.65, mz), Vector3(0.12, 0.14, 0.20))
+		_add_ink_box(st, lines, Vector3(-0.38, 1.65, mz), Vector3(0.12, 0.14, 0.20))
+
+	_attach_ink_mesh_pair(node, st, lines, keep_mat, ink_mat, true)
+	_attach_ink_mesh_pair(node, dst, dlines, dark_mat, ink_mat, false)
+	return node
+
 static func build_citadel_node(battle: BattleEngine) -> Dictionary:
 	var root := Node3D.new()
-	root.name = "IllustratedCitadel3D"
+	root.name = "CitadelTrue3D"
 
-	var wall_slots := {
-		"5,5": true, "9,5": true, "9,9": true, "5,9": true,
-		"7,5": true, "9,7": true, "7,9": true, "5,7": true,
-	}
-	var wall_px := 0.00752
+	var wall_sh := _make_citadel_3d_shader()
+	var ink_mat := StandardMaterial3D.new()
+	ink_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ink_mat.albedo_color = Color("#1e1b18")
+	var dark_mat := StandardMaterial3D.new()
+	dark_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dark_mat.albedo_color = Color("#2d2623")
+	var pole_mat := StandardMaterial3D.new()
+	pole_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pole_mat.albedo_color = Color("#8f6239")
+
+	var corner_slots := {"5,5": true, "9,5": true, "9,9": true, "5,9": true}
 	var wall_tile_entries: Array = []
-	var br_tex := _tex("res://assets_zine/env/wall_breach.png")
-	var rep30_tex := _tex("res://assets_zine/env/wall_repair_30.png")
-	var rep50_tex := _tex("res://assets_zine/env/wall_repair_50.png")
-	var rep80_tex := _tex("res://assets_zine/env/wall_repair_80.png")
 
 	for gy in range(BattleEngine.CITADEL_MIN, BattleEngine.CITADEL_MAX + 1):
 		for gx in range(BattleEngine.CITADEL_MIN, BattleEngine.CITADEL_MAX + 1):
@@ -1296,74 +1573,106 @@ static func build_citadel_node(battle: BattleEngine) -> Dictionary:
 			var w_col_id := "red"
 			if w_idx >= 0 and w_idx < battle.walls.size():
 				w_col_id = String(battle.walls[w_idx].get("color", "red"))
-			var is_slot := wall_slots.has("%d,%d" % [gx, gy])
-			var tex_name := "wall_tile_bastion"
-			var native_slash := false
-			var base_mod := GameData.get_color_hex(w_col_id).lerp(Color.WHITE, 0.52)
-			if gx == 7 and gy == 9:
-				tex_name = "wall_tile_sw_gate"
-				native_slash = false
-			elif is_slot:
-				tex_name = "wall_tile_bastion"
-			else:
-				var face_idx := int(battle.walls[w_idx].get("face", _wall_idx_for_tile(gx, gy))) if w_idx < battle.walls.size() else _wall_idx_for_tile(gx, gy)
-				if face_idx == 0:
-					tex_name = "wall_tile_ne"
-					native_slash = false
-				elif face_idx == 1:
-					tex_name = "wall_tile_se"
-					native_slash = true
-				else:
-					tex_name = "wall_tile_nw"
-					native_slash = true
+			var base_col := GameData.get_color_hex(w_col_id).lerp(Color.WHITE, 0.28)
+			var mat := ShaderMaterial.new()
+			mat.shader = wall_sh
+			mat.set_shader_parameter("wall_tint", base_col)
+			mat.set_shader_parameter("is_rainbow", 0.0)
 
-			var wtex := _tex("res://assets_zine/env/%s.png" % tex_name)
-			if wtex == null:
-				continue
-			var sp := _make_castle_sprite(wtex, wall_px, base_mod)
+			var key_xy := "%d,%d" % [gx, gy]
+			var is_corner := corner_slots.has(key_xy)
+			var is_gate := battle.is_gate_tile(gx, gy)
+			var role := "bastion" if is_corner else ("gate" if is_gate else "wall")
+			var along_x := (gy == BattleEngine.CITADEL_MIN or gy == BattleEngine.CITADEL_MAX)
+			var outer_sign := -1.0 if (along_x and gy == BattleEngine.CITADEL_MIN) or (not along_x and gx == BattleEngine.CITADEL_MIN) else 1.0
 			var base_p := tile_center_3d(gx, gy, CITADEL_Y)
-			# Exact pitch=0.610 rad isometric grounding so y=248 meets the tile front diamond vertex
-			sp.position = base_p + Vector3(0.0, 0.607, 0.0)
-			root.add_child(sp)
 
-			var bsp: Sprite3D = null
-			if br_tex != null:
-				bsp = _make_castle_sprite(br_tex, 0.0086, Color.WHITE)
-				bsp.position = base_p + Vector3(0.0, 0.42, 0.0)
-				bsp.visible = false
-				root.add_child(bsp)
+			var intact_prop: Building3DProp = null
+			var breach_prop: Building3DProp = null
+			var repair_prop: Building3DProp = null
+			var mod_id := "wall_corner_bastion" if is_corner else ("wall_gatehouse" if is_gate else "wall_straight")
+			var mod_sz := Vector3(1.02, 0.92, 1.02) if is_corner else (Vector3(1.04, 0.94, 0.68) if is_gate else Vector3(1.04, 0.84, 0.56))
+			var mod_yaw := 0.0 if along_x else PI * 0.5
+			if role == "wall" and outer_sign < 0.0:
+				mod_yaw += PI
 
-			var rsp: Sprite3D = null
-			if rep30_tex != null:
-				rsp = _make_castle_sprite(rep30_tex, wall_px, base_mod)
-				rsp.position = base_p + Vector3(0.0, 0.607, 0.0)
-				rsp.visible = false
-				root.add_child(rsp)
+			var intact_node: Node3D
+			intact_prop = Building3DProp.try_create_modular("citadel", mod_id, mod_sz, 0.007)
+			if intact_prop != null:
+				intact_prop.position = base_p
+				intact_prop.rotation.y = mod_yaw
+				intact_prop.set_tint(base_col)
+				intact_node = intact_prop
+			else:
+				intact_node = _build_wall_unit_mesh(role, along_x, outer_sign, mat, ink_mat, dark_mat)
+				intact_node.position = base_p
+			root.add_child(intact_node)
+
+			var breach_node: Node3D
+			breach_prop = Building3DProp.try_create_modular("citadel", "wall_breach", Vector3(1.02, 0.46, 0.94), 0.006)
+			if breach_prop != null:
+				breach_prop.position = base_p
+				breach_prop.rotation.y = mod_yaw
+				breach_prop.set_tint(base_col)
+				breach_prop.visible = false
+				breach_node = breach_prop
+			else:
+				breach_node = _build_breach_rubble(mat, ink_mat)
+				breach_node.position = base_p
+				breach_node.visible = false
+			root.add_child(breach_node)
+
+			var repair_node: Node3D
+			repair_prop = Building3DProp.try_create_modular("citadel", mod_id, mod_sz, 0.007)
+			if repair_prop != null:
+				repair_prop.position = base_p
+				repair_prop.rotation.y = mod_yaw
+				repair_prop.set_tint(base_col)
+				repair_prop.visible = false
+				repair_node = repair_prop
+			else:
+				repair_node = _build_wall_unit_mesh(role, along_x, outer_sign, mat, ink_mat, dark_mat)
+				repair_node.position = base_p
+				repair_node.visible = false
+				var sc_st := SurfaceTool.new()
+				sc_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+				var sc_lines := PackedVector3Array()
+				_add_ink_box(sc_st, sc_lines, Vector3(-0.34, 0.42, outer_sign * 0.36), Vector3(0.05, 0.84, 0.05))
+				_add_ink_box(sc_st, sc_lines, Vector3( 0.34, 0.42, outer_sign * 0.36), Vector3(0.05, 0.84, 0.05))
+				_attach_ink_mesh_pair(repair_node, sc_st, sc_lines, pole_mat, ink_mat, false)
+			root.add_child(repair_node)
 
 			wall_tile_entries.append({
 				"gx": gx,
 				"gy": gy,
 				"w_idx": w_idx,
-				"is_slot": is_slot,
-				"sprite": sp,
-				"breach_sprite": bsp,
-				"repair_sprite": rsp,
-				"rep30_tex": rep30_tex,
-				"rep50_tex": rep50_tex,
-				"rep80_tex": rep80_tex,
-				"base_mod": base_mod,
-				"native_slash": native_slash,
-				"allow_flip": not (is_slot and not (gx == 7 and gy == 9)),
+				"is_slot": is_corner or is_gate,
+				"node": intact_node,
+				"breach_node": breach_node,
+				"repair_node": repair_node,
+				"prop": intact_prop,
+				"breach_prop": breach_prop,
+				"repair_prop": repair_prop,
+				"mat": mat,
+				"base_col": base_col,
 			})
 
-	# Tall Illustrated Rainbow Central Keep at (7, 7)
-	var keep_top_y := 2.15
-	var ktex := _tex("res://assets_zine/barracks/citadel_keep.png")
-	if ktex != null:
-		var k_px := 1.32 / maxf(1.0, float(ktex.get_width()))
-		var ksp := _make_castle_sprite(ktex, k_px, Color.WHITE)
-		ksp.position = tile_center_3d(7, 7, CITADEL_Y + 1.18)
-		root.add_child(ksp)
-		keep_top_y = 2.15
+	# True 3D Rainbow Central Keep at (7, 7) (checks citadel/citadel_keep.glb -> barracks/citadel_keep.glb -> procedural 3D)
+	var keep_top_y := CITADEL_Y + 1.58
+	var keep_3d := Building3DProp.try_create_modular("citadel", "citadel_keep", Vector3(0.96, 1.74, 0.96), 0.008)
+	if keep_3d != null:
+		keep_top_y = CITADEL_Y + 1.62
+	else:
+		keep_3d = Building3DProp.try_create("barracks", "citadel_keep", 1.15, 1.80, 0.008)
+	if keep_3d != null:
+		keep_3d.position = tile_center_3d(7, 7, CITADEL_Y)
+		root.add_child(keep_3d)
+	else:
+		var keep_mat := ShaderMaterial.new()
+		keep_mat.shader = wall_sh
+		keep_mat.set_shader_parameter("is_rainbow", 1.0)
+		var k_node := _build_rainbow_keep_3d(keep_mat, ink_mat, dark_mat)
+		k_node.position = tile_center_3d(7, 7, CITADEL_Y)
+		root.add_child(k_node)
 
 	return {"root": root, "wall_tile_entries": wall_tile_entries, "keep_top_y": keep_top_y}

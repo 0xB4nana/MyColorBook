@@ -724,6 +724,8 @@ func _process(delta: float) -> void:
 			get_tree().quit(0)
 			return
 
+	if _battlefield != null:
+		_battlefield.keyboard_orbit_enabled = not (_fb_open or _deck_open)
 	if paused:
 		_sync_recipes_button_blink(delta)
 		return
@@ -3647,6 +3649,11 @@ func _restart_run(seed_val: int = 0, log_dir: String = "res://logs", force_log: 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
+		if (event.keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]) and not _fb_open and not _deck_open:
+			var fo := get_viewport().gui_get_focus_owner()
+			if not ((fo is LineEdit) or (fo is TextEdit)):
+				get_viewport().set_input_as_handled()
+				return
 		if event.keycode == KEY_SPACE and not _fb_open and not _deck_open:
 			if run != null and (run.phase == "COMBAT" or run.phase == "PREP"):
 				paused = not paused

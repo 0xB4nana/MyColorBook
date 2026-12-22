@@ -3,6 +3,8 @@ extends Control
 
 const RENDER_MODE := "3D_POPUP_DIORAMA"
 const PaperMotion := preload("res://scripts/ui/paper_motion.gd")
+const Hero3DActor := preload("res://scripts/ui/hero_3d_actor.gd")
+const Building3DProp := preload("res://scripts/ui/building_3d_prop.gd")
 const TowerMotion := preload("res://scripts/ui/tower_motion.gdshader")
 const EnvironmentInk := preload("res://scripts/ui/environment_ink.gdshader")
 
@@ -35,6 +37,11 @@ var _rmb_tip_gpos: Vector2 = Vector2.ZERO
 
 var cam_center: Vector2 = BattleEngine.CITADEL_POS
 var cam_zoom: float = 1.0
+var keyboard_orbit_enabled: bool = true
+const KEY_YAW_SPEED: float = 1.65
+const KEY_PITCH_SPEED: float = 0.95
+const MIN_CAM_PITCH: float = 0.40
+const MAX_CAM_PITCH: float = 1.12
 var _cam_yaw: float = PI * 0.25
 var _cam_target_yaw: float = PI * 0.25
 var _cam_pitch: float = 0.610 # 34.95 deg: exact asin(0.573) match to isometric wall tiles!
@@ -80,6 +87,10 @@ var _tower_aim: Dictionary = {}
 var _barracks_nodes: Dictionary = {}
 var _unit_sprites: Dictionary = {}
 var _ari_sprite: Sprite3D = null
+var _ari_3d: Hero3DActor = null
+var _nami_3d: Hero3DActor = null
+var _nami_shadow_3d: Sprite3D = null
+var _last_delta: float = 0.016
 var _brush_tip := Vector2.ZERO
 var _ink_pulse := 0.0
 var brush_colors: Array[String] = []
@@ -214,6 +225,7 @@ func world_to_screen(wpos: Vector2) -> Vector2:
 	return _project(Diorama3DBuilder.world2d_to_3d(wpos, y))
 
 func _process(delta: float) -> void:
+	_last_delta = delta
 	if not motion_paused:
 		_anim_clock += delta
 		_ink_pulse = maxf(0.0, _ink_pulse - delta)
@@ -221,6 +233,17 @@ func _process(delta: float) -> void:
 		_rmb_tip_pending = false
 		if not _rmb_tip_info.is_empty():
 			inspect_tooltip_show.emit(_rmb_tip_info, _rmb_tip_gpos)
+	if keyboard_orbit_enabled and is_visible_in_tree():
+		var focus_owner := get_viewport().gui_get_focus_owner()
+		var typing := (focus_owner is LineEdit) or (focus_owner is TextEdit)
+		if not typing:
+			var yaw_in := (1.0 if Input.is_key_pressed(KEY_RIGHT) else 0.0) - (1.0 if Input.is_key_pressed(KEY_LEFT) else 0.0)
+			var zoom_in := (1.0 if Input.is_key_pressed(KEY_UP) else 0.0) - (1.0 if Input.is_key_pressed(KEY_DOWN) else 0.0)
+			if yaw_in != 0.0:
+				_cam_target_yaw += yaw_in * KEY_YAW_SPEED * delta
+			if zoom_in != 0.0:
+				cam_zoom = clampf(_effective_zoom() + zoom_in * 1.25 * delta, 0.60, 2.0)
+	_cam_pitch = 0.610
 	_cam_yaw = lerpf(_cam_yaw, _cam_target_yaw, minf(1.0, delta * 12.0))
 	_update_camera_3d()
 	if run_state != null:
@@ -348,6 +371,9 @@ func _ensure_map_built() -> void:
 	_barracks_nodes.clear()
 	_unit_sprites.clear()
 	_ari_sprite = null
+	_ari_3d = null
+	_nami_3d = null
+	_nami_shadow_3d = null
 	_unit_shadows.clear()
 
 	var tinfo := Diorama3DBuilder.build_terrain_node(battle)
@@ -364,11 +390,16 @@ func _ensure_map_built() -> void:
 	_wall_tile_entries = cinfo["wall_tile_entries"]
 	_keep_top_y = float(cinfo.get("keep_top_y", 2.05))
 
-	var chtex := _get_tex("res://assets_zine/barracks/collector_house.png")
-	if chtex != null:
-		var ch_sp := _make_billboard_sprite(chtex, 0.0105)
-		ch_sp.position = Diorama3DBuilder.world2d_to_3d(battle.collector_house_pos, Diorama3DBuilder.CITADEL_Y + float(chtex.get_height()) * 0.0105 * 0.42)
-		_props_holder.add_child(ch_sp)
+	var ch_3d := Building3DProp.try_create("barracks", "collector_house", 0.86, 0.88, 0.008)
+	if ch_3d != null:
+		ch_3d.position = Diorama3DBuilder.world2d_to_3d(battle.collector_house_pos, Diorama3DBuilder.CITADEL_Y)
+		_props_holder.add_child(ch_3d)
+	else:
+		var chtex := _get_tex("res://assets_zine/barracks/collector_house.png")
+		if chtex != null:
+			var ch_sp := _make_billboard_sprite(chtex, 0.0105)
+			ch_sp.position = Diorama3DBuilder.world2d_to_3d(battle.collector_house_pos, Diorama3DBuilder.CITADEL_Y + float(chtex.get_height()) * 0.0105 * 0.42)
+			_props_holder.add_child(ch_sp)
 
 	# Courtyard Stone Socket Decals (Bastions already have painted stone parapet floors)
 	var bsock_tex := _get_tex("res://assets_zine/env/plot_socket_barracks.png")
@@ -384,11 +415,22 @@ func _ensure_map_built() -> void:
 		_sockets_holder.add_child(sp)
 		_barracks_socket_nodes[bid] = sp
 
-	_ari_sprite = _make_billboard_sprite(PaperMotion.SISTERS, 0.0047)
-	_ari_sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
-	_ari_sprite.no_depth_test = true
-	_ari_sprite.render_priority = 2
-	_units_holder.add_child(_ari_sprite)
+	_ari_3d = Hero3DActor.try_create("ari")
+	if _ari_3d != null:
+		_units_holder.add_child(_ari_3d)
+	else:
+		_ari_sprite = _make_billboard_sprite(PaperMotion.SISTERS, 0.0047)
+		_ari_sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+		_ari_sprite.no_depth_test = true
+		_ari_sprite.render_priority = 2
+		_units_holder.add_child(_ari_sprite)
+
+	_nami_3d = Hero3DActor.try_create("nami")
+	if _nami_3d != null:
+		_nami_3d.visible = false
+		_units_holder.add_child(_nami_3d)
+		_nami_shadow_3d = _contact(_units_holder, Vector3.ZERO, 0.98)
+		_nami_shadow_3d.visible = false
 
 func _apply_sheet_or_single(sp: Sprite3D, tex: Texture2D, frame_idx: int, facing_x: float) -> void:
 	sp.texture = tex
@@ -459,7 +501,7 @@ func _sync_dynamic_scene() -> void:
 		tm.set_shader_parameter("zoom_level", cur_zoom)
 		tm.set_shader_parameter("bloom_amount", bloom)
 
-	# Illustrated Castle Walls: breach & staged repair swaps, shield tint, selection glow & dynamic screen-edge flip
+	# True 3D Castle Walls, 4 Cardinal Gates & Corner Bastions
 	for wentry in _wall_tile_entries:
 		var wi := int(wentry["w_idx"])
 		if wi < 0 or wi >= battle.walls.size():
@@ -468,97 +510,104 @@ func _sync_dynamic_scene() -> void:
 		var breached := bool(wdict["breached"])
 		var in_prog := bool(wdict.get("repair_in_progress", false))
 		var rpct := float(wdict.get("repair_pct", 1.0))
-		var sp: Sprite3D = wentry["sprite"]
-		var bsp: Sprite3D = wentry.get("breach_sprite")
-		var rsp: Sprite3D = wentry.get("repair_sprite")
-
 		var mode := "intact"
 		if breached and not in_prog:
 			mode = "breach"
 		elif in_prog and (breached or rpct < 1.0):
-			if breached and rpct < 0.30:
-				mode = "breach"
-			else:
-				mode = "repair"
+			mode = "breach" if (breached and rpct < 0.30) else "repair"
 
-		sp.visible = (mode == "intact")
-		if bsp != null:
-			bsp.visible = (mode == "breach")
-		if rsp != null:
-			rsp.visible = (mode == "repair")
-
-		if mode == "repair" and rsp != null:
-			var rtex: Texture2D = wentry.get("rep80_tex") if rpct >= 0.80 else (wentry.get("rep50_tex") if rpct >= 0.50 else wentry.get("rep30_tex"))
-			if rtex != null and rsp.texture != rtex:
-				rsp.texture = rtex
-			var rmod: Color = wentry["base_mod"]
-			if wi == selected_wall_idx:
-				rmod = rmod.lightened(0.14)
-			rsp.modulate = rmod
-		elif mode == "intact":
-			var gx := int(wentry["gx"])
-			var gy := int(wentry["gy"])
-			if bool(wentry["allow_flip"]):
-				var edx := 1 if (gy == 5 or gy == 9) else 0
-				var edy := 1 if (edx == 0) else 0
-				var pa := _project(Diorama3DBuilder.tile_center_3d(gx, gy, 0.0))
-				var pb := _project(Diorama3DBuilder.tile_center_3d(gx + edx, gy + edy, 0.0))
-				if pa.x >= 0.0 and pb.x >= 0.0:
-					var scr := pb - pa
-					var slopes_slash := (scr.x * scr.y) < 0.0
-					sp.flip_h = (slopes_slash != bool(wentry["native_slash"]))
-			var mod: Color = wentry["base_mod"]
-			if float(wdict.get("shield_hp", 0.0)) > 0.0:
-				mod = mod.lerp(Color("#bae6fd"), 0.25)
-			if wi == selected_wall_idx:
-				mod = mod.lightened(0.14)
-			sp.modulate = mod
+		var w_node: Node3D = wentry.get("node")
+		var b_node: Node3D = wentry.get("breach_node")
+		var r_node: Node3D = wentry.get("repair_node")
+		if w_node != null:
+			w_node.visible = (mode == "intact")
+		if b_node != null:
+			b_node.visible = (mode == "breach")
+		if r_node != null:
+			r_node.visible = (mode == "repair")
+			if mode == "repair":
+				r_node.scale = Vector3(1.0, clampf(rpct, 0.28, 1.0), 1.0)
+		var wmat: ShaderMaterial = wentry.get("mat")
+		if wmat != null:
+			wmat.set_shader_parameter("shield_amt", 1.0 if float(wdict.get("shield_hp", 0.0)) > 0.0 else 0.0)
+			wmat.set_shader_parameter("highlight_amt", 1.0 if wi == selected_wall_idx else 0.0)
+		var base_col: Color = wentry.get("base_col", Color.WHITE)
+		var tint_col := base_col
+		if float(wdict.get("shield_hp", 0.0)) > 0.0:
+			tint_col = tint_col.lerp(Color("#bae6fd"), 0.28)
+		if wi == selected_wall_idx:
+			tint_col = tint_col.lerp(Color("#fff7dc"), 0.24)
+		for pkey: String in ["prop", "breach_prop", "repair_prop"]:
+			var p3 := wentry.get(pkey) as Building3DProp
+			if p3 != null:
+				p3.set_tint(tint_col)
 
 	var show_sockets := _placement_kind() == "barracks"
 
-	# Tower Plots
+	# Tower Plots (integrated into 3D corner bastion & gatehouse collars + drop-in .glb support!)
 	for tp in battle.tower_plots:
 		var pid := String(tp["id"])
 		var tw: Dictionary = tp["tower"]
 		var is_sel := (pid == selected_plot_id or pid == _hover_plot_id)
-		var tnode: Sprite3D = _tower_nodes.get(pid)
+		var is_corner_p := pid in ["P1", "P2", "P3", "P4"]
+		var seat_y := Diorama3DBuilder.CITADEL_Y + (0.82 if is_corner_p else 0.80)
+		var tnode: Node3D = _tower_nodes.get(pid)
 		if tw.is_empty():
 			if tnode != null:
 				tnode.visible = false
 		else:
 			var tid := String(tw["tower_id"])
 			var tex_id := "t12_prism" if tid == "t12b_mini_prism" else tid
-			var ttex := _get_tex("res://assets_zine/towers/%s.png" % tex_id)
-			if tnode == null and ttex != null:
-				tnode = _make_billboard_sprite(ttex, 0.0115)
-				_towers_holder.add_child(tnode)
-				_tower_nodes[pid] = tnode
-			if tnode != null and ttex != null:
-				if tnode.texture != ttex or tnode.material_override == null:
-					tnode.texture = ttex
-					var mat := ShaderMaterial.new()
-					mat.shader = TowerMotion
-					mat.set_shader_parameter("art", ttex)
-					mat.set_shader_parameter("kind", int(tex_id.substr(1, 2)))
-					mat.set_shader_parameter("pigment", GameData.get_color_hex(tw["primary_color"]))
-					tnode.material_override = mat
-				tnode.visible = true
-				var star := int(tw.get("star", 1))
-				var rec := clampf(float(tp.get("recoil", 0.0)) / 0.18, 0.0, 1.0)
-				(tnode.material_override as ShaderMaterial).set_shader_parameter("recoil", rec)
+			var star := int(tw.get("star", 1))
+			var rec := clampf(float(tp.get("recoil", 0.0)) / 0.18, 0.0, 1.0)
+			var sc := 1.0 + 0.08 * float(star - 1)
+			if tnode == null or (tnode is Building3DProp and (tnode as Building3DProp).model_id != tex_id):
+				if tnode != null:
+					tnode.queue_free()
+				var t3d := Building3DProp.try_create("towers", tex_id, 0.76, 0.92, 0.008)
+				if t3d != null:
+					_towers_holder.add_child(t3d)
+					_tower_nodes[pid] = t3d
+					tnode = t3d
+				else:
+					var ttex_new := _get_tex("res://assets_zine/towers/%s.png" % tex_id)
+					if ttex_new != null:
+						var tsp_new := _make_billboard_sprite(ttex_new, 0.0102)
+						_towers_holder.add_child(tsp_new)
+						_tower_nodes[pid] = tsp_new
+						tnode = tsp_new
+			if tnode is Building3DProp:
+				var b3 := tnode as Building3DProp
+				b3.visible = true
+				b3.position = Diorama3DBuilder.world2d_to_3d(tp["pos"], seat_y)
+				b3.scale = Vector3.ONE * sc
+				b3.set_recoil(rec)
+				b3.set_tint(Color("#fde68a") if tid == "t12b_mini_prism" else (Color(1.16, 1.12, 0.96) if is_sel else Building3DProp.BASE_TINT))
 				if tid == "t05_white":
-					var aim := _white_tower_aim(tp, battle)
-					(tnode.material_override as ShaderMaterial).set_shader_parameter("aim_angle", aim)
-				var sc := 1.0 + 0.08 * float(star - 1)
-				tnode.scale = Vector3.ONE * sc
-				tnode.modulate = Color("#fde68a") if tid == "t12b_mini_prism" else (Color(1.2, 1.15, 0.95) if is_sel else Color.WHITE)
-				var base_p := Diorama3DBuilder.world2d_to_3d(tp["pos"], 1.12)
-				var cp_c := cos(_cam_pitch)
-				var sp_c := sin(_cam_pitch)
-				var toward_cam := Vector3(sin(_cam_yaw) * cp_c, sp_c, cos(_cam_yaw) * cp_c) * 0.42
-				tnode.position = base_p + toward_cam + Vector3(0.0, float(ttex.get_height()) * 0.0115 * sc * 0.44, 0.0)
+					b3.set_aim_yaw(-_white_tower_aim(tp, battle))
+			elif tnode is Sprite3D:
+				var tsp := tnode as Sprite3D
+				var ttex := _get_tex("res://assets_zine/towers/%s.png" % tex_id)
+				if ttex != null:
+					if tsp.texture != ttex or tsp.material_override == null:
+						tsp.texture = ttex
+						var mat := ShaderMaterial.new()
+						mat.shader = TowerMotion
+						mat.set_shader_parameter("art", ttex)
+						mat.set_shader_parameter("kind", int(tex_id.substr(1, 2)))
+						mat.set_shader_parameter("pigment", GameData.get_color_hex(tw["primary_color"]))
+						tsp.material_override = mat
+					tsp.visible = true
+					(tsp.material_override as ShaderMaterial).set_shader_parameter("recoil", rec)
+					if tid == "t05_white":
+						var aim := _white_tower_aim(tp, battle)
+						(tsp.material_override as ShaderMaterial).set_shader_parameter("aim_angle", aim)
+					tsp.scale = Vector3.ONE * sc
+					tsp.modulate = Color("#fde68a") if tid == "t12b_mini_prism" else (Color(1.2, 1.15, 0.95) if is_sel else Color.WHITE)
+					var base_p := Diorama3DBuilder.world2d_to_3d(tp["pos"], seat_y)
+					tsp.position = base_p + Vector3(0.0, float(ttex.get_height()) * 0.0102 * sc * 0.40, 0.0)
 
-	# Barracks Plots
+	# Barracks Plots (drop-in .glb support + clean 2D fallback)
 	for bp in battle.barracks_plots:
 		var bid := String(bp["id"])
 		var bd: Dictionary = bp["barracks"]
@@ -567,25 +616,40 @@ func _sync_dynamic_scene() -> void:
 		if bsock != null:
 			bsock.visible = bd.is_empty()
 			bsock.modulate = Color("#fde047") if is_sel_b else (Color.WHITE if show_sockets else Color(1, 1, 1, 0.88))
-		var bnode: Sprite3D = _barracks_nodes.get(bid)
+		var bnode: Node3D = _barracks_nodes.get(bid)
 		if bd.is_empty():
 			if bnode != null:
 				bnode.visible = false
 		else:
 			var btid := String(bd["barracks_id"])
-			var btex := _get_tex("res://assets_zine/barracks/%s.png" % btid)
-			if bnode == null and btex != null:
-				bnode = _make_billboard_sprite(btex, 0.0112)
-				_barracks_holder.add_child(bnode)
-				_barracks_nodes[bid] = bnode
-			if bnode != null and btex != null:
-				bnode.texture = btex
-				bnode.visible = true
-				bnode.modulate = Color(1.18, 1.15, 0.96) if is_sel_b else Color.WHITE
-				var b_cp := cos(_cam_pitch)
-				var b_sp := sin(_cam_pitch)
-				var b_toward_cam := Vector3(sin(_cam_yaw) * b_cp, b_sp, cos(_cam_yaw) * b_cp) * 0.22
-				bnode.position = Diorama3DBuilder.world2d_to_3d(bp["pos"], Diorama3DBuilder.CITADEL_Y + float(btex.get_height()) * 0.0112 * 0.46) + b_toward_cam
+			if bnode == null or (bnode is Building3DProp and (bnode as Building3DProp).model_id != btid):
+				if bnode != null:
+					bnode.queue_free()
+				var b3d := Building3DProp.try_create("barracks", btid, 0.86, 0.85, 0.008)
+				if b3d != null:
+					_barracks_holder.add_child(b3d)
+					_barracks_nodes[bid] = b3d
+					bnode = b3d
+				else:
+					var btex_new := _get_tex("res://assets_zine/barracks/%s.png" % btid)
+					if btex_new != null:
+						var bsp_new := _make_billboard_sprite(btex_new, 0.0112)
+						_barracks_holder.add_child(bsp_new)
+						_barracks_nodes[bid] = bsp_new
+						bnode = bsp_new
+			if bnode is Building3DProp:
+				var bp3 := bnode as Building3DProp
+				bp3.visible = true
+				bp3.position = Diorama3DBuilder.world2d_to_3d(bp["pos"], Diorama3DBuilder.CITADEL_Y)
+				bp3.set_tint(Color(1.16, 1.12, 0.96) if is_sel_b else Building3DProp.BASE_TINT)
+			elif bnode is Sprite3D:
+				var bsp := bnode as Sprite3D
+				var btex := _get_tex("res://assets_zine/barracks/%s.png" % btid)
+				if btex != null:
+					bsp.texture = btex
+					bsp.visible = true
+					bsp.modulate = Color(1.18, 1.15, 0.96) if is_sel_b else Color.WHITE
+					bsp.position = Diorama3DBuilder.world2d_to_3d(bp["pos"], Diorama3DBuilder.CITADEL_Y + float(btex.get_height()) * 0.0112 * 0.44)
 
 	# Forest silhouette subtle zoom breathing (burning tint & color restoration come from tile_state_tex shader)
 	for fkey in _forest_sprites.keys():
@@ -634,15 +698,68 @@ func _sync_dynamic_scene() -> void:
 	for hi in range(fi_idx, _fire_pool.size()):
 		_fire_pool[hi]["mesh"].visible = false
 
-	# Keep Ari's feet on the roof while the brush moves between poses.
-	_face_cast(_ari_sprite, battle.ari)
-	_brush_tip = PaperMotion.ari(_ari_sprite, battle.ari, _anim_clock)
-	_ari_sprite.position = Diorama3DBuilder.tile_center_3d(7, 7, _keep_top_y - 0.24) + _cam3d.global_basis.z * 0.45
+	# Keep Ari's feet on the true 3D Rainbow Keep roof deck.
+	if _ari_3d != null:
+		_ari_3d.position = Diorama3DBuilder.tile_center_3d(7, 7, _keep_top_y + 0.01)
+		var ari_dir := Vector3(sin(_cam_yaw), 0.0, cos(_cam_yaw))
+		if float(battle.ari.get("attack_anim", 0.0)) > 0.0:
+			for i in range(battle.projectiles.size() - 1, -1, -1):
+				var shot: Dictionary = battle.projectiles[i]
+				if shot.origin == battle.ari.pos:
+					ari_dir = Diorama3DBuilder.world2d_to_3d(shot.last_pos, 0.0) - _ari_3d.position
+					break
+		_ari_3d.face_direction(ari_dir, _last_delta)
+		_ari_3d.sync_state(_last_delta, false, float(battle.ari.get("attack_anim", 0.0)), 0.0, motion_paused, false)
+	elif _ari_sprite != null:
+		_face_cast(_ari_sprite, battle.ari)
+		_brush_tip = PaperMotion.ari(_ari_sprite, battle.ari, _anim_clock)
+		_ari_sprite.position = Diorama3DBuilder.tile_center_3d(7, 7, _keep_top_y - 0.24) + _cam3d.global_basis.z * 0.45
+
+	# Nami 3D actor (when GLB is present)
+	if _nami_3d != null:
+		var n_ground := Diorama3DBuilder.surface_y_at_world2d(battle.grid_tiles, battle.nami["pos"])
+		var n_foot := Diorama3DBuilder.world2d_to_3d(battle.nami["pos"], n_ground)
+		if bool(battle.nami["ko"]):
+			if _nami_3d.position == Vector3.ZERO:
+				_nami_3d.position = n_foot + Vector3.UP * 0.02
+			_nami_3d.visible = true
+			if _nami_shadow_3d != null:
+				_nami_shadow_3d.visible = true
+				_nami_shadow_3d.position = _nami_3d.position + Vector3(0.08, 0.04, 0.02)
+			_nami_3d.sync_state(_last_delta, false, 0.0, 0.0, motion_paused, false, true)
+		else:
+			var n_was_hidden := not _nami_3d.visible or _nami_3d.position == Vector3.ZERO
+			var n_travel := Vector2(n_foot.x - _nami_3d.position.x, n_foot.z - _nami_3d.position.z)
+			var n_moving := (not n_was_hidden) and (n_travel.length_squared() > 0.00001)
+			if motion_paused and not n_was_hidden:
+				_nami_3d.sync_state(_last_delta, false, float(battle.nami.get("attack_anim", 0.0)), float(battle.nami.get("hit_flash", 0.0)), true, float(battle.nami.get("shield_hp", 0.0)) > 0.0, false)
+			else:
+				_nami_3d.visible = true
+				_nami_3d.position = n_foot + Vector3.UP * 0.02
+				if _nami_shadow_3d != null:
+					_nami_shadow_3d.visible = true
+					_nami_shadow_3d.position = n_foot + Vector3(0.08, 0.06, 0.02)
+				var n_atk := float(battle.nami.get("attack_anim", 0.0))
+				var n_dir := Vector3.ZERO
+				var n_instant := false
+				if n_atk > 0.0:
+					for eff in battle.effects:
+						if eff.kind == "slash" and eff.get("p0") == battle.nami.pos:
+							n_dir = Diorama3DBuilder.world2d_to_3d(eff.pos, n_ground) - n_foot
+							break
+				if n_dir == Vector3.ZERO and n_moving:
+					n_dir = Vector3(n_travel.x, 0.0, n_travel.y)
+				elif n_dir == Vector3.ZERO and n_was_hidden:
+					n_dir = Vector3(sin(_cam_yaw), 0.0, cos(_cam_yaw))
+					n_instant = true
+				if n_dir != Vector3.ZERO:
+					_nami_3d.face_direction(n_dir, _last_delta, n_instant)
+				_nami_3d.sync_state(_last_delta, n_moving, n_atk, float(battle.nami.get("hit_flash", 0.0)), motion_paused, float(battle.nami.get("shield_hp", 0.0)) > 0.0, false)
 
 	# Units & Enemies Pool
 	var active_keys: Dictionary = {}
 	var unit_entries: Array = []
-	if not bool(battle.nami["ko"]):
+	if _nami_3d == null and not bool(battle.nami["ko"]):
 		unit_entries.append(["nami", "nami", battle.nami])
 	for s in battle.soldiers:
 		if float(s["hp"]) > 0.0:
@@ -848,9 +965,19 @@ func _sync_dynamic_scene() -> void:
 		_fx_pool[hi].visible = false
 
 func _draw_brush(cv: CanvasItem, pixels: float) -> void:
-	if _ari_sprite == null or brush_colors.is_empty():
+	if (_ari_3d == null and _ari_sprite == null) or brush_colors.is_empty():
 		return
-	var tip := _project(_ari_sprite.position) + _brush_tip * pixels
+	var tip: Vector2
+	var base_origin: Vector2
+	var direction: float = 1.0
+	if _ari_3d != null:
+		tip = _project(_ari_3d.get_weapon_tip_world())
+		base_origin = _project(_ari_3d.global_position + Vector3(0.0, 0.65, 0.0))
+		direction = -1.0 if (tip.x < base_origin.x) else 1.0
+	else:
+		tip = _project(_ari_sprite.position) + _brush_tip * pixels
+		base_origin = _project(_ari_sprite.position) - Vector2(0, pixels * 0.56)
+		direction = -1.0 if _ari_sprite.flip_h else 1.0
 	var charge := maxf(0.0, sin(PI * _ink_pulse / 0.58))
 	var radius := maxf(2.0, pixels * 0.092) * (1.0 + 0.65 * charge)
 	for i in range(mini(2, brush_colors.size())):
@@ -863,19 +990,20 @@ func _draw_brush(cv: CanvasItem, pixels: float) -> void:
 			cv.draw_arc(center, radius * (1.5 + 1.5 * charge), 0, TAU, 24, Color(tone, charge), 1.6, true)
 	var cast := float(run_state.battle.ari.attack_anim) / 0.28
 	if cast > 0.0 and cast < 0.78:
-		var direction := -1.0 if _ari_sprite.flip_h else 1.0
-		var origin := _project(_ari_sprite.position) - Vector2(0, pixels * 0.56)
 		var points := PackedVector2Array()
 		for j in range(9):
 			var angle := lerpf(-1.45, 0.58, (1.0 - cast / 0.78) * j / 8.0)
-			points.append(origin + Vector2(cos(angle) * direction, sin(angle)) * pixels * 0.78)
+			points.append(base_origin + Vector2(cos(angle) * direction, sin(angle)) * pixels * 0.78)
 		cv.draw_polyline(points, Color(GameData.get_color_hex(brush_colors[0]), minf(1.0, cast * 2.5)), 2.5, true)
 
 func _draw_tower_accent(cv: CanvasItem, tp: Dictionary, pixels: float) -> void:
 	var recoil := float(tp.get("recoil", 0.0)) / 0.18
 	if recoil <= 0.0:
 		return
-	var node: Sprite3D = _tower_nodes.get(tp.id)
+	var raw_node: Variant = _tower_nodes.get(tp.id)
+	if not (raw_node is Sprite3D):
+		return
+	var node: Sprite3D = raw_node as Sprite3D
 	if node == null:
 		return
 	var origin := _project(node.position)
@@ -1646,14 +1774,18 @@ func _gui_input(event: InputEvent) -> void:
 					return
 				# Check clicking Nami or a Barracks soldier directly
 				if run_state != null and not bool(run_state.battle.nami.get("ko", false)):
-					var n_sp: Sprite3D = _unit_sprites.get("nami")
-					if n_sp != null:
-						var n_sc := _project(n_sp.position)
-						if n_sc.x >= 0.0 and n_sc.distance_to(event.position) <= 22.0 * _effective_zoom():
-							selected_nami = true
-							selected_plot_id = ""
-							nami_selected.emit()
-							return
+					var n_sc := Vector2(-9999.0, -9999.0)
+					if _nami_3d != null and _nami_3d.visible:
+						n_sc = _project(_nami_3d.position + Vector3(0.0, 0.55, 0.0))
+					else:
+						var n_sp: Sprite3D = _unit_sprites.get("nami")
+						if n_sp != null:
+							n_sc = _project(n_sp.position)
+					if n_sc.x >= 0.0 and n_sc.distance_to(event.position) <= 24.0 * _effective_zoom():
+						selected_nami = true
+						selected_plot_id = ""
+						nami_selected.emit()
+						return
 				if run_state != null:
 					for s_c in run_state.battle.soldiers:
 						if float(s_c["hp"]) <= 0.0:

@@ -79,25 +79,55 @@ func _check_ui() -> void:
 	var tp := battle.get_tower_plot("P1")
 	view._sync_dynamic_scene()
 	var base: Vector3 = view._tower_nodes.P1.position
-	var idle: Rect2 = view._ari_sprite.region_rect
-	tp.recoil = 0.09
-	battle.ari.attack_anim = 0.12
-	battle.nami.attack_anim = 0.13
-	battle._spawn_projectile(battle.ari.pos, battle.enemies[0].uid, 5, 450, "red", "", 0, {"tower_id": "ari"})
-	view.set_camera_rotation_immediate(0)
-	view._sync_dynamic_scene()
-	var facing := view._ari_sprite.flip_h
-	view.set_camera_rotation_immediate(2)
-	var before := battle.enemies.duplicate(true)
-	view._sync_dynamic_scene()
-	_check(view._ari_sprite.flip_h != facing, "Ari should face the projected target when rotated")
-	view.set_camera_rotation_immediate(3)
-	view._sync_dynamic_scene()
-	_check(view._tower_nodes.P1.position.is_equal_approx(base), "Tower base moved during recoil")
-	_check(view._ari_sprite.region_rect != idle, "Ari did not switch to casting pose")
-	_check(view._unit_sprites.nami.region_rect.position.y > 900, "Nami did not switch to action pose")
-	_check(before == battle.enemies, "Animation wrote back to the simulation")
-	_check(view._unit_sprites.size() >= battle.enemies.size() + 1, "Missing unit sprites")
+	if view._ari_3d != null and view._nami_3d != null:
+		_check(view._ari_3d._weapon_tip != null, "Ari 3D weapon tip missing")
+		_check(view._nami_3d._weapon_tip != null, "Nami 3D weapon tip missing")
+		_check(view._ari_3d._anim_player != null and view._ari_3d._anim_player.has_animation(&"attack"), "Ari 3D attack anim missing")
+		_check(view._nami_3d._anim_player != null and view._nami_3d._anim_player.has_animation(&"run"), "Nami 3D run anim missing")
+		_check(view._nami_3d._anim_player != null and view._nami_3d._anim_player.has_animation(&"attack"), "Nami 3D attack anim missing")
+		_check(view._nami_3d._anim_player != null and view._nami_3d._anim_player.has_animation(&"fall"), "Nami 3D fall anim missing")
+		tp.recoil = 0.09
+		battle.ari.attack_anim = 0.12
+		battle.nami.attack_anim = 0.13
+		battle._spawn_projectile(battle.ari.pos, battle.enemies[0].uid, 5, 450, "red", "", 0, {"tower_id": "ari"})
+		view.set_camera_rotation_immediate(0)
+		var before := battle.enemies.duplicate(true)
+		view._sync_dynamic_scene()
+		view.set_camera_rotation_immediate(2)
+		view._sync_dynamic_scene()
+		view.set_camera_rotation_immediate(3)
+		view._sync_dynamic_scene()
+		_check(view._tower_nodes.P1.position.is_equal_approx(base), "Tower base moved during recoil")
+		_check(view._ari_3d._current_anim == &"attack", "Ari 3D did not switch to attack animation")
+		_check(view._nami_3d._current_anim == &"attack", "Nami 3D did not switch to attack animation")
+		battle.nami["ko"] = true
+		view._sync_dynamic_scene()
+		_check(view._nami_3d.visible and view._nami_3d._current_anim == &"fall", "Nami 3D should remain visible and play fall when KO")
+		battle.nami["ko"] = false
+		view._sync_dynamic_scene()
+		_check(view._nami_3d._current_anim != &"fall", "Nami 3D did not recover from fall on respawn")
+		_check(before == battle.enemies, "Animation wrote back to the simulation")
+		_check(view._unit_sprites.size() >= battle.enemies.size(), "Missing enemy sprites")
+	else:
+		var idle: Rect2 = view._ari_sprite.region_rect
+		tp.recoil = 0.09
+		battle.ari.attack_anim = 0.12
+		battle.nami.attack_anim = 0.13
+		battle._spawn_projectile(battle.ari.pos, battle.enemies[0].uid, 5, 450, "red", "", 0, {"tower_id": "ari"})
+		view.set_camera_rotation_immediate(0)
+		view._sync_dynamic_scene()
+		var facing := view._ari_sprite.flip_h
+		view.set_camera_rotation_immediate(2)
+		var before := battle.enemies.duplicate(true)
+		view._sync_dynamic_scene()
+		_check(view._ari_sprite.flip_h != facing, "Ari should face the projected target when rotated")
+		view.set_camera_rotation_immediate(3)
+		view._sync_dynamic_scene()
+		_check(view._tower_nodes.P1.position.is_equal_approx(base), "Tower base moved during recoil")
+		_check(view._ari_sprite.region_rect != idle, "Ari did not switch to casting pose")
+		_check(view._unit_sprites.nami.region_rect.position.y > 900, "Nami did not switch to action pose")
+		_check(before == battle.enemies, "Animation wrote back to the simulation")
+		_check(view._unit_sprites.size() >= battle.enemies.size() + 1, "Missing unit sprites")
 	battle.enemies.clear()
 	battle.place_tower("P2", "t05_white", {})
 	battle._spawn_enemy("e02_frog")
@@ -110,9 +140,15 @@ func _check_ui() -> void:
 	_check(absf(wrapf(float(bow.get_shader_parameter("aim_angle")) - aim_south, -PI, PI)) > 0.25,
 		"White bow did not turn toward its target")
 	ui._pause_btn.pressed.emit()
-	var frame: Rect2 = view._unit_sprites.nami.region_rect
-	view._process(0.25)
-	_check(view._unit_sprites.nami.region_rect == frame, "Pause changed the pose")
+	if view._nami_3d != null:
+		var anim_pos := view._nami_3d._anim_player.current_animation_position
+		view._process(0.25)
+		_check(not view._nami_3d._anim_player.active, "Pause did not freeze Nami 3D AnimationPlayer")
+		_check(is_equal_approx(view._nami_3d._anim_player.current_animation_position, anim_pos), "Pause changed Nami 3D pose")
+	else:
+		var frame: Rect2 = view._unit_sprites.nami.region_rect
+		view._process(0.25)
+		_check(view._unit_sprites.nami.region_rect == frame, "Pause changed the pose")
 	ui._pause_btn.pressed.emit()
 	battle.enemies.clear()
 	battle.dropped_pigments.clear()
