@@ -17,11 +17,13 @@ static func _tex(path: String) -> Texture2D:
 	return _tex_cache[path]
 
 static func tile_center_3d(gx: int, gy: int, y: float = 0.0) -> Vector3:
-	return visual_position(Vector3(float(gx) + 0.5 - 7.5, y, float(gy) + 0.5 - 7.5))
+	var h := BattleEngine.grid_half()
+	return visual_position(Vector3(float(gx) + 0.5 - h, y, float(gy) + 0.5 - h))
 
 static func world2d_to_3d(wpos: Vector2, y: float = 0.0) -> Vector3:
 	var g := BattleEngine.world_to_grid(wpos)
-	return visual_position(Vector3(g.x - 7.5, y, g.y - 7.5))
+	var h := BattleEngine.grid_half()
+	return visual_position(Vector3(g.x - h, y, g.y - h))
 
 # Presentation coordinates stay 100% flat & square so grid tiles and plots never sag or warp.
 static func visual_position(p: Vector3) -> Vector3:
@@ -33,7 +35,7 @@ static func logical_position(p: Vector3) -> Vector3:
 static func _island_radius(theta: float) -> float:
 	var p := 4.4
 	var sq := pow(pow(absf(cos(theta)), p) + pow(absf(sin(theta)), p), -1.0 / p)
-	return 8.15 * sq + 0.24 * sin(theta * 5.0 + 0.6) + 0.14 * cos(theta * 9.0 - 0.8) + 0.08 * sin(theta * 15.0 + 0.3)
+	return (BattleEngine.grid_half() + 0.65) * sq + 0.24 * sin(theta * 5.0 + 0.6) + 0.14 * cos(theta * 9.0 - 0.8) + 0.08 * sin(theta * 15.0 + 0.3)
 
 static func terrain_surface_y(grid_tiles: Array, gx: int, gy: int) -> float:
 	if gy < 0 or gy >= grid_tiles.size():
@@ -73,11 +75,13 @@ static func _citadel_rainbow_tint(gx: int, gy: int) -> Color:
 	return top.lerp(bot, ty).lerp(Color("#fffef9"), 0.28)
 
 static func _bastion_tint(gx: int, gy: int) -> Color:
-	if gx == 5 and gy == 5: return Color("#fecdd3")
-	if gx == 9 and gy == 5: return Color("#bbf7d0")
-	if gx == 9 and gy == 9: return Color("#bfdbfe")
-	if gx == 5 and gy == 9: return Color("#e9d5ff")
-	if gy == 5: return Color("#fef08a")
+	var cmin := BattleEngine.CITADEL_MIN
+	var cmax := BattleEngine.CITADEL_MAX
+	if gx == cmin and gy == cmin: return Color("#fecdd3")
+	if gx == cmax and gy == cmin: return Color("#bbf7d0")
+	if gx == cmax and gy == cmax: return Color("#bfdbfe")
+	if gx == cmin and gy == cmax: return Color("#e9d5ff")
+	if gy == cmin: return Color("#fef08a")
 	if gx == 9: return Color("#a7f3d0")
 	if gy == 9: return Color("#fbcfe8")
 	return Color("#fed7aa")
@@ -230,9 +234,10 @@ static func _corner_hash(vx: int, vz: int) -> Vector2:
 	return Vector2((h1 - floor(h1)) * 2.0 - 1.0, (h2 - floor(h2)) * 2.0 - 1.0)
 
 static func _grid_corner_xz(grid: Array, vx: int, vz: int) -> Vector2:
-	var base := Vector2(float(vx) - 7.5, float(vz) - 7.5)
-	# Keep central 5x5 Citadel corners razor-square so castle walls sit cleanly
-	if vx >= 5 and vx <= 10 and vz >= 5 and vz <= 10:
+	var h := BattleEngine.grid_half()
+	var base := Vector2(float(vx) - h, float(vz) - h)
+	# Keep central Citadel corners razor-square so castle walls sit cleanly
+	if vx >= BattleEngine.CITADEL_MIN and vx <= BattleEngine.CITADEL_MAX + 1 and vz >= BattleEngine.CITADEL_MIN and vz <= BattleEngine.CITADEL_MAX + 1:
 		return base
 	var has_void := false
 	var has_water := false
@@ -283,6 +288,8 @@ static func _add_poly_top(st: SurfaceTool, pts_xz: Array[Vector2], pts_fade: Arr
 		c_fade += pts_fade[i]
 	center /= float(pts_xz.size())
 	c_fade = lerpf(c_fade / float(pts_xz.size()), 1.0, 0.65)
+	var h := BattleEngine.grid_half()
+	var hv := Vector2(h, h)
 	var n := pts_xz.size()
 	for i in range(n):
 		var ni := (i + 1) % n
@@ -292,13 +299,13 @@ static func _add_poly_top(st: SurfaceTool, pts_xz: Array[Vector2], pts_fade: Arr
 		var fb: float = pts_fade[ni]
 		st.set_normal(Vector3.UP)
 		st.set_color(lin)
-		st.set_uv(center + Vector2(7.5, 7.5))
+		st.set_uv(center + hv)
 		st.set_uv2(Vector2(tag_x, c_fade))
 		st.add_vertex(Vector3(center.x, y, center.y))
-		st.set_uv(a + Vector2(7.5, 7.5))
+		st.set_uv(a + hv)
 		st.set_uv2(Vector2(tag_x, fa))
 		st.add_vertex(Vector3(a.x, y, a.y))
-		st.set_uv(b + Vector2(7.5, 7.5))
+		st.set_uv(b + hv)
 		st.set_uv2(Vector2(tag_x, fb))
 		st.add_vertex(Vector3(b.x, y, b.y))
 
@@ -405,6 +412,10 @@ shader_type spatial;
 render_mode unshaded, depth_draw_opaque, cull_disabled;
 uniform sampler2D tile_state_tex : filter_nearest, repeat_disable;
 uniform float bloom_amount : hint_range(0.0, 1.0) = 0.0;
+uniform float grid_n = 15.0;
+uniform float grid_half = 7.5;
+uniform float cit_min = 5.0;
+uniform float cit_max = 9.0;
 
 varying vec2 v_world_xz;
 varying float v_tag;
@@ -438,8 +449,8 @@ void vertex() {
 }
 
 void fragment() {
-	vec2 gxy = clamp(floor(v_world_xz + vec2(7.5)), vec2(0.0), vec2(14.0));
-	vec2 state_uv = (gxy + vec2(0.5)) / 15.0;
+	vec2 gxy = clamp(floor(v_world_xz + vec2(grid_half)), vec2(0.0), vec2(grid_n - 1.0));
+	vec2 state_uv = (gxy + vec2(0.5)) / grid_n;
 	vec4 st_val = texture(tile_state_tex, state_uv);
 
 	float is_cit = step(0.85, v_tag);
@@ -461,7 +472,7 @@ void fragment() {
 
 	vec3 base_col = mix(paper_lin, pencil_col, blend_t);
 
-	vec2 tile_uv = fract(v_world_xz + vec2(7.5));
+	vec2 tile_uv = fract(v_world_xz + vec2(grid_half));
 
 	// Procedural Cracked Earth cracks (v_tag ~ 0.33) on clean 2x3 jittered cells
 	if (v_tag > 0.20 && v_tag < 0.50) {
@@ -531,6 +542,10 @@ shader_type spatial;
 render_mode unshaded, depth_draw_opaque, cull_disabled;
 uniform sampler2D tile_state_tex : filter_nearest, repeat_disable;
 uniform float bloom_amount : hint_range(0.0, 1.0) = 0.0;
+uniform float grid_n = 15.0;
+uniform float grid_half = 7.5;
+uniform float cit_min = 5.0;
+uniform float cit_max = 9.0;
 
 varying vec2 v_tile_xy;
 varying vec3 v_world_n;
@@ -556,9 +571,9 @@ void vertex() {
 }
 
 void fragment() {
-	vec2 state_uv = (clamp(v_tile_xy, vec2(0.0), vec2(14.0)) + vec2(0.5)) / 15.0;
+	vec2 state_uv = (clamp(v_tile_xy, vec2(0.0), vec2(grid_n - 1.0)) + vec2(0.5)) / grid_n;
 	float col_v = texture(tile_state_tex, state_uv).r;
-	float is_cit = step(5.0, v_tile_xy.x) * step(v_tile_xy.x, 9.0) * step(5.0, v_tile_xy.y) * step(v_tile_xy.y, 9.0);
+	float is_cit = step(cit_min, v_tile_xy.x) * step(v_tile_xy.x, cit_max) * step(cit_min, v_tile_xy.y) * step(v_tile_xy.y, cit_max);
 	float blend_t = smoothstep(0.0, 1.0, (is_cit > 0.5) ? 1.0 : max(col_v, bloom_amount));
 
 	float sun_x = dot(normalize(v_world_n.xz + vec2(0.0001, 0.0)), vec2(0.70710678, -0.70710678));
@@ -643,6 +658,8 @@ render_mode unshaded, depth_draw_opaque, cull_disabled;
 uniform sampler2D tile_state_tex : filter_nearest, repeat_disable;
 uniform float bloom_amount : hint_range(0.0, 1.0) = 0.0;
 uniform float zoom_level = 1.0;
+uniform float grid_n = 15.0;
+uniform float grid_half = 7.5;
 
 varying vec2 v_world_xz;
 
@@ -668,8 +685,8 @@ void vertex() {
 }
 
 void fragment() {
-	vec2 gxy = clamp(floor(v_world_xz + vec2(7.5)), vec2(0.0), vec2(14.0));
-	vec2 state_uv = (gxy + vec2(0.5)) / 15.0;
+	vec2 gxy = clamp(floor(v_world_xz + vec2(grid_half)), vec2(0.0), vec2(grid_n - 1.0));
+	vec2 state_uv = (gxy + vec2(0.5)) / grid_n;
 	vec4 st_w = texture(tile_state_tex, state_uv);
 	float col_v = st_w.r;
 	float blend_t = smoothstep(0.0, 1.0, max(col_v, bloom_amount));
@@ -716,6 +733,8 @@ uniform sampler2D tile_state_tex : filter_nearest, repeat_disable;
 uniform float bloom_amount : hint_range(0.0, 1.0) = 0.0;
 uniform float is_tall_grass = 0.0;
 uniform float is_tuft = 0.0;
+uniform float grid_n = 15.0;
+uniform float grid_half = 7.5;
 
 varying vec3 v_tile_state;
 varying vec2 v_gxy;
@@ -725,9 +744,9 @@ vec3 srgb_to_lin(vec3 c) {
 }
 
 void vertex() {
-	vec2 gxy = clamp(floor(MODEL_MATRIX[3].xz + vec2(7.5)), vec2(0.0), vec2(14.0));
+	vec2 gxy = clamp(floor(MODEL_MATRIX[3].xz + vec2(grid_half)), vec2(0.0), vec2(grid_n - 1.0));
 	v_gxy = gxy;
-	v_tile_state = texture(tile_state_tex, (gxy + vec2(0.5)) / 15.0).rgb;
+	v_tile_state = texture(tile_state_tex, (gxy + vec2(0.5)) / grid_n).rgb;
 	mat4 facing = mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
 	facing[0].xyz *= length(MODEL_MATRIX[0].xyz);
 	facing[1].xyz *= length(MODEL_MATRIX[1].xyz);
@@ -1033,7 +1052,7 @@ void fragment() {
 					span_ew = land_ew >= land_ns
 				var bridge_3d := Building3DProp.try_create_modular("citadel", "stone_bridge", Vector3(1.16, 0.44, 0.76), 0.006)
 				if bridge_3d != null:
-					bridge_3d.position = Vector3(float(gx) - 7.0, WATER_Y + 0.02, float(gy) - 7.0)
+					bridge_3d.position = tile_center_3d(gx, gy, WATER_Y + 0.02)
 					bridge_3d.rotation.y = 0.0 if span_ew else PI * 0.5
 					root.add_child(bridge_3d)
 					continue
@@ -1044,7 +1063,7 @@ void fragment() {
 				var dy_a := 0 if span_ew else 1
 				var start_y := maxf(0.0, terrain_surface_y(grid, gx - dx_a, gy - dy_a))
 				var end_y := maxf(0.0, terrain_surface_y(grid, gx + dx_a, gy + dy_a))
-				var bc := Vector3(float(gx) - 7.0, 0.0, float(gy) - 7.0)
+				var bc := tile_center_3d(gx, gy, 0.0)
 				var deck_col := Color("#f8f6ef")
 				var rail_col := Color("#efede6")
 				var skirt_col := Color("#dfd9cc")
@@ -1133,10 +1152,19 @@ void fragment() {
 
 	var terrain_mats: Array[ShaderMaterial] = []
 
+	var gn_f := float(BattleEngine.GRID_N)
+	var gh_f := BattleEngine.grid_half()
+	var cmin_f := float(BattleEngine.CITADEL_MIN)
+	var cmax_f := float(BattleEngine.CITADEL_MAX)
+
 	var top_mat := ShaderMaterial.new()
 	top_mat.shader = _make_island_top_shader()
 	top_mat.set_shader_parameter("tile_state_tex", tile_state_tex)
 	top_mat.set_shader_parameter("bloom_amount", battle.page_color_progress)
+	top_mat.set_shader_parameter("grid_n", gn_f)
+	top_mat.set_shader_parameter("grid_half", gh_f)
+	top_mat.set_shader_parameter("cit_min", cmin_f)
+	top_mat.set_shader_parameter("cit_max", cmax_f)
 	terrain_mats.append(top_mat)
 	var top_mi := MeshInstance3D.new()
 	top_mi.mesh = top_st.commit()
@@ -1149,6 +1177,10 @@ void fragment() {
 		cliff_mat.shader = _make_cliff_hatch_shader()
 		cliff_mat.set_shader_parameter("tile_state_tex", tile_state_tex)
 		cliff_mat.set_shader_parameter("bloom_amount", battle.page_color_progress)
+		cliff_mat.set_shader_parameter("grid_n", gn_f)
+		cliff_mat.set_shader_parameter("grid_half", gh_f)
+		cliff_mat.set_shader_parameter("cit_min", cmin_f)
+		cliff_mat.set_shader_parameter("cit_max", cmax_f)
 		terrain_mats.append(cliff_mat)
 		var cliff_mi := MeshInstance3D.new()
 		cliff_mi.mesh = cliff_st.commit()
@@ -1161,6 +1193,8 @@ void fragment() {
 	water_mat.set_shader_parameter("tile_state_tex", tile_state_tex)
 	water_mat.set_shader_parameter("bloom_amount", battle.page_color_progress)
 	water_mat.set_shader_parameter("zoom_level", 1.0)
+	water_mat.set_shader_parameter("grid_n", gn_f)
+	water_mat.set_shader_parameter("grid_half", gh_f)
 	terrain_mats.append(water_mat)
 	if has_water:
 		var water_mi := MeshInstance3D.new()
@@ -1196,6 +1230,8 @@ void fragment() {
 		pm.set_shader_parameter("bloom_amount", battle.page_color_progress)
 		pm.set_shader_parameter("is_tall_grass", 1.0 if is_tg else 0.0)
 		pm.set_shader_parameter("is_tuft", 1.0 if is_tf else 0.0)
+		pm.set_shader_parameter("grid_n", gn_f)
+		pm.set_shader_parameter("grid_half", gh_f)
 		prop_mats[pkey] = pm
 		terrain_mats.append(pm)
 		return pm
@@ -1265,9 +1301,11 @@ void fragment() {
 	}
 
 static func _wall_idx_for_tile(gx: int, gy: int) -> int:
-	if gy == 5 and gx >= 5 and gx < 9: return 0
-	if gx == 9 and gy >= 5 and gy < 9: return 1
-	if gy == 9 and gx > 5 and gx <= 9: return 2
+	var cmin := BattleEngine.CITADEL_MIN
+	var cmax := BattleEngine.CITADEL_MAX
+	if gy == cmin and gx >= cmin and gx < cmax: return 0
+	if gx == cmax and gy >= cmin and gy < cmax: return 1
+	if gy == cmax and gx > cmin and gx <= cmax: return 2
 	return 3
 
 static func _make_castle_sprite(tex: Texture2D, px_sz: float, mod: Color) -> Sprite3D:
@@ -1559,7 +1597,6 @@ static func build_citadel_node(battle: BattleEngine) -> Dictionary:
 	pole_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	pole_mat.albedo_color = Color("#8f6239")
 
-	var corner_slots := {"5,5": true, "9,5": true, "9,9": true, "5,9": true}
 	var wall_tile_entries: Array = []
 
 	for gy in range(BattleEngine.CITADEL_MIN, BattleEngine.CITADEL_MAX + 1):
@@ -1580,7 +1617,7 @@ static func build_citadel_node(battle: BattleEngine) -> Dictionary:
 			mat.set_shader_parameter("is_rainbow", 0.0)
 
 			var key_xy := "%d,%d" % [gx, gy]
-			var is_corner := corner_slots.has(key_xy)
+			var is_corner := BattleEngine.is_citadel_corner(gx, gy)
 			var is_gate := battle.is_gate_tile(gx, gy)
 			var role := "bastion" if is_corner else ("gate" if is_gate else "wall")
 			var along_x := (gy == BattleEngine.CITADEL_MIN or gy == BattleEngine.CITADEL_MAX)
@@ -1589,7 +1626,8 @@ static func build_citadel_node(battle: BattleEngine) -> Dictionary:
 
 			var intact_prop: Building3DProp = null
 			var breach_prop: Building3DProp = null
-			var repair_prop: Building3DProp = null
+			var dmg65_prop: Building3DProp = null
+			var dmg30_prop: Building3DProp = null
 			var mod_id := "wall_corner_bastion" if is_corner else ("wall_gatehouse" if is_gate else "wall_straight")
 			var mod_sz := Vector3(1.02, 0.92, 1.02) if is_corner else (Vector3(1.04, 0.94, 0.68) if is_gate else Vector3(1.04, 0.84, 0.56))
 			var mod_yaw := 0.0 if along_x else PI * 0.5
@@ -1608,6 +1646,22 @@ static func build_citadel_node(battle: BattleEngine) -> Dictionary:
 				intact_node.position = base_p
 			root.add_child(intact_node)
 
+			# Optional future drop-in damaged .glb meshes (no-op if absent)
+			dmg65_prop = Building3DProp.try_create_modular("citadel", "%s_dmg65" % mod_id, mod_sz, 0.007)
+			if dmg65_prop != null:
+				dmg65_prop.position = base_p
+				dmg65_prop.rotation.y = mod_yaw
+				dmg65_prop.set_tint(base_col)
+				dmg65_prop.visible = false
+				root.add_child(dmg65_prop)
+			dmg30_prop = Building3DProp.try_create_modular("citadel", "%s_dmg30" % mod_id, mod_sz, 0.007)
+			if dmg30_prop != null:
+				dmg30_prop.position = base_p
+				dmg30_prop.rotation.y = mod_yaw
+				dmg30_prop.set_tint(base_col)
+				dmg30_prop.visible = false
+				root.add_child(dmg30_prop)
+
 			var breach_node: Node3D
 			breach_prop = Building3DProp.try_create_modular("citadel", "wall_breach", Vector3(1.02, 0.46, 0.94), 0.006)
 			if breach_prop != null:
@@ -1622,42 +1676,74 @@ static func build_citadel_node(battle: BattleEngine) -> Dictionary:
 				breach_node.visible = false
 			root.add_child(breach_node)
 
-			var repair_node: Node3D
-			repair_prop = Building3DProp.try_create_modular("citadel", mod_id, mod_sz, 0.007)
-			if repair_prop != null:
-				repair_prop.position = base_p
-				repair_prop.rotation.y = mod_yaw
-				repair_prop.set_tint(base_col)
-				repair_prop.visible = false
-				repair_node = repair_prop
-			else:
-				repair_node = _build_wall_unit_mesh(role, along_x, outer_sign, mat, ink_mat, dark_mat)
-				repair_node.position = base_p
-				repair_node.visible = false
-				var sc_st := SurfaceTool.new()
-				sc_st.begin(Mesh.PRIMITIVE_TRIANGLES)
-				var sc_lines := PackedVector3Array()
-				_add_ink_box(sc_st, sc_lines, Vector3(-0.34, 0.42, outer_sign * 0.36), Vector3(0.05, 0.84, 0.05))
-				_add_ink_box(sc_st, sc_lines, Vector3( 0.34, 0.42, outer_sign * 0.36), Vector3(0.05, 0.84, 0.05))
-				_attach_ink_mesh_pair(repair_node, sc_st, sc_lines, pole_mat, ink_mat, false)
-			root.add_child(repair_node)
+			# 3D Wooden Repair Scaffolding Cage (shown at FULL wall height while repair_in_progress!)
+			var scaff_node := Node3D.new()
+			scaff_node.name = "RepairScaffolding_%d_%d" % [gx, gy]
+			scaff_node.position = base_p
+			scaff_node.rotation.y = mod_yaw
+			scaff_node.visible = false
+			var sc_st := SurfaceTool.new()
+			sc_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			var sc_lines := PackedVector3Array()
+			var sx_half := 0.44
+			var sz_half := 0.40 if is_corner else 0.36
+			for px_s in [-sx_half, sx_half]:
+				for pz_s in [-sz_half, sz_half]:
+					_add_ink_box(sc_st, sc_lines, Vector3(px_s, 0.46, pz_s), Vector3(0.055, 0.92, 0.055))
+			# Horizontal ledger beams & catwalk planks
+			_add_ink_box(sc_st, sc_lines, Vector3(0.0, 0.44, sz_half), Vector3(sx_half * 2.0 + 0.06, 0.045, 0.09))
+			_add_ink_box(sc_st, sc_lines, Vector3(0.0, 0.44, -sz_half), Vector3(sx_half * 2.0 + 0.06, 0.045, 0.09))
+			_add_ink_box(sc_st, sc_lines, Vector3(0.0, 0.84, sz_half), Vector3(sx_half * 2.0 + 0.06, 0.04, 0.05))
+			_add_ink_box(sc_st, sc_lines, Vector3(0.0, 0.84, -sz_half), Vector3(sx_half * 2.0 + 0.06, 0.04, 0.05))
+			_attach_ink_mesh_pair(scaff_node, sc_st, sc_lines, pole_mat, ink_mat, false)
+			root.add_child(scaff_node)
+
+			# 3D Animated Iron Portcullis Bars for Cardinal Gatehouses
+			var portcullis_node: Node3D = null
+			if is_gate:
+				portcullis_node = Node3D.new()
+				portcullis_node.name = "Portcullis_%d_%d" % [gx, gy]
+				portcullis_node.position = base_p
+				portcullis_node.rotation.y = mod_yaw
+				var pc_st := SurfaceTool.new()
+				pc_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+				var pc_lines := PackedVector3Array()
+				for bx_p in [-0.20, -0.10, 0.0, 0.10, 0.20]:
+					_add_ink_box(pc_st, pc_lines, Vector3(bx_p, 0.27, 0.0), Vector3(0.042, 0.50, 0.065), true)
+				_add_ink_box(pc_st, pc_lines, Vector3(0.0, 0.44, 0.0), Vector3(0.50, 0.055, 0.075), true)
+				_add_ink_box(pc_st, pc_lines, Vector3(0.0, 0.18, 0.0), Vector3(0.50, 0.048, 0.070), true)
+				# Extra outer-arch face frame so closed gate reads unmistakably from any zoom/angle
+				_add_ink_box(pc_st, pc_lines, Vector3(0.0, 0.26, 0.26), Vector3(0.46, 0.042, 0.04), true)
+				_add_ink_box(pc_st, pc_lines, Vector3(0.0, 0.26, -0.26), Vector3(0.46, 0.042, 0.04), true)
+				for bx_o in [-0.15, 0.0, 0.15]:
+					_add_ink_box(pc_st, pc_lines, Vector3(bx_o, 0.25, 0.26), Vector3(0.038, 0.46, 0.038), false)
+					_add_ink_box(pc_st, pc_lines, Vector3(bx_o, 0.25, -0.26), Vector3(0.038, 0.46, 0.038), false)
+				_attach_ink_mesh_pair(portcullis_node, pc_st, pc_lines, dark_mat, ink_mat, false)
+				root.add_child(portcullis_node)
 
 			wall_tile_entries.append({
 				"gx": gx,
 				"gy": gy,
+				"key_xy": key_xy,
 				"w_idx": w_idx,
 				"is_slot": is_corner or is_gate,
+				"is_gate": is_gate,
 				"node": intact_node,
+				"dmg65_node": dmg65_prop,
+				"dmg30_node": dmg30_prop,
 				"breach_node": breach_node,
-				"repair_node": repair_node,
+				"scaff_node": scaff_node,
+				"portcullis_node": portcullis_node,
 				"prop": intact_prop,
+				"dmg65_prop": dmg65_prop,
+				"dmg30_prop": dmg30_prop,
 				"breach_prop": breach_prop,
-				"repair_prop": repair_prop,
 				"mat": mat,
 				"base_col": base_col,
 			})
 
-	# True 3D Rainbow Central Keep at (7, 7) (checks citadel/citadel_keep.glb -> barracks/citadel_keep.glb -> procedural 3D)
+	# True 3D Rainbow Central Keep at citadel center tile
+	var c_keep := BattleEngine.citadel_center_tile()
 	var keep_top_y := CITADEL_Y + 1.58
 	var keep_3d := Building3DProp.try_create_modular("citadel", "citadel_keep", Vector3(0.96, 1.74, 0.96), 0.008)
 	if keep_3d != null:
@@ -1665,14 +1751,14 @@ static func build_citadel_node(battle: BattleEngine) -> Dictionary:
 	else:
 		keep_3d = Building3DProp.try_create("barracks", "citadel_keep", 1.15, 1.80, 0.008)
 	if keep_3d != null:
-		keep_3d.position = tile_center_3d(7, 7, CITADEL_Y)
+		keep_3d.position = tile_center_3d(c_keep, c_keep, CITADEL_Y)
 		root.add_child(keep_3d)
 	else:
 		var keep_mat := ShaderMaterial.new()
 		keep_mat.shader = wall_sh
 		keep_mat.set_shader_parameter("is_rainbow", 1.0)
 		var k_node := _build_rainbow_keep_3d(keep_mat, ink_mat, dark_mat)
-		k_node.position = tile_center_3d(7, 7, CITADEL_Y)
+		k_node.position = tile_center_3d(c_keep, c_keep, CITADEL_Y)
 		root.add_child(k_node)
 
 	return {"root": root, "wall_tile_entries": wall_tile_entries, "keep_top_y": keep_top_y}

@@ -12,6 +12,7 @@ var wave: int = 1
 var tax_cycle: int = 1
 var phase: String = "PREP" # PREP, COMBAT, TAX, TAX_SYMBOL_DRAFT, RELIC_DRAFT, SHOP, GAME_OVER, VICTORY
 var difficulty: String = "NORMAL" # NORMAL or HARD
+var map_preset: String = "classic_15" # classic_15 or large_21
 var victory_reason: String = "" # WAVE_30 or COLOR_100
 var status_log: String = "Ready! Spin the 4x5 board, mix colors, or click START WAVE."
 
@@ -41,6 +42,7 @@ var spins_this_wave: int = 0
 var total_spins: int = 0
 var reroll_tokens: int = 1
 var removal_tokens: int = 1
+var free_build_vouchers: int = 0
 var barracks_free_skill_rerolls: int = 0
 
 var crayon_box_color: String = "red"
@@ -71,15 +73,17 @@ var _wave_start_city_hp: int = 20
 var _waves_cleared_count: int = 0
 var _spins_before_wave: int = 0
 
-func _init(seed_val: int = 0) -> void:
+func _init(seed_val: int = 0, preset_id: String = "classic_15", diff_mode: String = "NORMAL") -> void:
 	rng = RandomNumberGenerator.new()
 	if seed_val != 0:
 		rng.seed = seed_val
 	else:
 		rng.randomize()
 	seed_used = int(rng.seed)
+	difficulty = diff_mode if diff_mode != "" else "NORMAL"
+	map_preset = BattleEngine.configure_map_preset(preset_id)
 	slot_engine = SlotEngine.new()
-	battle = BattleEngine.new(rng)
+	battle = BattleEngine.new(rng, map_preset)
 	_init_new_run()
 
 func _log_meta() -> Dictionary:
@@ -138,6 +142,8 @@ func start_logging(log_dir: String = "res://logs", prefix: String = "playtest") 
 			disc.append(String(col))
 	logger.log_event("run_start", _log_meta(), {
 		"seed": seed_used,
+		"map_preset": map_preset,
+		"difficulty": difficulty,
 		"started_at": logger.session_started_at,
 		"city_hp": city_hp,
 		"max_city_hp": max_city_hp,
@@ -488,11 +494,33 @@ func pick_builder_draft(option_idx: int) -> bool:
 		item_id = String(opt_val)
 	if item_id == "":
 		return false
+	var was_locked := false
 	if kind == "barracks":
+		was_locked = not bool(unlocked_barracks.get(item_id, false))
 		unlocked_barracks[item_id] = true
 	else:
+		was_locked = not bool(unlocked_towers.get(item_id, false))
 		unlocked_towers[item_id] = true
-	var added := add_card_to_bench(kind, item_id)
+
+	var bonus_col := ""
+	if was_locked:
+		var nm := String(GameData.BARRACKS[item_id]["name"]) if (kind == "barracks" and GameData.BARRACKS.has(item_id)) else (String(GameData.TOWERS[item_id]["name"]) if GameData.TOWERS.has(item_id) else item_id)
+		var tab_nm := "Nhà" if kind == "barracks" else "Tower"
+		status_log = "Unlocked blueprint: %s! Build it anytime from Tab %s." % [nm, tab_nm]
+	else:
+		# Already unlocked -> reward +2 discovered colored pigments + 1 Free Build Discount Voucher
+		var col_pool: Array[String] = []
+		for ck in discovered_colors.keys():
+			var c_s := String(ck)
+			if bool(discovered_colors[ck]) and GameData.is_colored_pigment(c_s):
+				col_pool.append(c_s)
+		if col_pool.is_empty():
+			col_pool = ["red", "yellow", "sky_blue"]
+		bonus_col = col_pool[rng.randi_range(0, col_pool.size() - 1)]
+		pigments[bonus_col] = int(pigments.get(bonus_col, 0)) + 2
+		free_build_vouchers += 1
+		status_log = "Blueprint already unlocked! +2 %s & +1 Build Discount Voucher." % GameData.get_color_name(bonus_col)
+
 	var offered_str: Array[String] = []
 	for o in opts:
 		if o is Dictionary:
@@ -504,12 +532,178 @@ func pick_builder_draft(option_idx: int) -> bool:
 		"source": String(pending_builder_draft.get("source", "builder")),
 		"kind": kind,
 		"picked": item_id,
+		"unlocked_new": was_locked,
+		"bonus_color": bonus_col,
+		"free_build_vouchers": free_build_vouchers,
 		"offered": offered_str,
-		"bench_added": added,
-		"bench_size": bench.size(),
 	})
 	pending_builder_draft.clear()
 	_advance_builder_draft_queue()
+	return true
+
+func _blueprint_effective_cost(raw_cost: Dictionary) -> Dictionary:
+	var out := raw_cost.duplicate(true)
+	if free_build_vouchers > 0 and not out.is_empty():
+		var first_k := String(out.keys()[0])
+		if int(out[first_k]) > 1:
+			out[first_k] = int(out[first_k]) - 1
+	return out
+
+func deploy_blueprint(kind: String, item_id: String, plot_id: String) -> bool:
+	if phase != "PREP":
+		status_log = "Chỉ xây dựng công trình trong pha Chuẩn bị (PREP)."
+		return false
+	if kind == "tower":
+		if not bool(unlocked_towers.get(item_id, false)):
+			status_log = "Bản vẽ Trụ chưa mở khóa."
+			return false
+		var tdef: Dictionary = GameData.TOWERS.get(item_id, {})
+		if tdef.is_empty():
+			return false
+		var cost := _blueprint_effective_cost(tdef.get("cost", {}))
+		var used_voucher := (free_build_vouchers > 0 and cost != Dictionary(tdef.get("cost", {})))
+		if not can_pay_cost(cost):
+			status_log = "Không đủ màu để xây %s." % String(tdef.get("name", item_id))
+			return false
+		var tp := battle.get_tower_plot(plot_id)
+		if tp.is_empty():
+			return false
+		if Dictionary(tp["tower"]).is_empty():
+			_pay_cost(cost)
+			if used_voucher:
+				free_build_vouchers = maxi(0, free_build_vouchers - 1)
+			battle.place_tower(plot_id, item_id, cost)
+			logger.log_event("build_action", _log_meta(), {"action": "deploy_blueprint_tower", "plot_id": plot_id, "id": item_id, "cost": cost, "voucher": used_voucher, "pigments_after": _pigments_nonzero()})
+			status_log = "Đã xây %s tại %s." % [String(tdef["name"]), plot_id]
+			return true
+		else:
+			var source_tower := {
+				"tower_id": item_id,
+				"primary_color": String(tdef["color"]),
+				"star": 1,
+				"secondary_color": "",
+				"resonance_stacks": 0,
+				"fusion_track": "NONE",
+				"prism_catalyst": "",
+				"invested_colors": cost.duplicate(true),
+			}
+			var mres := TowerMergeEngine.execute_merge(source_tower, tp["tower"], unlocked_towers, relics.has("r27"), rng)
+			if not bool(mres.get("valid", false)):
+				status_log = String(mres.get("reason", "Không thể merge trụ."))
+				return false
+			_pay_cost(cost)
+			if used_voucher:
+				free_build_vouchers = maxi(0, free_build_vouchers - 1)
+			tp["tower"] = mres["result"]
+			if String(mres["result"]["tower_id"]) == "t12_prism" and not bool(discovered_colors.get("prism", false)):
+				discovered_colors["prism"] = true
+				unlocked_towers["t12_prism"] = true
+			var ref_col := String(mres.get("refunded_color", ""))
+			if ref_col != "":
+				pigments[ref_col] = int(pigments.get(ref_col, 0)) + 1
+			logger.log_event("build_action", _log_meta(), {"action": "merge_blueprint_tower", "plot_id": plot_id, "id": item_id, "cost": cost, "voucher": used_voucher, "pigments_after": _pigments_nonzero()})
+			status_log = "Merge thành công: %s!" % String(mres.get("title", tdef["name"]))
+			return true
+	elif kind == "barracks":
+		if not bool(unlocked_barracks.get(item_id, false)):
+			status_log = "Bản vẽ Nhà lính chưa mở khóa."
+			return false
+		var bdef: Dictionary = GameData.BARRACKS.get(item_id, {})
+		if bdef.is_empty():
+			return false
+		var cost := _blueprint_effective_cost(bdef.get("cost", {}))
+		var used_voucher := (free_build_vouchers > 0 and cost != Dictionary(bdef.get("cost", {})))
+		if not can_pay_cost(cost):
+			status_log = "Không đủ màu để xây %s." % String(bdef.get("name", item_id))
+			return false
+		var bp := battle.get_barracks_plot(plot_id)
+		if bp.is_empty():
+			return false
+		if Dictionary(bp["barracks"]).is_empty():
+			_pay_cost(cost)
+			if used_voucher:
+				free_build_vouchers = maxi(0, free_build_vouchers - 1)
+			battle.place_barracks(plot_id, item_id, cost)
+			logger.log_event("build_action", _log_meta(), {"action": "deploy_blueprint_barracks", "plot_id": plot_id, "id": item_id, "cost": cost, "voucher": used_voucher, "pigments_after": _pigments_nonzero()})
+			status_log = "Đã xây %s tại %s (+%d Cap lính). Qua Tab Lính để mua quân!" % [String(bdef["name"]), plot_id, int(bdef.get("pop_cap_base", 4))]
+			return true
+		else:
+			var bd: Dictionary = bp["barracks"]
+			if String(bd.get("barracks_id", "")) != item_id or int(bd.get("star", 0)) >= 3:
+				status_log = "Chọn ô trống hoặc nhà cùng loại chưa đạt tối đa 3★."
+				return false
+			_pay_cost(cost)
+			if used_voucher:
+				free_build_vouchers = maxi(0, free_build_vouchers - 1)
+			_apply_barracks_star_up(bd, cost)
+			var st_next := int(bd.get("star", 1))
+			logger.log_event("build_action", _log_meta(), {"action": "upgrade_blueprint_barracks", "plot_id": plot_id, "id": item_id, "star": st_next, "cost": cost, "pigments_after": _pigments_nonzero()})
+			status_log = "Nâng cấp %s lên %d★ (+1 Cap lính)!" % [String(bdef["name"]), st_next]
+			return true
+	return false
+
+func recruit_soldier(barracks_id: String) -> bool:
+	if phase != "PREP" and phase != "COMBAT":
+		return false
+	var bdef: Dictionary = GameData.BARRACKS.get(barracks_id, {})
+	if bdef.is_empty():
+		return false
+	var cap := battle.get_barracks_type_cap(barracks_id)
+	var cur := battle.get_barracks_type_count(barracks_id)
+	if cap <= 0:
+		status_log = "Hãy xây %s trước để mua lính!" % String(bdef.get("name", barracks_id))
+		return false
+	if cur >= cap:
+		status_log = "Đã đạt giới hạn quân %d/%d cho %s." % [cur, cap, String(bdef.get("name", barracks_id))]
+		return false
+	var rcost: Dictionary = bdef.get("recruit_cost", {})
+	for col in rcost.keys():
+		if not GameData.is_colored_pigment(String(col)):
+			return false
+	if not can_pay_cost(rcost):
+		status_log = "Không đủ màu để chiêu mộ %s." % String(bdef.get("name", barracks_id))
+		return false
+	var spawned := battle.recruit_soldier_from_barracks(barracks_id)
+	if spawned.is_empty():
+		return false
+	_pay_cost(rcost)
+	logger.log_event("recruit_soldier", _log_meta(), {
+		"barracks_id": barracks_id,
+		"cost": rcost,
+		"alive_after": battle.get_barracks_type_count(barracks_id),
+		"cap": cap,
+		"pigments_after": _pigments_nonzero(),
+	})
+	status_log = "Chiêu mộ +1 %s (%d/%d)." % [String(bdef.get("name", barracks_id)), battle.get_barracks_type_count(barracks_id), cap]
+	return true
+
+func place_outer_defense(gx: int, gy: int, tool_kind: String, color_id: String) -> bool:
+	if phase != "PREP" and phase != "COMBAT":
+		return false
+	if not GameData.is_colored_pigment(color_id):
+		status_log = "Chỉ dùng màu sắc (không dùng Đen/Trắng) để đặt bẫy & rào chắn."
+		return false
+	var resolved := "trap_spike" if tool_kind == "trap" else tool_kind
+	var tmeta: Dictionary = GameData.OUTER_TOOLS.get(resolved, {})
+	if tmeta.is_empty():
+		return false
+	var cost_q := int(tmeta.get("cost_qty", 2))
+	if int(pigments.get(color_id, 0)) < cost_q:
+		status_log = "Cần %d %s để đặt %s." % [cost_q, GameData.get_color_name(color_id), String(tmeta["name"])]
+		return false
+	if not battle.can_place_outer_defense(gx, gy, resolved):
+		status_log = "Không thể đặt %s ở ô đó (địa hình không hợp lệ hoặc đã đạt giới hạn)." % String(tmeta["name"])
+		return false
+	var ok := false
+	if resolved == "barricade":
+		ok = battle.place_outer_barricade(gx, gy, color_id)
+	else:
+		ok = battle.place_outer_trap(gx, gy, color_id, resolved)
+	if not ok:
+		return false
+	pigments[color_id] = int(pigments[color_id]) - cost_q
+	logger.log_event("outer_defense", _log_meta(), {"kind": resolved, "gx": gx, "gy": gy, "color": color_id, "cost": cost_q})
+	status_log = "Đặt %s bằng màu %s (-%d)." % [String(tmeta["name"]), GameData.get_color_name(color_id), cost_q]
 	return true
 
 func add_card_to_bench(kind: String, item_id: String) -> bool:
@@ -1183,39 +1377,15 @@ func coat_barracks(plot_id: String, color_id: String) -> bool:
 	status_log = "Coated %s squad with %s (-%d)!" % [String(bdef.get("name", plot_id)), GameData.get_color_name(color_id), cost]
 	return true
 
-func buy_outer_trap(gx: int, gy: int, color_id: String) -> bool:
-	if phase != "PREP" and phase != "COMBAT":
-		return false
-	if not GameData.CHROMATIC_COMMON.has(color_id):
+func buy_outer_trap(gx: int, gy: int, color_id: String, trap_kind: String = "trap_spike") -> bool:
+	if not GameData.is_colored_pigment(color_id):
 		color_id = "red"
-	if int(pigments.get(color_id, 0)) < 2:
-		status_log = "Need 2 %s Ink to place Ink Spikes Trap." % GameData.get_color_name(color_id)
-		return false
-	if not battle.can_place_outer_defense(gx, gy, "trap"):
-		status_log = "Cannot place trap there (blocked or cap 12/12 reached)."
-		return false
-	pigments[color_id] = int(pigments[color_id]) - 2
-	battle.place_outer_trap(gx, gy, color_id)
-	logger.log_event("outer_defense", _log_meta(), {"kind": "trap", "gx": gx, "gy": gy, "color": color_id, "cost": 2})
-	status_log = "Placed %s Ink Spikes Trap (-2)." % GameData.get_color_name(color_id)
-	return true
+	return place_outer_defense(gx, gy, trap_kind, color_id)
 
 func buy_outer_barricade(gx: int, gy: int, color_id: String) -> bool:
-	if phase != "PREP" and phase != "COMBAT":
-		return false
-	if not GameData.CHROMATIC_COMMON.has(color_id):
+	if not GameData.is_colored_pigment(color_id):
 		color_id = "sky_blue"
-	if int(pigments.get(color_id, 0)) < 3:
-		status_log = "Need 3 %s Ink to place Choke Barricade." % GameData.get_color_name(color_id)
-		return false
-	if not battle.can_place_outer_defense(gx, gy, "barricade"):
-		status_log = "Cannot place barricade there (blocked or cap 8/8 reached)."
-		return false
-	pigments[color_id] = int(pigments[color_id]) - 3
-	battle.place_outer_barricade(gx, gy, color_id)
-	logger.log_event("outer_defense", _log_meta(), {"kind": "barricade", "gx": gx, "gy": gy, "color": color_id, "cost": 3})
-	status_log = "Placed %s Choke Barricade (-3)." % GameData.get_color_name(color_id)
-	return true
+	return place_outer_defense(gx, gy, "barricade", color_id)
 
 func hard_color_plot(gx: int, gy: int, ink_color: String = "") -> bool:
 	if phase != "PREP" and phase != "COMBAT":

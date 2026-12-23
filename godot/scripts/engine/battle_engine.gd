@@ -12,11 +12,41 @@ const DIAMOND_RX := 200.0
 const DIAMOND_RY := 116.0
 const BREACH_RADIUS := 68.0
 
-const GRID_N := 15
-const CITADEL_MIN := 5
-const CITADEL_MAX := 9
+const MAP_PRESETS := {
+	"classic_15": {"name": "Classic 15×15", "grid_n": 15, "cit_min": 5, "cit_max": 9, "walls": 16, "towers": 8, "barracks": 6},
+	"large_21": {"name": "Large 21×21", "grid_n": 21, "cit_min": 7, "cit_max": 13, "walls": 24, "towers": 8, "barracks": 12},
+}
+static var GRID_N: int = 15
+static var CITADEL_MIN: int = 5
+static var CITADEL_MAX: int = 9
 const TILE_HW := 40.0
 const TILE_HH := 23.2
+
+static func configure_map_preset(preset_id: String) -> String:
+	var key := preset_id if MAP_PRESETS.has(preset_id) else "classic_15"
+	var cfg: Dictionary = MAP_PRESETS[key]
+	GRID_N = int(cfg["grid_n"])
+	CITADEL_MIN = int(cfg["cit_min"])
+	CITADEL_MAX = int(cfg["cit_max"])
+	return key
+
+static func grid_half() -> float:
+	return float(GRID_N) * 0.5
+
+static func citadel_center_tile() -> int:
+	return int(GRID_N / 2)
+
+static func is_citadel_corner(gx: int, gy: int) -> bool:
+	return (gx == CITADEL_MIN or gx == CITADEL_MAX) and (gy == CITADEL_MIN or gy == CITADEL_MAX)
+
+static func damage_stage_for_ratio(hp_ratio: float, breached: bool = false) -> int:
+	if breached or hp_ratio <= 0.0:
+		return 3
+	if hp_ratio < 0.30:
+		return 2
+	if hp_ratio < 0.65:
+		return 1
+	return 0
 
 const TERRAIN_INFO := {
 	"GRASS": {"name": "Sketch Meadow", "walkable": true, "desc": "Open storybook meadow. Ground units march freely."},
@@ -34,6 +64,12 @@ const TERRAIN_INFO := {
 	"VOID": {"name": "Storybook Margin", "walkable": false, "desc": "Chasm beyond the sculpted island cliff."},
 }
 
+var map_preset: String = "classic_15"
+var grid_n: int = 15
+var citadel_min: int = 5
+var citadel_max: int = 9
+var gate_open_amount: Dictionary = {} # "gx,gy" -> 0.0 (closed) .. 1.0 (open)
+
 var wave: int = 1
 var wave_active: bool = false
 var wave_cleared: bool = false
@@ -47,9 +83,9 @@ var tile_color_dirty: bool = true
 var _citadel_flow: Array = []
 var _citadel_flow_aquatic: Array = []
 var tower_plots: Array = [] # 8 combat tower slots
-var barracks_plots: Array = [] # 6 inner courtyard slots
-var walls: Array = [] # 16 individual perimeter wall tiles
-var _wall_grid_map: Dictionary = {} # "gx,gy" -> wall idx (0..15)
+var barracks_plots: Array = [] # 6 (classic 15x15) or 12 (large 21x21) inner courtyard slots
+var walls: Array = [] # 16 (classic 15x15) or 24 (large 21x21) individual perimeter wall tiles
+var _wall_grid_map: Dictionary = {} # "gx,gy" -> wall idx
 var collector_house_pos: Vector2 = Vector2.ZERO
 var builder_house_pos: Vector2 = Vector2.ZERO
 
@@ -71,11 +107,23 @@ var nami_rally_pos: Vector2 = Vector2.ZERO
 var nami_rally_custom: bool = false
 
 var upcoming_wave_dirs: Array[String] = []
-var outer_traps: Array = [] # max 12
-var outer_barricades: Array = [] # max 8
-const MAX_OUTER_TRAPS := 12
-const MAX_OUTER_BARRICADES := 8
+var is_grand_tide_wave: bool = false
+var outer_traps: Array = [] # max scales with map size
+var outer_barricades: Array = [] # max scales with map size
+const MAX_OUTER_TRAPS := 18
+const MAX_OUTER_BARRICADES := 10
 const RALLY_GUARD_RADIUS := 135.0
+const GATE_ENEMY_LOCK_RADIUS_TILES := 2.2
+var _fire_spread_cd: float = 0.0
+
+static func is_grand_beast_tide(w: int) -> bool:
+	return w > 0 and (w % 5 == 0)
+
+func get_max_outer_traps() -> int:
+	return 26 if GRID_N > 15 else MAX_OUTER_TRAPS
+
+func get_max_outer_barricades() -> int:
+	return 16 if GRID_N > 15 else MAX_OUTER_BARRICADES
 
 var city_dmg_accum: int = 0
 var bw_earned_wave: int = 0
@@ -93,10 +141,14 @@ var _r23_cd: float = 0.0
 var _next_uid: int = 1
 var _rng: RandomNumberGenerator
 
-func _init(rng_in: RandomNumberGenerator = null) -> void:
+func _init(rng_in: RandomNumberGenerator = null, preset_id: String = "classic_15") -> void:
 	_rng = rng_in if rng_in != null else RandomNumberGenerator.new()
 	if rng_in == null:
 		_rng.randomize()
+	map_preset = configure_map_preset(preset_id)
+	grid_n = GRID_N
+	citadel_min = CITADEL_MIN
+	citadel_max = CITADEL_MAX
 	_setup_map()
 
 static func dist_to_segment(pt: Vector2, a: Vector2, b: Vector2) -> float:
@@ -108,27 +160,34 @@ static func dist_to_segment(pt: Vector2, a: Vector2, b: Vector2) -> float:
 	return pt.distance_to(a + ab * t)
 
 static func is_inside_diamond(pt: Vector2) -> bool:
-	return (absf(pt.x - CITADEL_POS.x) / DIAMOND_RX + absf(pt.y - CITADEL_POS.y) / DIAMOND_RY) <= 1.0
+	var cit_scale := float(CITADEL_MAX - CITADEL_MIN + 1) / 5.0
+	return (absf(pt.x - CITADEL_POS.x) / (DIAMOND_RX * cit_scale) + absf(pt.y - CITADEL_POS.y) / (DIAMOND_RY * cit_scale)) <= 1.0
 
 static func grid_to_world(gx: float, gy: float) -> Vector2:
-	var dx := gx - 7.5
-	var dy := gy - 7.5
+	var h := grid_half()
+	var dx := gx - h
+	var dy := gy - h
 	return Vector2(CITADEL_POS.x + (dx - dy) * TILE_HW, CITADEL_POS.y + (dx + dy) * TILE_HH)
 
 static func tile_center_world(gx: int, gy: int) -> Vector2:
 	return grid_to_world(float(gx) + 0.5, float(gy) + 0.5)
 
 static func world_to_grid(pos: Vector2) -> Vector2:
+	var h := grid_half()
 	var rel := pos - CITADEL_POS
 	var sum_xy := rel.y / TILE_HH
 	var diff_xy := rel.x / TILE_HW
-	return Vector2((sum_xy + diff_xy) * 0.5 + 7.5, (sum_xy - diff_xy) * 0.5 + 7.5)
+	return Vector2((sum_xy + diff_xy) * 0.5 + h, (sum_xy - diff_xy) * 0.5 + h)
 
 func _setup_map() -> void:
 	grid_tiles.clear()
 	burning_tiles.clear()
 	var map_rng := RandomNumberGenerator.new()
 	map_rng.seed = _rng.randi()
+	var c := citadel_center_tile()
+	var moat_min := CITADEL_MIN - 1
+	var moat_max := CITADEL_MAX + 1
+	var is_large := GRID_N > 15
 
 	for gy in range(GRID_N):
 		var row: Array = []
@@ -141,7 +200,7 @@ func _setup_map() -> void:
 				else:
 					terrain = "CITADEL"
 				elev = 1
-			elif (gx == 4 and gy >= 4 and gy <= 10) or (gx == 10 and gy >= 4 and gy <= 10) or (gy == 4 and gx >= 4 and gx <= 10) or (gy == 10 and gx >= 4 and gx <= 10):
+			elif (gx == moat_min and gy >= moat_min and gy <= moat_max) or (gx == moat_max and gy >= moat_min and gy <= moat_max) or (gy == moat_min and gx >= moat_min and gx <= moat_max) or (gy == moat_max and gx >= moat_min and gx <= moat_max):
 				terrain = "MOAT"
 				elev = 0
 			var col_v := 1.0 if (terrain == "CITADEL" or terrain == "CITADEL_WALL") else 0.0
@@ -155,17 +214,17 @@ func _setup_map() -> void:
 		grid_tiles.append(row)
 
 	# Moat bridges: always keep all 4 cardinal gate bridges open (N, E, S, W)
-	for mb: Vector2i in [Vector2i(7, 4), Vector2i(10, 7), Vector2i(7, 10), Vector2i(4, 7)]:
+	for mb: Vector2i in [Vector2i(c, moat_min), Vector2i(moat_max, c), Vector2i(c, moat_max), Vector2i(moat_min, c)]:
 		grid_tiles[mb.y][mb.x]["terrain"] = "BRIDGE"
 		grid_tiles[mb.y][mb.x]["elev"] = 1
 
 	# Organic cohesive island cutouts (VOID) at corners & 2-tile-wide coastal bays (no ugly 1-tile slits)
 	var _is_protected_corridor := func(gx: int, gy: int) -> bool:
-		if gx >= 2 and gx <= 12 and gy >= 2 and gy <= 12:
+		if gx >= 2 and gx <= GRID_N - 3 and gy >= 2 and gy <= GRID_N - 3:
 			return true
-		if gx >= 6 and gx <= 8:
+		if gx >= c - 1 and gx <= c + 1:
 			return true
-		if gy >= 6 and gy <= 8:
+		if gy >= c - 1 and gy <= c + 1:
 			return true
 		return false
 
@@ -194,15 +253,17 @@ func _setup_map() -> void:
 			_carve_void.call(c_pt.x, c_pt.y + sy * 2)
 
 	# 1-2 cohesive 2-tile-wide outer bays outside cardinal lanes
+	var bay_hi_a := GRID_N - 5
+	var bay_hi_b := GRID_N - 4
 	var bay_pairs := [
 		[Vector2i(3, 0), Vector2i(4, 0)],
-		[Vector2i(10, 0), Vector2i(11, 0)],
+		[Vector2i(bay_hi_a, 0), Vector2i(bay_hi_b, 0)],
 		[Vector2i(3, GRID_N - 1), Vector2i(4, GRID_N - 1)],
-		[Vector2i(10, GRID_N - 1), Vector2i(11, GRID_N - 1)],
+		[Vector2i(bay_hi_a, GRID_N - 1), Vector2i(bay_hi_b, GRID_N - 1)],
 		[Vector2i(0, 3), Vector2i(0, 4)],
-		[Vector2i(0, 10), Vector2i(0, 11)],
+		[Vector2i(0, bay_hi_a), Vector2i(0, bay_hi_b)],
 		[Vector2i(GRID_N - 1, 3), Vector2i(GRID_N - 1, 4)],
-		[Vector2i(GRID_N - 1, 10), Vector2i(GRID_N - 1, 11)],
+		[Vector2i(GRID_N - 1, bay_hi_a), Vector2i(GRID_N - 1, bay_hi_b)],
 	]
 	var bay_count: int = map_rng.randi_range(1, 2)
 	for _bi in range(bay_count):
@@ -228,7 +289,7 @@ func _setup_map() -> void:
 	var _is_outer_grass := func(gx: int, gy: int) -> bool:
 		if gx < 0 or gx >= GRID_N or gy < 0 or gy >= GRID_N:
 			return false
-		if gx >= 4 and gx <= 10 and gy >= 4 and gy <= 10:
+		if gx >= moat_min and gx <= moat_max and gy >= moat_min and gy <= moat_max:
 			return false
 		return String(grid_tiles[gy][gx]["terrain"]) == "GRASS"
 
@@ -242,80 +303,84 @@ func _setup_map() -> void:
 						return true
 		return false
 
-	# Meandering Ink River & Lakes (4 organic layouts)
+	# Meandering Ink River & Lakes (4 organic layouts, scaled parametrically)
 	var river_layout := map_rng.randi_range(0, 3)
 	var river_cells: Array[Vector2i] = []
 	var candidate_bridges: Array[Vector2i] = []
+	var r_lo_max := 2 if not is_large else 3
+	var r_hi_min := GRID_N - 3 if not is_large else GRID_N - 4
+	var r_hi_max := GRID_N - 2
+	var r_end := GRID_N - 2
 	if river_layout == 0:
 		# West + South L-bend river extending cleanly to island edge (strictly 4-connected)
 		var rx := 2
-		for gy in range(0, 13):
+		for gy in range(0, r_end):
 			var prev_rx := rx
-			if gy in [4, 9]:
-				rx = clampi(rx + map_rng.randi_range(-1, 1), 1, 2)
+			if gy in [moat_min, c + 2]:
+				rx = clampi(rx + map_rng.randi_range(-1, 1), 1, r_lo_max)
 			if prev_rx != rx:
 				river_cells.append(Vector2i(prev_rx, gy))
 			river_cells.append(Vector2i(rx, gy))
-			if gy == 6 or gy == 7:
-				candidate_bridges.append(Vector2i(rx, 7))
-		var ry := 12
+			if gy == c - 1 or gy == c:
+				candidate_bridges.append(Vector2i(rx, c))
+		var ry := r_hi_min
 		for gx in range(rx + 1, GRID_N):
 			var prev_ry := ry
-			if gx in [6, 10]:
-				ry = clampi(ry + map_rng.randi_range(-1, 1), 12, 13)
+			if gx in [moat_min + 2, moat_max]:
+				ry = clampi(ry + map_rng.randi_range(-1, 1), r_hi_min, r_hi_max)
 			if prev_ry != ry:
 				river_cells.append(Vector2i(gx, prev_ry))
 			river_cells.append(Vector2i(gx, ry))
-			if gx == 7:
-				candidate_bridges.append(Vector2i(7, ry))
+			if gx == c:
+				candidate_bridges.append(Vector2i(c, ry))
 	elif river_layout == 1:
 		# North + East L-bend river extending cleanly to island edge (strictly 4-connected)
 		var ry := 2
-		for gx in range(0, 13):
+		for gx in range(0, r_end):
 			var prev_ry := ry
-			if gx in [4, 9]:
-				ry = clampi(ry + map_rng.randi_range(-1, 1), 1, 2)
+			if gx in [moat_min, c + 2]:
+				ry = clampi(ry + map_rng.randi_range(-1, 1), 1, r_lo_max)
 			if prev_ry != ry:
 				river_cells.append(Vector2i(gx, prev_ry))
 			river_cells.append(Vector2i(gx, ry))
-			if gx == 7:
-				candidate_bridges.append(Vector2i(7, ry))
-		var rx := 12
+			if gx == c:
+				candidate_bridges.append(Vector2i(c, ry))
+		var rx := r_hi_min
 		for gy in range(ry + 1, GRID_N):
 			var prev_rx := rx
-			if gy in [6, 10]:
-				rx = clampi(rx + map_rng.randi_range(-1, 1), 12, 13)
+			if gy in [moat_min + 2, moat_max]:
+				rx = clampi(rx + map_rng.randi_range(-1, 1), r_hi_min, r_hi_max)
 			if prev_rx != rx:
 				river_cells.append(Vector2i(prev_rx, gy))
 			river_cells.append(Vector2i(rx, gy))
-			if gy == 7:
-				candidate_bridges.append(Vector2i(rx, 7))
+			if gy == c:
+				candidate_bridges.append(Vector2i(rx, c))
 	elif river_layout == 2:
 		# Winding West River + SE Ink Pond (strictly 4-connected)
 		var rx := 2
 		for gy in range(0, GRID_N):
 			var prev_rx := rx
-			if gy in [3, 8, 12]:
-				rx = clampi(rx + map_rng.randi_range(-1, 1), 1, 2)
+			if gy in [3, c + 1, r_hi_min]:
+				rx = clampi(rx + map_rng.randi_range(-1, 1), 1, r_lo_max)
 			if prev_rx != rx:
 				river_cells.append(Vector2i(prev_rx, gy))
 			river_cells.append(Vector2i(rx, gy))
-			if gy == 6 or gy == 10:
+			if gy == c - 1 or gy == moat_max:
 				candidate_bridges.append(Vector2i(rx, gy))
-		for py in range(11, 13):
-			for px in range(11, 14):
+		for py in range(GRID_N - 4, GRID_N - 2):
+			for px in range(GRID_N - 4, GRID_N - 1):
 				river_cells.append(Vector2i(px, py))
 	else:
 		# Winding East River + NW Ink Pond (strictly 4-connected)
-		var rx := 12
+		var rx := r_hi_min
 		for gy in range(0, GRID_N):
 			var prev_rx := rx
-			if gy in [3, 8, 12]:
-				rx = clampi(rx + map_rng.randi_range(-1, 1), 12, 13)
+			if gy in [3, c + 1, r_hi_min]:
+				rx = clampi(rx + map_rng.randi_range(-1, 1), r_hi_min, r_hi_max)
 			if prev_rx != rx:
 				river_cells.append(Vector2i(prev_rx, gy))
 			river_cells.append(Vector2i(rx, gy))
-			if gy == 5 or gy == 9:
+			if gy == c - 2 or gy == c + 2:
 				candidate_bridges.append(Vector2i(rx, gy))
 		for py in range(1, 3):
 			for px in range(1, 4):
@@ -364,7 +429,7 @@ func _setup_map() -> void:
 					continue
 				if _near_bridge.call(gx, gy, 1):
 					continue
-				if edge_bias and not (gx <= 2 or gx >= 12 or gy <= 2 or gy >= 12):
+				if edge_bias and not (gx <= 2 or gx >= GRID_N - 3 or gy <= 2 or gy >= GRID_N - 3):
 					continue
 				starts.append(Vector2i(gx, gy))
 		if starts.is_empty():
@@ -384,25 +449,26 @@ func _setup_map() -> void:
 			grid_tiles[cc.y][cc.x]["terrain"] = t_name
 			grid_tiles[cc.y][cc.x]["elev"] = t_elev
 
-	# Rocky Cliffs (MOUNTAIN, elev 2): 1-2 substantial edge-biased clusters
-	for _mi in range(map_rng.randi_range(1, 2)):
+	# Rocky Cliffs (MOUNTAIN, elev 2): substantial edge-biased clusters
+	for _mi in range(map_rng.randi_range(2, 3) if is_large else map_rng.randi_range(1, 2)):
 		_place_cluster.call("MOUNTAIN", 2, map_rng.randi_range(3, 5), true)
 
-	# Dark Ink Swamp (SWAMP, elev 0): 1 organic ink puddle cluster
-	_place_cluster.call("SWAMP", 0, map_rng.randi_range(3, 4), false)
+	# Dark Ink Swamp (SWAMP, elev 0): organic ink puddle cluster(s)
+	for _swi in range(2 if is_large else 1):
+		_place_cluster.call("SWAMP", 0, map_rng.randi_range(3, 4), false)
 
-	# Pine Woods (FOREST, elev 1): 2-3 cohesive groves
-	for _fi in range(map_rng.randi_range(2, 3)):
+	# Pine Woods (FOREST, elev 1): cohesive groves
+	for _fi in range(map_rng.randi_range(4, 5) if is_large else map_rng.randi_range(2, 3)):
 		_place_cluster.call("FOREST", 1, map_rng.randi_range(3, 5), false)
 
-	# Tall Sketch Grass (TALL_GRASS, elev 1): 3-4 natural grassy hideout clusters
-	for _tgi in range(map_rng.randi_range(3, 4)):
+	# Tall Sketch Grass (TALL_GRASS, elev 1): natural grassy hideout clusters
+	for _tgi in range(map_rng.randi_range(5, 7) if is_large else map_rng.randi_range(3, 4)):
 		_place_cluster.call("TALL_GRASS", 1, map_rng.randi_range(2, 4), false)
 
 	tile_color_dirty = true
 
-	# Ancient Ruins (RUINS, impassable): 1-2 spaced archway ruins away from bridges & outer spawn ring
-	var ruins_target := map_rng.randi_range(1, 2)
+	# Ancient Ruins (RUINS, impassable): spaced archway ruins away from bridges & outer spawn ring
+	var ruins_target := map_rng.randi_range(2, 4) if is_large else map_rng.randi_range(1, 2)
 	var ruins_placed := 0
 	for _attempt in range(50):
 		if ruins_placed >= ruins_target:
@@ -438,15 +504,45 @@ func _setup_map() -> void:
 			grid_tiles[cgy][cgx]["elev"] = 1
 			cracked_placed += 1
 
-	# 16 Individual Perimeter Wall Tiles (1 per grid tile around 5x5 Citadel; 4 Cardinal Gates + randomized Red/Yellow/Blue)
-	var wall_specs := [
-		[5, 5, "P1", "NE Corner", 0], [6, 5, "", "NE Wall 1", 0], [7, 5, "P5", "NE Gate", 0], [8, 5, "", "NE Wall 2", 0],
-		[9, 5, "P2", "SE Corner", 1], [9, 6, "", "SE Wall 1", 1], [9, 7, "P6", "SE Gate", 1], [9, 8, "", "SE Wall 2", 1],
-		[9, 9, "P3", "SW Corner", 2], [8, 9, "", "SW Wall 1", 2], [7, 9, "P7", "SW Gate", 2], [6, 9, "", "SW Wall 2", 2],
-		[5, 9, "P4", "NW Corner", 3], [5, 8, "", "NW Wall 1", 3], [5, 7, "P8", "NW Gate", 3], [5, 6, "", "NW Wall 2", 3],
-	]
+	# Parametric Perimeter Wall Tiles (16 on 5x5 Citadel, 24 on 7x7 Citadel; 4 Cardinal Gates)
+	var wall_specs: Array = []
+	var face_names := ["NE", "SE", "SW", "NW"]
+	var corner_pids := ["P1", "P2", "P3", "P4"]
+	var gate_pids := ["P5", "P6", "P7", "P8"]
+	for face_i in range(4):
+		var seg_num := 1
+		var side_len := CITADEL_MAX - CITADEL_MIN
+		for s_off in range(side_len):
+			var wgx := CITADEL_MIN
+			var wgy := CITADEL_MIN
+			if face_i == 0:
+				wgx = CITADEL_MIN + s_off
+				wgy = CITADEL_MIN
+			elif face_i == 1:
+				wgx = CITADEL_MAX
+				wgy = CITADEL_MIN + s_off
+			elif face_i == 2:
+				wgx = CITADEL_MAX - s_off
+				wgy = CITADEL_MAX
+			else:
+				wgx = CITADEL_MIN
+				wgy = CITADEL_MAX - s_off
+			var wpid := ""
+			var wname := ""
+			if s_off == 0:
+				wpid = corner_pids[face_i]
+				wname = "%s Corner" % face_names[face_i]
+			elif is_gate_tile(wgx, wgy):
+				wpid = gate_pids[face_i]
+				wname = "%s Gate" % face_names[face_i]
+			else:
+				wname = "%s Wall %d" % [face_names[face_i], seg_num]
+				seg_num += 1
+			wall_specs.append([wgx, wgy, wpid, wname, face_i])
+
 	walls.clear()
 	_wall_grid_map.clear()
+	gate_open_amount.clear()
 	var basic_wall_cols := ["red", "yellow", "sky_blue"]
 	for wi in range(wall_specs.size()):
 		var sp_w: Array = wall_specs[wi]
@@ -458,7 +554,10 @@ func _setup_map() -> void:
 		var wp := tile_center_world(wgx, wgy)
 		var htan := Vector2(TILE_HW * 0.5, TILE_HH * 0.5) if (wface == 0 or wface == 2) else Vector2(-TILE_HW * 0.5, TILE_HH * 0.5)
 		var wcol := String(basic_wall_cols[map_rng.randi_range(0, basic_wall_cols.size() - 1)])
-		var base_hp := 150.0 if is_gate_tile(wgx, wgy) else 120.0
+		var is_g := is_gate_tile(wgx, wgy)
+		var base_hp := 150.0 if is_g else 120.0
+		if is_g:
+			gate_open_amount["%d,%d" % [wgx, wgy]] = 1.0
 		walls.append({
 			"idx": wi,
 			"gx": wgx,
@@ -483,35 +582,53 @@ func _setup_map() -> void:
 		})
 		_wall_grid_map["%d,%d" % [wgx, wgy]] = wi
 
-	# 8 Combat Tower Plots mounted atop the 1-tile perimeter wall ring (4 corners + 4 wall midpoints)
+	# 8 Combat Tower Plots mounted atop the 1-tile perimeter wall ring (4 corners + 4 cardinal gates)
 	var t_coords := [
-		["P1", tile_center_world(5, 5), "L3"],
-		["P2", tile_center_world(9, 5), "L3"],
-		["P3", tile_center_world(9, 9), "L3"],
-		["P4", tile_center_world(5, 9), "L3"],
-		["P5", tile_center_world(7, 5), "L1"],
-		["P6", tile_center_world(9, 7), "L1"],
-		["P7", tile_center_world(7, 9), "L1"],
-		["P8", tile_center_world(5, 7), "L1"],
+		["P1", tile_center_world(CITADEL_MIN, CITADEL_MIN), "L3"],
+		["P2", tile_center_world(CITADEL_MAX, CITADEL_MIN), "L3"],
+		["P3", tile_center_world(CITADEL_MAX, CITADEL_MAX), "L3"],
+		["P4", tile_center_world(CITADEL_MIN, CITADEL_MAX), "L3"],
+		["P5", tile_center_world(c, CITADEL_MIN), "L1"],
+		["P6", tile_center_world(CITADEL_MAX, c), "L1"],
+		["P7", tile_center_world(c, CITADEL_MAX), "L1"],
+		["P8", tile_center_world(CITADEL_MIN, c), "L1"],
 	]
 	tower_plots.clear()
 	for tc in t_coords:
 		tower_plots.append({"id": tc[0], "pos": tc[1], "layer": tc[2], "tower": {}, "cd_timer": 0.0, "haste_timer": 0.0, "target_mode": "nearest"})
 
-	# 6 Discrete Inner Courtyard Barracks Plots inside the 5x5 citadel (Keep centered at (7,7))
-	var b_coords := [
-		["B1", tile_center_world(6, 7)],
-		["B2", tile_center_world(8, 7)],
-		["B3", tile_center_world(6, 8)],
-		["B4", tile_center_world(8, 8)],
-		["B5", tile_center_world(7, 6)],
-		["B6", tile_center_world(8, 6)],
-	]
+	# Inner Courtyard Barracks Plots (6 on 5x5 Citadel; 12 on 7x7 Citadel with clear cardinal corridors)
+	var b_coords: Array = []
+	if CITADEL_MAX - CITADEL_MIN >= 6:
+		b_coords = [
+			["B1", tile_center_world(c - 1, c - 1)],
+			["B2", tile_center_world(c + 1, c - 1)],
+			["B3", tile_center_world(c - 1, c + 1)],
+			["B4", tile_center_world(c + 1, c + 1)],
+			["B5", tile_center_world(c - 1, c - 2)],
+			["B6", tile_center_world(c + 1, c - 2)],
+			["B7", tile_center_world(c + 2, c - 2)],
+			["B8", tile_center_world(c + 2, c - 1)],
+			["B9", tile_center_world(c + 2, c + 1)],
+			["B10", tile_center_world(c + 1, c + 2)],
+			["B11", tile_center_world(c - 1, c + 2)],
+			["B12", tile_center_world(c - 2, c + 1)],
+		]
+		collector_house_pos = tile_center_world(c - 2, c - 2)
+	else:
+		b_coords = [
+			["B1", tile_center_world(6, 7)],
+			["B2", tile_center_world(8, 7)],
+			["B3", tile_center_world(6, 8)],
+			["B4", tile_center_world(8, 8)],
+			["B5", tile_center_world(7, 6)],
+			["B6", tile_center_world(8, 6)],
+		]
+		collector_house_pos = tile_center_world(6, 6)
 	barracks_plots.clear()
 	for bc in b_coords:
 		barracks_plots.append({"id": bc[0], "pos": bc[1], "barracks": {}, "rally_pos": Vector2.ZERO, "rally_custom": false, "target_mode": "nearest"})
 
-	collector_house_pos = tile_center_world(6, 6)
 	builder_house_pos = CITADEL_POS
 	sync_builders_for_cycle(1)
 
@@ -528,8 +645,8 @@ func _setup_map() -> void:
 	}
 	nami = {
 		"name": "Nami",
-		"pos": tile_center_world(7, 10),
-		"home_pos": tile_center_world(7, 10),
+		"pos": tile_center_world(c, moat_max),
+		"home_pos": tile_center_world(c, moat_max),
 		"hp": 220.0,
 		"max_hp": 220.0,
 		"dmg": 18.0,
@@ -546,7 +663,7 @@ func _setup_map() -> void:
 		"facing_x": -1.0,
 		"hit_flash": 0.0,
 	}
-	nami_rally_pos = tile_center_world(7, 10)
+	nami_rally_pos = tile_center_world(c, moat_max)
 	nami_rally_custom = false
 	outer_traps.clear()
 	outer_barricades.clear()
@@ -614,7 +731,21 @@ func _ensure_outer_edge_paths() -> void:
 		_build_citadel_flow()
 
 func is_gate_tile(gx: int, gy: int) -> bool:
-	return (gx == 7 and gy == 5) or (gx == 9 and gy == 7) or (gx == 7 and gy == 9) or (gx == 5 and gy == 7)
+	var c := citadel_center_tile()
+	return (gx == c and gy == CITADEL_MIN) or (gx == CITADEL_MAX and gy == c) or (gx == c and gy == CITADEL_MAX) or (gx == CITADEL_MIN and gy == c)
+
+func is_gate_threatened(gx: int, gy: int) -> bool:
+	if not wave_active or not is_gate_tile(gx, gy):
+		return false
+	var wi := get_wall_idx_at_grid(gx, gy)
+	if wi >= 0 and wi < walls.size() and bool(walls[wi]["breached"]):
+		return false
+	var gate_grid := Vector2(float(gx) + 0.5, float(gy) + 0.5)
+	for e in enemies:
+		if float(e.get("hp", 0.0)) > 0.0:
+			if world_to_grid(Vector2(e["pos"])).distance_to(gate_grid) <= GATE_ENEMY_LOCK_RADIUS_TILES:
+				return true
+	return false
 
 func is_tile_walkable(gx: int, gy: int, can_swim: bool = false, allow_walls: bool = false) -> bool:
 	if gx < 0 or gx >= GRID_N or gy < 0 or gy >= GRID_N:
@@ -626,6 +757,11 @@ func is_tile_walkable(gx: int, gy: int, can_swim: bool = false, allow_walls: boo
 		return can_swim
 	if ter == "CITADEL_WALL" and not allow_walls:
 		if is_gate_tile(gx, gy):
+			var wi_g := get_wall_idx_at_grid(gx, gy)
+			if wi_g >= 0 and wi_g < walls.size() and bool(walls[wi_g]["breached"]):
+				return true
+			if is_gate_threatened(gx, gy):
+				return false
 			return true
 		var wi := get_wall_idx_at_grid(gx, gy)
 		if wi >= 0 and wi < walls.size():
@@ -646,7 +782,8 @@ func _build_flow_grid(can_swim: bool) -> Array:
 		vr.resize(GRID_N)
 		vr.fill(false)
 		visited.append(vr)
-	var goal := Vector2i(7, 7)
+	var c := citadel_center_tile()
+	var goal := Vector2i(c, c)
 	visited[goal.y][goal.x] = true
 	var q: Array[Vector2i] = [goal]
 	var head := 0
@@ -1015,11 +1152,12 @@ func trigger_victory_color_bloom() -> void:
 func step_victory_bloom(delta: float) -> void:
 	if _victory_blooming:
 		page_color_progress = minf(1.0, page_color_progress + delta * 0.45)
-		var bloom_r := page_color_progress * 11.5
+		var c_b := float(citadel_center_tile())
+		var bloom_r := page_color_progress * (grid_half() * 1.55)
 		for gy in range(GRID_N):
 			for gx in range(GRID_N):
 				var tile: Dictionary = grid_tiles[gy][gx]
-				var dist := Vector2(float(gx) - 7.0, float(gy) - 7.0).length()
+				var dist := Vector2(float(gx) - c_b, float(gy) - c_b).length()
 				if dist <= bloom_r:
 					var cur := float(tile.get("color_val", 0.0))
 					if cur < 1.0:
@@ -1206,18 +1344,21 @@ func get_hard_colored_ratio() -> float:
 	return (float(locked) / float(count)) if count > 0 else 0.0
 
 func _tile_dir_edge(px: int, py: int) -> String:
-	var dx := px - 7
-	var dy := py - 7
+	var c := citadel_center_tile()
+	var dx := px - c
+	var dy := py - c
 	if absf(float(dy)) >= absf(float(dx)):
 		return "N" if dy < 0 else "S"
 	return "W" if dx < 0 else "E"
 
 func roll_upcoming_wave_dirs(next_wave: int) -> void:
 	var all_dirs: Array[String] = ["N", "E", "S", "W"]
+	is_grand_tide_wave = is_grand_beast_tide(next_wave)
 	if next_wave >= 30:
 		upcoming_wave_dirs = all_dirs.duplicate()
 		return
-	var dir_cnt := 1 if next_wave <= 10 else (2 if next_wave <= 20 else 3)
+	var base_cnt := 1 if next_wave <= 10 else (2 if next_wave <= 20 else 3)
+	var dir_cnt := mini(4, base_cnt + (1 if is_grand_tide_wave else 0))
 	var pool: Array[String] = all_dirs.duplicate()
 	for i in range(pool.size() - 1, 0, -1):
 		var j := _rng.randi_range(0, i)
@@ -1315,45 +1456,81 @@ func clear_all_barracks_coats() -> void:
 func can_place_outer_defense(gx: int, gy: int, kind: String) -> bool:
 	if gx < 0 or gx >= GRID_N or gy < 0 or gy >= GRID_N:
 		return false
-	var ter := String(grid_tiles[gy][gx]["terrain"])
-	if ter == "CITADEL" or ter == "CITADEL_WALL" or ter == "VOID" or ter == "RUINS" or ter == "WATER":
+	var tile: Dictionary = grid_tiles[gy][gx]
+	var ter := String(tile["terrain"])
+	if ter == "CITADEL" or ter == "CITADEL_WALL" or ter == "VOID" or ter == "RUINS" or ter == "WATER" or ter == "MOAT":
 		return false
+	# Replace-only rule: allow replacing an existing trap/barricade on the same tile!
+	var already_here := false
 	for tr in outer_traps:
 		if int(tr["gx"]) == gx and int(tr["gy"]) == gy:
-			return false
-	for bar in outer_barricades:
-		if int(bar["gx"]) == gx and int(bar["gy"]) == gy:
-			return false
-	if kind == "trap":
-		return outer_traps.size() < MAX_OUTER_TRAPS
+			already_here = true
+			break
+	if not already_here:
+		for bar in outer_barricades:
+			if int(bar["gx"]) == gx and int(bar["gy"]) == gy:
+				already_here = true
+				break
 	if kind == "barricade":
-		return outer_barricades.size() < MAX_OUTER_BARRICADES
+		return already_here or outer_barricades.size() < get_max_outer_barricades()
+	if kind in ["trap", "trap_net", "trap_spike", "trap_oil"]:
+		return already_here or outer_traps.size() < get_max_outer_traps()
 	return false
 
-func place_outer_trap(gx: int, gy: int, color_id: String) -> bool:
-	if not can_place_outer_defense(gx, gy, "trap"):
+func _clear_outer_at(gx: int, gy: int) -> bool:
+	var replaced := false
+	var kept_t: Array = []
+	for tr in outer_traps:
+		if int(tr["gx"]) == gx and int(tr["gy"]) == gy:
+			replaced = true
+		else:
+			kept_t.append(tr)
+	outer_traps = kept_t
+	var kept_b: Array = []
+	for bar in outer_barricades:
+		if int(bar["gx"]) == gx and int(bar["gy"]) == gy:
+			replaced = true
+		else:
+			kept_b.append(bar)
+	outer_barricades = kept_b
+	return replaced
+
+func place_outer_trap(gx: int, gy: int, color_id: String, trap_kind: String = "trap_spike") -> bool:
+	var resolved_kind := "trap_spike" if trap_kind == "trap" else trap_kind
+	if not (resolved_kind in ["trap_net", "trap_spike", "trap_oil"]):
+		resolved_kind = "trap_spike"
+	if not can_place_outer_defense(gx, gy, resolved_kind):
 		return false
+	var was_replaced := _clear_outer_at(gx, gy)
 	var wpos := tile_center_world(gx, gy)
+	var max_hp := 120.0 if resolved_kind == "trap_spike" else 100.0
 	outer_traps.append({
 		"uid": _next_uid,
 		"gx": gx,
 		"gy": gy,
 		"pos": wpos,
+		"kind": resolved_kind,
 		"color": color_id,
-		"hp": 100.0,
-		"max_hp": 100.0,
+		"hp": max_hp,
+		"max_hp": max_hp,
+		"charges": 5 if resolved_kind == "trap_net" else 0,
+		"max_charges": 5 if resolved_kind == "trap_net" else 0,
 		"tick_cd": 0.0,
 		"flash": 0.30,
 	})
 	_next_uid += 1
 	var tc := GameData.get_color_hex(color_id)
+	var tag := "NET!" if resolved_kind == "trap_net" else ("OIL!" if resolved_kind == "trap_oil" else "SPIKE!")
+	if was_replaced:
+		tag = "REPLACED!"
 	effects.append({"kind": "ring", "pos": wpos, "radius": 26.0, "color": tc, "timer": 0.35, "max_timer": 0.35})
-	effects.append({"kind": "dmg_num", "pos": wpos + Vector2(0.0, -18.0), "text": "TRAP!", "color": tc, "timer": 0.55, "max_timer": 0.55})
+	effects.append({"kind": "dmg_num", "pos": wpos + Vector2(0.0, -18.0), "text": tag, "color": tc, "timer": 0.55, "max_timer": 0.55})
 	return true
 
 func place_outer_barricade(gx: int, gy: int, color_id: String) -> bool:
 	if not can_place_outer_defense(gx, gy, "barricade"):
 		return false
+	var was_replaced := _clear_outer_at(gx, gy)
 	var wpos := tile_center_world(gx, gy)
 	outer_barricades.append({
 		"uid": _next_uid,
@@ -1361,14 +1538,14 @@ func place_outer_barricade(gx: int, gy: int, color_id: String) -> bool:
 		"gy": gy,
 		"pos": wpos,
 		"color": color_id,
-		"hp": 180.0,
-		"max_hp": 180.0,
+		"hp": 220.0,
+		"max_hp": 220.0,
 		"hit_flash": 0.25,
 	})
 	_next_uid += 1
 	var bc := GameData.get_color_hex(color_id)
 	effects.append({"kind": "ring", "pos": wpos, "radius": 28.0, "color": bc, "timer": 0.35, "max_timer": 0.35})
-	effects.append({"kind": "dmg_num", "pos": wpos + Vector2(0.0, -20.0), "text": "WALL!", "color": bc, "timer": 0.55, "max_timer": 0.55})
+	effects.append({"kind": "dmg_num", "pos": wpos + Vector2(0.0, -20.0), "text": "REPLACED!" if was_replaced else "WALL!", "color": bc, "timer": 0.55, "max_timer": 0.55})
 	return true
 
 func _step_outer_traps(delta: float) -> void:
@@ -1382,38 +1559,86 @@ func _step_outer_traps(delta: float) -> void:
 		tr["tick_cd"] = maxf(0.0, float(tr.get("tick_cd", 0.0)) - delta)
 		var tpos: Vector2 = tr["pos"]
 		var tcol := String(tr["color"])
+		var tkind := String(tr.get("kind", "trap_spike"))
 		var hp := float(tr["hp"])
-		var inside: Array = []
-		for e in enemies:
-			if float(e["hp"]) <= 0.0 or bool(e.get("flying", false)):
-				continue
-			if Vector2(e["pos"]).distance_to(tpos) <= 34.0:
-				inside.append(e)
-				if tcol == "red":
-					e["slow_pct"] = maxf(float(e["slow_pct"]), 0.30)
-					e["slow_timer"] = maxf(float(e["slow_timer"]), 0.45)
-				elif tcol == "sky_blue":
-					e["slow_pct"] = maxf(float(e["slow_pct"]), 0.60)
+		var tc := GameData.get_color_hex(tcol)
+
+		if tkind == "trap_net":
+			# Net Trap catches BOTH ground AND flying enemies, rooting & grounding flyers!
+			var caught: Array = []
+			for e in enemies:
+				if float(e["hp"]) <= 0.0:
+					continue
+				if Vector2(e["pos"]).distance_to(tpos) <= 38.0:
+					caught.append(e)
+			if not caught.is_empty() and float(tr["tick_cd"]) <= 0.0:
+				tr["tick_cd"] = 1.6
+				tr["flash"] = 0.45
+				var ch_left := maxi(0, int(tr.get("charges", 5)) - 1)
+				tr["charges"] = ch_left
+				hp = float(tr["max_hp"]) * (float(ch_left) / float(maxi(1, int(tr.get("max_charges", 5)))))
+				for e in caught:
+					e["root_timer"] = maxf(float(e.get("root_timer", 0.0)), 2.6)
+					if bool(e.get("flying", false)):
+						e["grounded_timer"] = maxf(float(e.get("grounded_timer", 0.0)), 3.5)
+				effects.append({"kind": "ring", "pos": tpos, "radius": 34.0, "color": tc, "timer": 0.40, "max_timer": 0.40})
+				effects.append({"kind": "dmg_num", "pos": tpos + Vector2(0.0, -22.0), "text": "NETTED!", "color": Color("#fde047"), "timer": 0.60, "max_timer": 0.60})
+		elif tkind == "trap_oil":
+			# Oil & Fire Trap: heavy -45% slow; erupts & spreads fire on >=3 enemies or nearby burning tile
+			var inside_o: Array = []
+			for e in enemies:
+				if float(e["hp"]) <= 0.0:
+					continue
+				var is_eff_fly := bool(e.get("flying", false)) and float(e.get("grounded_timer", 0.0)) <= 0.0
+				if is_eff_fly:
+					continue
+				if Vector2(e["pos"]).distance_to(tpos) <= 36.0:
+					inside_o.append(e)
+					e["slow_pct"] = maxf(float(e["slow_pct"]), 0.45)
 					e["slow_timer"] = maxf(float(e["slow_timer"]), 0.55)
-				else: # yellow
-					e["armor_shred"] = maxf(float(e["armor_shred"]), 0.20)
-					e["shred_timer"] = maxf(float(e["shred_timer"]), 0.55)
-		if not inside.is_empty() and float(tr["tick_cd"]) <= 0.0:
-			var tick_dt := 0.35
-			tr["tick_cd"] = tick_dt
-			tr["flash"] = 0.25
-			var tc := GameData.get_color_hex(tcol)
-			for e in inside:
-				hp -= 9.0 * tick_dt
-				if tcol == "red":
-					_damage_enemy(e, 18.0 * tick_dt, false, "trap", null, "red")
-				elif tcol == "sky_blue":
-					_damage_enemy(e, 8.0 * tick_dt, false, "trap", null, "sky_blue")
-				else:
-					_damage_enemy(e, 12.0 * tick_dt, false, "trap", null, "yellow")
-					_ignite_flammable_near(tpos)
-			effects.append({"kind": "splash", "pos": tpos, "color": tc, "radius": 18.0, "timer": 0.22, "max_timer": 0.22})
-			effects.append({"kind": "ring", "pos": tpos, "radius": 26.0, "color": tc, "timer": 0.22, "max_timer": 0.22})
+			var tgx := int(tr["gx"])
+			var tgy := int(tr["gy"])
+			var near_fire := burning_tiles.has("%d,%d" % [tgx, tgy])
+			if not near_fire:
+				for d_f: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+					if burning_tiles.has("%d,%d" % [tgx + d_f.x, tgy + d_f.y]):
+						near_fire = true
+						break
+			if (inside_o.size() >= 3 or (not inside_o.is_empty() and near_fire)) and float(tr["tick_cd"]) <= 0.0:
+				tr["tick_cd"] = 0.85
+				tr["flash"] = 0.45
+				hp -= 34.0
+				burning_tiles["%d,%d" % [tgx, tgy]] = 5.5
+				tile_color_dirty = true
+				_ignite_flammable_near(tpos)
+				for e in inside_o:
+					_damage_enemy(e, 28.0, true, "trap", null, "orange")
+				effects.append({"kind": "splash", "pos": tpos, "color": Color("#f97316"), "radius": 38.0, "timer": 0.35, "max_timer": 0.35})
+				effects.append({"kind": "dmg_num", "pos": tpos + Vector2(0.0, -22.0), "text": "IGNITE!", "color": Color("#fb923c"), "timer": 0.65, "max_timer": 0.65})
+		else:
+			# Spike Trap: rapid AoE damage + armor shred against dense ground/grounded swarms
+			var inside: Array = []
+			for e in enemies:
+				if float(e["hp"]) <= 0.0:
+					continue
+				var is_eff_fly_s := bool(e.get("flying", false)) and float(e.get("grounded_timer", 0.0)) <= 0.0
+				if is_eff_fly_s:
+					continue
+				if Vector2(e["pos"]).distance_to(tpos) <= 34.0:
+					inside.append(e)
+					e["armor_shred"] = maxf(float(e["armor_shred"]), 0.25)
+					e["shred_timer"] = maxf(float(e["shred_timer"]), 0.60)
+			if not inside.is_empty() and float(tr["tick_cd"]) <= 0.0:
+				var tick_dt := 0.35
+				tr["tick_cd"] = tick_dt
+				tr["flash"] = 0.25
+				for e in inside:
+					hp -= 8.0 * tick_dt
+					var sw_mult := 1.35 if bool(e.get("is_swarm", false)) else 1.0
+					_damage_enemy(e, 22.0 * tick_dt * sw_mult, false, "trap", null, tcol)
+				effects.append({"kind": "splash", "pos": tpos, "color": tc, "radius": 18.0, "timer": 0.22, "max_timer": 0.22})
+				effects.append({"kind": "ring", "pos": tpos, "radius": 26.0, "color": tc, "timer": 0.22, "max_timer": 0.22})
+
 		tr["hp"] = hp
 		if hp > 0.0:
 			kept.append(tr)
@@ -1533,6 +1758,9 @@ func _convert_soldier_to_enemy(s: Dictionary) -> void:
 		"slow_timer": 0.0,
 		"freeze_timer": 0.0,
 		"stun_timer": 0.0,
+		"root_timer": 0.0,
+		"grounded_timer": 0.0,
+		"is_swarm": false,
 		"shocked_timer": 0.0,
 		"shocked_dmg": 0.0,
 		"shocked_explosive": false,
@@ -1650,9 +1878,147 @@ func setup_wave(wave_num: int, wave_buffs: Dictionary, ari_colors: Array[String]
 	# Build 30-wave enemy spawn queue
 	_build_wave_spawns(wave_num)
 
+func get_barracks_type_plots(barracks_id: String) -> Array[String]:
+	var out: Array[String] = []
+	for bp in barracks_plots:
+		var bd: Dictionary = bp["barracks"]
+		if not bd.is_empty() and String(bd.get("barracks_id", "")) == barracks_id:
+			out.append(String(bp["id"]))
+	return out
+
+func get_barracks_type_cap(barracks_id: String) -> int:
+	var cap := 0
+	var bdef: Dictionary = GameData.BARRACKS.get(barracks_id, {})
+	var base_cap := int(bdef.get("pop_cap_base", 4))
+	for bp in barracks_plots:
+		var bd: Dictionary = bp["barracks"]
+		if not bd.is_empty() and String(bd.get("barracks_id", "")) == barracks_id:
+			cap += base_cap + int(bd.get("star", 0))
+	return cap
+
+func get_barracks_type_count(barracks_id: String) -> int:
+	var cnt := 0
+	for s in soldiers:
+		if float(s.get("hp", 0.0)) > 0.0 and String(s.get("barracks_id", "")) == barracks_id:
+			cnt += 1
+	return cnt
+
+func get_barracks_type_avg_star(barracks_id: String) -> float:
+	var total := 0.0
+	var cnt := 0
+	for s in soldiers:
+		if float(s.get("hp", 0.0)) > 0.0 and String(s.get("barracks_id", "")) == barracks_id:
+			total += float(s.get("vet_star", 0))
+			cnt += 1
+	return (total / float(cnt)) if cnt > 0 else 0.0
+
+func set_barracks_type_rally(barracks_id: String, wpos: Vector2) -> bool:
+	var plot_ids := get_barracks_type_plots(barracks_id)
+	if plot_ids.is_empty():
+		return false
+	if not is_pos_colored_for_rally(wpos):
+		return false
+	var gv := world_to_grid(wpos)
+	var gx := clampi(int(floor(gv.x)), 0, GRID_N - 1)
+	var gy := clampi(int(floor(gv.y)), 0, GRID_N - 1)
+	if not is_tile_walkable(gx, gy, false):
+		return false
+	for pid in plot_ids:
+		var bp := get_barracks_plot(pid)
+		if not bp.is_empty():
+			bp["rally_pos"] = wpos
+			bp["rally_custom"] = true
+	for s in soldiers:
+		if float(s.get("hp", 0.0)) > 0.0 and String(s.get("barracks_id", "")) == barracks_id:
+			s["home_pos"] = wpos
+			s["rally_custom"] = true
+	effects.append({"kind": "ring", "pos": wpos, "radius": 28.0, "color": Color("#22c55e"), "timer": 0.40, "max_timer": 0.40})
+	return true
+
+func recruit_soldier_from_barracks(barracks_id: String) -> Dictionary:
+	var plot_ids := get_barracks_type_plots(barracks_id)
+	if plot_ids.is_empty():
+		return {}
+	if get_barracks_type_count(barracks_id) >= get_barracks_type_cap(barracks_id):
+		return {}
+	# Pick the built plot with fewest alive soldiers for even rally distribution
+	var chosen_pid := plot_ids[0]
+	var min_alive := 9999
+	for pid in plot_ids:
+		var c_p := 0
+		for s in soldiers:
+			if float(s.get("hp", 0.0)) > 0.0 and String(s.get("plot_id", "")) == pid:
+				c_p += 1
+		if c_p < min_alive:
+			min_alive = c_p
+			chosen_pid = pid
+	var bp := get_barracks_plot(chosen_pid)
+	if bp.is_empty() or Dictionary(bp["barracks"]).is_empty():
+		return {}
+	var b_data: Dictionary = bp["barracks"]
+	var bdef: Dictionary = GameData.BARRACKS[barracks_id]
+	var b_coat := String(b_data.get("coat_color", ""))
+	var is_rc := bool(bp.get("rally_custom", false))
+	var c_gt := citadel_center_tile()
+	var spawn_anchor := Vector2(bp["pos"]) + Vector2(_rng.randf_range(-14.0, 14.0), _rng.randf_range(-10.0, 10.0))
+	var home_anchor := tile_center_world(c_gt, CITADEL_MAX + 1) + Vector2(_rng.randf_range(-12.0, 12.0), _rng.randf_range(-10.0, 10.0))
+	if is_rc:
+		home_anchor = Vector2(bp["rally_pos"]) + Vector2(_rng.randf_range(-10.0, 10.0), _rng.randf_range(-10.0, 10.0))
+	elif String(bdef["role"]) == "ranged_hunter" or String(bdef["role"]) == "mage":
+		home_anchor = Vector2(bp["pos"]) + Vector2(_rng.randf_range(-16.0, 16.0), _rng.randf_range(-14.0, 14.0))
+	var new_s := {
+		"uid": _next_uid,
+		"plot_id": chosen_pid,
+		"barracks_id": barracks_id,
+		"role": String(bdef["role"]),
+		"skills": b_data.get("skills", []).duplicate(),
+		"pos": spawn_anchor,
+		"home_pos": home_anchor,
+		"rally_custom": is_rc,
+		"target_mode": String(bp.get("target_mode", "nearest")),
+		"base_hp": float(bdef["unit_hp"]),
+		"base_dmg": float(bdef["unit_dmg"]),
+		"base_cd": 1.0,
+		"base_speed": float(bdef["unit_speed"]),
+		"hp": float(bdef["unit_hp"]),
+		"max_hp": float(bdef["unit_hp"]),
+		"dmg": float(bdef["unit_dmg"]),
+		"speed": float(bdef["unit_speed"]),
+		"cd": 1.0,
+		"cd_timer": 0.15,
+		"shot_count": 0,
+		"skill_cd": 2.0,
+		"shield_hp": 0.0,
+		"shield_timer": 0.0,
+		"walk_phase": 0.0,
+		"facing_x": 1.0,
+		"attack_anim": 0.0,
+		"hit_flash": 0.0,
+		"vet_kills": 0,
+		"vet_star": 0,
+		"vet_range_mult": 1.0,
+		"vet_regen_pct": 0.0,
+		"vet_color_resist": 0.0,
+		"vet_recolor_hit": false,
+		"heal_xp_accum": 0,
+		"out_of_combat_t": 0.0,
+		"color_integrity": 100.0,
+		"coat_color": b_coat,
+		"converted": false,
+	}
+	_apply_soldier_veterancy_and_coat(new_s)
+	new_s["hp"] = new_s["max_hp"]
+	if b_coat == "white":
+		new_s["shield_hp"] = float(new_s["max_hp"]) * 0.15
+		new_s["shield_timer"] = 20.0
+	soldiers.append(new_s)
+	_next_uid += 1
+	effects.append({"kind": "ring", "pos": spawn_anchor, "radius": 20.0, "color": Color("#fde047"), "timer": 0.30, "max_timer": 0.30})
+	return new_s
+
 func _spawn_barracks_units() -> void:
-	# Clean out dead units first, keep alive ones (preserving veterancy stars & kills) and refresh upgrades
-	var alive_by_plot := {}
+	# Pure They Are Billions rule: NO free auto-spawned soldiers!
+	# Keep alive veterans across waves (preserving stars, kills, coat & rally) and heal them to full HP.
 	var kept: Array = []
 	for s in soldiers:
 		if float(s["hp"]) > 0.0:
@@ -1679,105 +2045,74 @@ func _spawn_barracks_units() -> void:
 				if String(s["coat_color"]) == "white":
 					s["shield_hp"] = float(s["max_hp"]) * 0.15
 					s["shield_timer"] = 20.0
-				alive_by_plot[pid] = int(alive_by_plot.get(pid, 0)) + 1
 				kept.append(s)
 	soldiers = kept
 
-	for bp in barracks_plots:
-		var b_data: Dictionary = bp["barracks"]
-		if b_data.is_empty():
-			continue
-		var bid := String(b_data["barracks_id"])
-		var bdef: Dictionary = GameData.BARRACKS[bid]
-		var star := int(b_data["star"])
-		var cap := int(bdef["unit_counts"][clampi(star, 0, 3)])
-		var have := int(alive_by_plot.get(String(bp["id"]), 0))
-		var b_coat := String(b_data.get("coat_color", ""))
-		var is_rc := bool(bp.get("rally_custom", false))
-		for i in range(maxi(0, cap - have)):
-			var gate_anchor := tile_center_world(7, 10) + Vector2(_rng.randf_range(-10.0, 10.0), _rng.randf_range(-10.0, 10.0))
-			if is_rc:
-				var off_a := float(have + i) * 2.1
-				gate_anchor = Vector2(bp["rally_pos"]) + Vector2(cos(off_a), sin(off_a)) * 12.0
-			elif String(bdef["role"]) == "ranged_hunter" or String(bdef["role"]) == "mage":
-				var ang := float(have + i) * 2.1 + 0.4
-				gate_anchor = Vector2(bp["pos"]) + Vector2(cos(ang), sin(ang)) * 16.0
-			var new_s := {
-				"uid": _next_uid,
-				"plot_id": bp["id"],
-				"barracks_id": bid,
-				"role": String(bdef["role"]),
-				"skills": b_data.get("skills", []).duplicate(),
-				"pos": gate_anchor,
-				"home_pos": Vector2(bp["rally_pos"]) if is_rc else gate_anchor,
-				"rally_custom": is_rc,
-				"target_mode": String(bp.get("target_mode", "nearest")),
-				"base_hp": float(bdef["unit_hp"]),
-				"base_dmg": float(bdef["unit_dmg"]),
-				"base_cd": 1.0,
-				"base_speed": float(bdef["unit_speed"]),
-				"hp": float(bdef["unit_hp"]),
-				"max_hp": float(bdef["unit_hp"]),
-				"dmg": float(bdef["unit_dmg"]),
-				"speed": float(bdef["unit_speed"]),
-				"cd": 1.0,
-				"cd_timer": _rng.randf_range(0.0, 0.4),
-				"shot_count": 0,
-				"skill_cd": 2.0,
-				"shield_hp": 0.0,
-				"shield_timer": 0.0,
-				"walk_phase": 0.0,
-				"facing_x": 1.0,
-				"attack_anim": 0.0,
-				"hit_flash": 0.0,
-				"vet_kills": 0,
-				"vet_star": 0,
-				"vet_range_mult": 1.0,
-				"vet_regen_pct": 0.0,
-				"vet_color_resist": 0.0,
-				"vet_recolor_hit": false,
-				"heal_xp_accum": 0,
-				"out_of_combat_t": 0.0,
-				"color_integrity": 100.0,
-				"coat_color": b_coat,
-				"converted": false,
-			}
-			_apply_soldier_veterancy_and_coat(new_s)
-			new_s["hp"] = new_s["max_hp"]
-			if b_coat == "white":
-				new_s["shield_hp"] = float(new_s["max_hp"]) * 0.15
-				new_s["shield_timer"] = 20.0
-			soldiers.append(new_s)
-			_next_uid += 1
-
 func _build_wave_spawns(w: int) -> void:
-	# Smooth quadratic monster curve (W1=6, W5=16, W10=32, W15=52, W20=77, W30=137)
+	# 3-Beat Beast Tide ("Thú Triều Tu Chân Giới") Surge Choreography
+	# Grand Beast Tide surges hard on cycle finale waves: 5, 10, 15, 20, 25, 30!
+	is_grand_tide_wave = is_grand_beast_tide(w)
 	var wf := float(w - 1)
-	var count := mini(140, maxi(6, int(round(6.0 + 2.2 * wf + 0.08 * wf * wf))))
-	var t := 0.4
-	for i in range(count):
+	var base_count := maxi(8, int(round(7.0 + 2.4 * wf + 0.09 * wf * wf)))
+	var total_count := mini(240, int(round(float(base_count) * (1.75 if is_grand_tide_wave else 1.0))))
+	var s1_cnt := maxi(2, int(round(float(total_count) * 0.20)))
+	var s2_cnt := maxi(4, int(round(float(total_count) * 0.55)))
+	var s3_cnt := maxi(2, total_count - s1_cnt - s2_cnt)
+	var t := 0.35
+
+	# Surge 1: Scout Vanguard
+	for i in range(s1_cnt):
+		var kind := "e01_bug"
+		if w >= 3 and i % 3 == 1:
+			kind = "e02_frog"
+		elif w >= 4 and i % 4 == 2:
+			kind = "e03_bird"
+		spawn_queue.append({"kind": kind, "time": t, "is_swarm": false})
+		t += maxf(0.16, 0.52 / pow(1.04, wf))
+
+	# Dramatic breather before main Beast Tide flood
+	t += 1.5
+	# Surge 2: Main Beast Tide Flood (dense rapid packs!)
+	for i in range(s2_cnt):
 		var kind := "e01_bug"
 		if w >= 2 and i % 3 == 1:
 			kind = "e02_frog"
-		if w >= 4 and i % 5 == 2:
+		elif w >= 4 and i % 5 == 2:
 			kind = "e03_bird"
-		if w >= 5 and i % 6 == 3:
-			kind = "e06_thief"
-		if w >= 6 and i % 7 == 4:
-			kind = "e04_cat_mage"
-		if w >= 8 and i % 8 == 5:
+		spawn_queue.append({"kind": kind, "time": t, "is_swarm": true})
+		t += maxf(0.08, 0.22 / pow(1.03, wf))
+
+	# Dramatic breather before Elite / Boss Push
+	t += 1.6
+	# Surge 3: Elite / Siege Breakers
+	for i in range(s3_cnt):
+		var kind := "e01_bug"
+		if w >= 8 and i % 3 == 0:
 			kind = "e05_hippo"
-		spawn_queue.append({"kind": kind, "time": t})
-		t += maxf(0.18, 0.96 / pow(1.06, wf))
+		elif w >= 6 and i % 3 == 1:
+			kind = "e04_cat_mage"
+		elif w >= 5 and i % 4 == 2:
+			kind = "e06_thief"
+		elif w >= 2:
+			kind = "e02_frog"
+		spawn_queue.append({"kind": kind, "time": t, "is_swarm": false})
+		t += maxf(0.18, 0.44 / pow(1.04, wf))
+
+	if is_grand_tide_wave and w < 30:
+		spawn_queue.append({"kind": "mini_boss", "time": t + 0.4, "is_swarm": false})
+		effects.append({"kind": "dmg_num", "pos": CITADEL_POS + Vector2(0, -110), "text": "GRAND BEAST TIDE!", "color": Color("#be123c"), "timer": 2.4, "max_timer": 2.4})
+	elif w == 30:
+		spawn_queue.append({"kind": "boss_ink_tyrant", "time": t + 0.8, "is_swarm": false})
+		effects.append({"kind": "dmg_num", "pos": CITADEL_POS + Vector2(0, -110), "text": "FINAL BEAST TIDE!", "color": Color("#be123c"), "timer": 2.8, "max_timer": 2.8})
 	if w % 5 == 0 and w < 30:
 		spawn_queue.append({"kind": "mini_boss", "time": t + 0.5})
 	elif w == 30:
 		spawn_queue.append({"kind": "boss_ink_tyrant", "time": t + 1.0})
 
-func _spawn_enemy(kind: String) -> void:
+func _spawn_enemy(kind: String, is_swarm: bool = false) -> void:
 	var edef: Dictionary = GameData.ENEMIES[kind]
 	var wf := float(wave - 1)
-	var scale := 1.0 + wf * 0.16 + wf * wf * 0.012
+	var scale := (1.0 + wf * 0.16 + wf * wf * 0.012) * (0.78 if is_swarm else 1.0)
 	var can_swim := bool(edef.get("aquatic", false))
 	var is_fly := bool(edef["flying"])
 	var candidates: Array[Vector2i] = []
@@ -1796,7 +2131,7 @@ func _spawn_enemy(kind: String) -> void:
 		if upcoming_wave_dirs.is_empty() or upcoming_wave_dirs.has(_tile_dir_edge(c_pt.x, c_pt.y)):
 			dir_candidates.append(c_pt)
 	var use_pool := dir_candidates if not dir_candidates.is_empty() else candidates
-	var spawn_cell := Vector2i(7, 0)
+	var spawn_cell := Vector2i(citadel_center_tile(), 0)
 	if not use_pool.is_empty():
 		spawn_cell = use_pool[_rng.randi_range(0, use_pool.size() - 1)]
 	var sgx: int = spawn_cell.x
@@ -1818,6 +2153,9 @@ func _spawn_enemy(kind: String) -> void:
 		"slow_timer": 4.0 if (is_thief and bool(_wave_buffs.get("thief_slow", false))) else 0.0,
 		"freeze_timer": 0.0,
 		"stun_timer": 0.0,
+		"root_timer": 0.0,
+		"grounded_timer": 0.0,
+		"is_swarm": is_swarm,
 		"shocked_timer": 0.0,
 		"shocked_dmg": 0.0,
 		"shocked_explosive": false,
@@ -1896,6 +2234,7 @@ func step_ambient_vfx(delta: float) -> void:
 	_step_zones(delta)
 	_step_burning_tiles(delta)
 	_step_builders(delta)
+	_step_gates(delta)
 	if not projectiles.is_empty():
 		projectiles.clear()
 	if not ari.is_empty():
@@ -1913,17 +2252,21 @@ func step_ambient_vfx(delta: float) -> void:
 func _step_burning_tiles(delta: float) -> void:
 	if burning_tiles.is_empty():
 		return
+	_fire_spread_cd = maxf(0.0, _fire_spread_cd - delta)
+	var do_spread := _fire_spread_cd <= 0.0
+	if do_spread:
+		_fire_spread_cd = 1.0
 	var keys := burning_tiles.keys()
 	for k in keys:
 		var prev_rem: float = float(burning_tiles[k])
 		var rem: float = prev_rem - delta
 		var parts := String(k).split(",")
-		if parts.size() == 2 and prev_rem > 2.4 and rem <= 2.4:
+		if parts.size() == 2 and ((prev_rem > 2.4 and rem <= 2.4) or do_spread):
 			var gx := int(parts[0])
 			var gy := int(parts[1])
 			if gx >= 0 and gx < GRID_N and gy >= 0 and gy < GRID_N:
 				var src_ter := String(grid_tiles[gy][gx]["terrain"])
-				if src_ter == "TALL_GRASS":
+				if src_ter == "TALL_GRASS" or src_ter == "FOREST":
 					for step_d: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 						var nx: int = gx + step_d.x
 						var ny: int = gy + step_d.y
@@ -1932,18 +2275,57 @@ func _step_burning_tiles(delta: float) -> void:
 						var nkey := "%d,%d" % [nx, ny]
 						var ntile: Dictionary = grid_tiles[ny][nx]
 						var nter := String(ntile["terrain"])
+						var spread_ok := (prev_rem > 2.4 and rem <= 2.4) or (_rng.randf() < 0.18)
+						if not spread_ok:
+							continue
 						if nter == "TALL_GRASS" and not bool(ntile.get("burned_clear", false)) and not burning_tiles.has(nkey):
-							burning_tiles[nkey] = 3.2
+							burning_tiles[nkey] = 3.5
 							ntile["burned_clear"] = true
 							tile_color_dirty = true
 						elif nter == "FOREST" and not burning_tiles.has(nkey):
-							burning_tiles[nkey] = 5.5
+							burning_tiles[nkey] = 4.8
 							tile_color_dirty = true
 		if rem <= 0.0:
 			burning_tiles.erase(k)
 			tile_color_dirty = true
 		else:
 			burning_tiles[k] = rem
+
+func _step_gates(delta: float) -> void:
+	for w in walls:
+		var gx := int(w["gx"])
+		var gy := int(w["gy"])
+		if not is_gate_tile(gx, gy):
+			continue
+		var key := "%d,%d" % [gx, gy]
+		if bool(w["breached"]):
+			gate_open_amount[key] = 1.0
+			continue
+		var target_open := 1.0
+		if wave_active:
+			target_open = 0.0
+			if not is_gate_threatened(gx, gy):
+				var gate_grid := Vector2(float(gx) + 0.5, float(gy) + 0.5)
+				if not nami.is_empty() and not bool(nami.get("ko", false)):
+					if world_to_grid(Vector2(nami["pos"])).distance_to(gate_grid) <= 1.25:
+						target_open = 1.0
+				if target_open < 0.5:
+					for s in soldiers:
+						if float(s.get("hp", 0.0)) > 0.0:
+							if world_to_grid(Vector2(s["pos"])).distance_to(gate_grid) <= 1.25:
+								target_open = 1.0
+								break
+				if target_open < 0.5:
+					for col in collectors:
+						if world_to_grid(Vector2(col["pos"])).distance_to(gate_grid) <= 1.25:
+							target_open = 1.0
+							break
+		var cur := float(gate_open_amount.get(key, 1.0))
+		var speed := 5.0 * delta
+		if absf(target_open - cur) <= speed:
+			gate_open_amount[key] = target_open
+		else:
+			gate_open_amount[key] = cur + signf(target_open - cur) * speed
 
 func step(delta: float) -> void:
 	if not wave_active:
@@ -1954,13 +2336,14 @@ func step(delta: float) -> void:
 
 	while not spawn_queue.is_empty() and float(spawn_queue[0]["time"]) <= wave_elapsed:
 		var next_s: Dictionary = spawn_queue.pop_front()
-		_spawn_enemy(String(next_s["kind"]))
+		_spawn_enemy(String(next_s["kind"]), bool(next_s.get("is_swarm", false)))
 
 	_step_ari_and_towers(delta)
 	_step_nami(delta)
 	_step_soldiers(delta)
 	_step_collectors(delta)
 	_step_builders(delta)
+	_step_gates(delta)
 	_step_projectiles(delta)
 	_step_zones(delta)
 	_step_outer_traps(delta)
@@ -2700,6 +3083,11 @@ func _damage_enemy(e: Dictionary, raw_dmg: float, is_true: bool, source_tag: Str
 		mult *= 1.18
 	if float(e["color_amp"]) > 0.0:
 		mult *= (1.0 + float(e["color_amp"]))
+	# Terrain Synergy: wet enemies on WATER / MOAT take +25% Electric/Frost damage!
+	if color_tag in ["purple", "magenta", "sky_blue", "turquoise"]:
+		var wet_ter := String(_terrain_at_pos(Vector2(e["pos"]))["terrain"])
+		if wet_ter == "WATER" or wet_ter == "MOAT":
+			mult *= 1.25
 
 	var final_dmg := maxf(1.0, raw_dmg * mult)
 	e["hp"] = float(e["hp"]) - final_dmg
@@ -2846,17 +3234,20 @@ func _step_enemies(delta: float) -> void:
 		if float(e["slow_timer"]) <= 0.0: e["slow_pct"] = 0.0
 		e["freeze_timer"] = maxf(0.0, float(e["freeze_timer"]) - delta)
 		e["stun_timer"] = maxf(0.0, float(e["stun_timer"]) - delta)
+		e["root_timer"] = maxf(0.0, float(e.get("root_timer", 0.0)) - delta)
+		e["grounded_timer"] = maxf(0.0, float(e.get("grounded_timer", 0.0)) - delta)
 		e["shocked_timer"] = maxf(0.0, float(e["shocked_timer"]) - delta)
 		e["marked_timer"] = maxf(0.0, float(e["marked_timer"]) - delta)
 
-		if float(e["freeze_timer"]) > 0.0 or float(e["stun_timer"]) > 0.0:
+		if float(e["freeze_timer"]) > 0.0 or float(e["stun_timer"]) > 0.0 or float(e.get("root_timer", 0.0)) > 0.0:
 			kept.append(e)
 			continue
 
 		var ep: Vector2 = e["pos"]
 		var can_swim := bool(e.get("aquatic", false))
+		var eff_flying := bool(e["flying"]) and float(e.get("grounded_timer", 0.0)) <= 0.0
 		var spd := float(e["speed"]) * (1.0 - minf(0.65, float(e["slow_pct"])))
-		if not bool(e["flying"]):
+		if not eff_flying:
 			var ter_d := _terrain_at_pos(ep)
 			var ter := String(ter_d["terrain"])
 			var t_key := String(ter_d["key"])
@@ -2866,20 +3257,21 @@ func _step_enemies(delta: float) -> void:
 				spd *= 0.60
 			elif ter == "FOREST":
 				if burning_tiles.has(t_key):
-					_damage_enemy(e, 22.0 * delta, true, "fire")
+					_damage_enemy(e, 26.0 * delta, true, "fire")
 					if float(e["hp"]) <= 0.0:
 						continue
 				else:
 					spd *= 0.70
 			elif ter == "TALL_GRASS":
 				if burning_tiles.has(t_key):
-					_damage_enemy(e, 14.0 * delta, true, "fire")
+					_damage_enemy(e, 18.0 * delta, true, "fire")
 					if float(e["hp"]) <= 0.0:
 						continue
 			elif ter == "SWAMP":
-				spd *= 0.65
+				spd *= 0.60
 				var kind_s := String(e["kind"])
-				if kind_s != "mini_boss" and kind_s != "boss_ink_tyrant" and _rng.randf() < 0.06 * delta:
+				var is_small := (bool(e.get("is_swarm", false)) or float(e.get("max_hp", 999.0)) <= 120.0)
+				if kind_s != "mini_boss" and kind_s != "boss_ink_tyrant" and is_small and _rng.randf() < 0.10 * delta:
 					e["hp"] = 0.0
 					effects.append({"kind": "dmg_num", "pos": ep + Vector2(0, -18), "text": "SUNK!", "color": Color("#1c1917"), "timer": 0.60, "max_timer": 0.60})
 					_on_enemy_killed(e, "swamp")

@@ -4,12 +4,125 @@ extends Node3D
 const OUTLINE_COLOR := Color("#1e1b18")
 const BASE_TINT := Color(0.94, 0.93, 0.91, 1.0)
 
+static var _prop_shader: Shader = null
+
 var model_id: String = ""
 var category: String = ""
 var _pivot: Node3D = null
-var _mats: Array[StandardMaterial3D] = []
+var _mats: Array[ShaderMaterial] = []
 var _last_tint: Color = Color(-1.0, -1.0, -1.0, 1.0)
+var _last_damage: float = -1.0
 var _base_scale: Vector3 = Vector3.ONE
+
+static func _get_prop_shader() -> Shader:
+	if _prop_shader != null:
+		return _prop_shader
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode unshaded, depth_draw_opaque, cull_back;
+
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap;
+uniform float has_tex = 0.0;
+uniform vec4 tint_col : source_color = vec4(0.94, 0.93, 0.91, 1.0);
+uniform float damage_amt : hint_range(0.0, 1.0) = 0.0;
+uniform vec3 ink_col : source_color = vec3(0.118, 0.106, 0.094);
+
+varying vec3 v_local_pos;
+varying vec3 v_local_norm;
+
+float hash31(vec3 p) {
+	p = fract(p * 0.1031);
+	p += dot(p, p.yzx + 33.33);
+	return fract((p.x + p.y) * p.z);
+}
+
+vec3 hash33(vec3 p3) {
+	p3 = fract(p3 * vec3(0.1031, 0.1030, 0.0973));
+	p3 += dot(p3, p3.yxz + 33.33);
+	return fract((p3.xxy + p3.yxx) * p3.zyx);
+}
+
+// Fast 3D Voronoi edge distance for crisp object-space ink cracks that never slide on rotation
+float voronoi_edge(vec3 x) {
+	vec3 n = floor(x);
+	vec3 f = fract(x);
+	vec3 mg = vec3(0.0);
+	vec3 mr = vec3(0.0);
+	float md = 8.0;
+	for (int k = -1; k <= 1; k++) {
+		for (int j = -1; j <= 1; j++) {
+			for (int i = -1; i <= 1; i++) {
+				vec3 g = vec3(float(i), float(j), float(k));
+				vec3 o = hash33(n + g);
+				vec3 r = g + o - f;
+				float d = dot(r, r);
+				if (d < md) {
+					md = d;
+					mr = r;
+					mg = g;
+				}
+			}
+		}
+	}
+	float edge_d = 8.0;
+	for (int k = -1; k <= 1; k++) {
+		for (int j = -1; j <= 1; j++) {
+			for (int i = -1; i <= 1; i++) {
+				vec3 g = mg + vec3(float(i), float(j), float(k));
+				vec3 o = hash33(n + g);
+				vec3 r = g + o - f;
+				if (dot(mr - r, mr - r) > 0.0001) {
+					edge_d = min(edge_d, dot(0.5 * (mr + r), normalize(r - mr)));
+				}
+			}
+		}
+	}
+	return edge_d;
+}
+
+void vertex() {
+	v_local_pos = VERTEX;
+	v_local_norm = NORMAL;
+}
+
+void fragment() {
+	vec3 tex_c = (has_tex > 0.5) ? texture(albedo_tex, UV).rgb : vec3(1.0);
+	vec3 col = tex_c * tint_col.rgb;
+
+	if (damage_amt > 0.01) {
+		// Slight weathered soot/chip darkening proportional to damage
+		float chip_n = hash31(floor(v_local_pos * 18.0));
+		float soot = damage_amt * (0.24 + 0.14 * smoothstep(0.35, 0.85, chip_n));
+		col = mix(col, col * vec3(0.58, 0.54, 0.50), clamp(soot, 0.0, 0.52));
+
+		// Primary coarse ink cracks + secondary fine branching cracks when heavily damaged
+		vec3 p = v_local_pos * 4.2;
+		float e1 = voronoi_edge(p);
+		float width1 = mix(0.032, 0.072, damage_amt);
+		float mask1 = 1.0 - smoothstep(width1 * 0.45, width1, e1);
+		// Gate crack density slightly with macro noise so undamaged areas stay readable
+		float cluster = smoothstep(mix(0.42, 0.08, damage_amt), mix(0.75, 0.38, damage_amt), hash31(floor(p * 0.8 + vec3(2.3))));
+		float crack = mask1 * (0.65 + 0.35 * cluster);
+
+		if (damage_amt > 0.6) {
+			float e2 = voronoi_edge(v_local_pos * 8.6 + vec3(4.1, 1.7, 2.9));
+			float width2 = 0.052 * (damage_amt - 0.35);
+			float mask2 = 1.0 - smoothstep(width2 * 0.45, width2, e2);
+			crack = max(crack, mask2 * 0.82);
+		}
+
+		// Slight pale chip rim next to deep cracks on heavy damage
+		float rim = (1.0 - smoothstep(width1, width1 + 0.035, e1)) * (1.0 - mask1) * damage_amt * 0.25;
+		col = mix(col, vec3(0.86, 0.82, 0.74), rim);
+		col = mix(col, ink_col, clamp(crack, 0.0, 0.94));
+	}
+
+	ALBEDO = col;
+}
+"""
+	_prop_shader = sh
+	return sh
 
 static func try_create(cat: String, id: String, target_footprint: float, target_height: float, outline_grow: float = 0.008) -> Building3DProp:
 	var path := "res://assets_zine/models/%s/%s.glb" % [cat, id]
@@ -111,16 +224,22 @@ func _apply_storybook_unshaded(node: Node, outline_grow: float) -> void:
 		var mi := node as MeshInstance3D
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		if mi.mesh != null:
+			var sh := _get_prop_shader()
 			for si in range(mi.mesh.get_surface_count()):
 				var src := mi.get_active_material(si)
 				if src == null:
 					src = mi.mesh.surface_get_material(si)
-				var mat := StandardMaterial3D.new()
-				if src is BaseMaterial3D:
-					mat.albedo_texture = (src as BaseMaterial3D).albedo_texture
-					mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-				mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-				mat.albedo_color = BASE_TINT
+				var mat := ShaderMaterial.new()
+				mat.shader = sh
+				if src is BaseMaterial3D and (src as BaseMaterial3D).albedo_texture != null:
+					mat.set_shader_parameter("albedo_tex", (src as BaseMaterial3D).albedo_texture)
+					mat.set_shader_parameter("has_tex", 1.0)
+				else:
+					mat.set_shader_parameter("has_tex", 0.0)
+				mat.set_shader_parameter("tint_col", BASE_TINT)
+				mat.set_shader_parameter("damage_amt", 0.0)
+				mat.set_shader_parameter("ink_col", OUTLINE_COLOR)
+
 				var outline := StandardMaterial3D.new()
 				outline.cull_mode = BaseMaterial3D.CULL_FRONT
 				outline.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -138,7 +257,15 @@ func set_tint(tint: Color) -> void:
 		return
 	_last_tint = tint
 	for m in _mats:
-		m.albedo_color = tint
+		m.set_shader_parameter("tint_col", tint)
+
+func set_damage(amount: float) -> void:
+	var a := clampf(amount, 0.0, 1.0)
+	if absf(a - _last_damage) < 0.005:
+		return
+	_last_damage = a
+	for m in _mats:
+		m.set_shader_parameter("damage_amt", a)
 
 func set_recoil(rec: float) -> void:
 	if _pivot == null:

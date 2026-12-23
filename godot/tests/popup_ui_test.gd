@@ -62,7 +62,7 @@ func _check_ui() -> void:
 	_check(first_bench_btn != null, "Bench card button must exist")
 	if first_bench_btn != null:
 		first_bench_btn.pressed.emit()
-		_check(view.active_tool_mode == "" and ui.selected_bench_idx == 0, "Selecting bench card must clear active_tool_mode")
+		_check(view.active_tool_mode == "" and ui.selected_blueprint_kind == "tower" and ui.selected_blueprint_id != "", "Selecting blueprint card must clear active_tool_mode and select tower blueprint")
 		ui._unhandled_input(esc_bench)
 	_check(run.rng.state == rng_state, "Camera changed RNG state")
 	ui._on_spin_requested()
@@ -282,6 +282,32 @@ func _check_ui() -> void:
 	if shop_btns.size() == 2:
 		_check(not shop_btns[0].disabled, "Affordable shop offer must be enabled")
 		_check(shop_btns[1].disabled, "Unaffordable shop offer must be disabled")
+
+	# In-battlefield Start/Repair dock & 4-Tab Full-Width Bench Dock check
+	_check(ui._battle_action_dock != null and ui._battle_action_dock.get_parent() == ui._battlefield, "Start/Repair action dock must live inside _battlefield")
+	_check(ui._wave_cta_btn.get_parent() == ui._battle_action_dock and ui._wall_repair_box.get_parent() == ui._battle_action_dock, "Start Wave and Repair box must be inside _battle_action_dock")
+	_check(ui._bench_tab_btns.size() == 4, "Bench must have 4 tabs (Tower, Nhà, Builder, Lính)")
+	(ui._bench_tab_btns["builder"] as Button).emit_signal("pressed")
+	_check(ui.bench_tab == "builder" and ui._bench_flow.find_child("BuilderTool_trap_net", true, false) != null, "Builder tab must show trap_net tool")
+	_check(ui._bench_flow.find_child("BuilderTool_trap_oil", true, false) != null, "Builder tab must show trap_oil tool")
+	ui.run.battle.place_barracks("B1", "b01_infantry", {"red": 3, "orange": 1})
+	ui.run.pigments["red"] = 5
+	(ui._bench_tab_btns["army"] as Button).emit_signal("pressed")
+	_check(ui.bench_tab == "army" and ui._bench_flow.find_child("RecruitBtn_b01_infantry", true, false) != null, "Army tab must show Recruit button for built barracks")
+	_check(ui._bench_flow.find_child("RallyTypeBtn_b01_infantry", true, false) != null, "Army tab must show Rally button for built barracks")
+	(ui._bench_tab_btns["tower"] as Button).emit_signal("pressed")
+	_check(ui.bench_tab == "tower", "Switching back to Tower tab must succeed")
+
+	# Pre-game Configuration Overlay check (open -> pick large_21 -> Start Game -> restore classic_15)
+	ui._open_config_overlay(false)
+	_check(ui._config_overlay != null and ui._config_overlay.visible, "Pre-game config overlay must become visible")
+	_check(ui._cfg_map_btns.has("large_21") and ui._cfg_map_btns.has("classic_15"), "Config overlay must show classic_15 and large_21 buttons")
+	(ui._cfg_map_btns["large_21"] as Button).emit_signal("pressed")
+	_check(ui._cfg_map == "large_21", "Clicking large_21 must select large_21 preset")
+	ui._start_configured_run("large_21", "NORMAL", 888)
+	_check(not ui._config_overlay.visible and ui.run.map_preset == "large_21" and BattleEngine.GRID_N == 21 and ui.run.battle.walls.size() == 24, "Starting configured large_21 run must close overlay and load 21x21 map with 24 walls")
+	ui._restart_run(504, "res://logs", false, "classic_15", "NORMAL")
+	_check(ui.run.map_preset == "classic_15" and BattleEngine.GRID_N == 15 and ui.run.battle.walls.size() == 16, "Switching back to classic_15 must restore 15x15 map cleanly")
 
 	# GAME_OVER and VICTORY overlays + _restart_run()
 	ui.run.phase = "GAME_OVER"

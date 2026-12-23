@@ -24,9 +24,11 @@ func _init() -> void:
 	_test_14_dev_feedback_collector()
 	_test_15_tab_battle_and_color_victory()
 	_test_16_four_gates_and_wall_collision()
+	_test_17_large_map_portcullis_and_damage()
+	_test_18_beast_tide_traps_blueprints_and_recruit()
 
 	if _failures.is_empty():
-		print("ALL_TESTS_PASSED (16 suites)")
+		print("ALL_TESTS_PASSED (18 suites)")
 		quit(0)
 	else:
 		print("TESTS_FAILED: %d" % _failures.size())
@@ -557,8 +559,9 @@ func _test_13_16_walls_tower_bonus_and_builders() -> void:
 	var bbe := br.battle
 	_assert_true(Vector2(bbe.builders[0]["pos"]).distance_to(BattleEngine.CITADEL_POS) <= 1.0, "Idle builder must start inside Citadel Keep")
 
-	# Archer moves toward distant target & fires arrows with attack_anim
+	# Archer moves toward distant target & fires arrows with attack_anim (pure TAB: recruit soldier first!)
 	bbe.place_barracks("B1", "b02_archery", {"sky_blue": 3, "green": 1})
+	bbe.recruit_soldier_from_barracks("b02_archery")
 	bbe.setup_wave(2, {}, ["red"], [], 1)
 	bbe.spawn_queue.clear()
 	bbe.enemies.clear()
@@ -811,8 +814,10 @@ func _test_15_tab_battle_and_color_victory() -> void:
 	var be := run.battle
 	be.roll_upcoming_wave_dirs(1)
 	_assert_true(be.upcoming_wave_dirs.size() == 1, "W1 must warn 1 direction")
+	be.roll_upcoming_wave_dirs(9)
+	_assert_true(be.upcoming_wave_dirs.size() == 1, "W9 must warn 1 direction")
 	be.roll_upcoming_wave_dirs(10)
-	_assert_true(be.upcoming_wave_dirs.size() == 1, "W10 must warn 1 direction")
+	_assert_true(be.upcoming_wave_dirs.size() == 2 and be.is_grand_tide_wave, "W10 Grand Beast Tide must warn 2 directions")
 	be.roll_upcoming_wave_dirs(11)
 	_assert_true(be.upcoming_wave_dirs.size() == 2, "W11 must warn 2 directions")
 	be.roll_upcoming_wave_dirs(21)
@@ -852,9 +857,10 @@ func _test_15_tab_battle_and_color_victory() -> void:
 	_assert_true(be.set_barracks_rally("B1", BattleEngine.tile_center_world(6, 7)), "Rally flag must be allowed on colored citadel tile")
 	_assert_true(be.set_nami_rally(BattleEngine.tile_center_world(8, 7)), "Nami rally flag must be allowed on colored citadel tile")
 
-	# 5. Auto-Veterancy (1★ and 5★)
+	# 5. Auto-Veterancy (1★ and 5★) — pure TAB: recruit soldier first!
+	be.recruit_soldier_from_barracks("b01_infantry")
 	be.setup_wave(2, {}, ["red"], [], 1)
-	_assert_true(not be.soldiers.is_empty(), "Barracks must spawn soldiers")
+	_assert_true(not be.soldiers.is_empty(), "Recruited soldier must persist into wave")
 	var s0: Dictionary = be.soldiers[0]
 	var base_dmg0 := float(s0["dmg"])
 	be._award_soldier_kill(s0, 3)
@@ -866,10 +872,12 @@ func _test_15_tab_battle_and_color_victory() -> void:
 	var conv_run := RunState.new(902)
 	var cbe := conv_run.battle
 	cbe.place_barracks("B1", "b01_infantry", {"red": 3, "orange": 1})
+	cbe.recruit_soldier_from_barracks("b01_infantry")
 	cbe.setup_wave(1, {}, ["red"], [], 1)
 	cbe.spawn_queue.clear()
 	cbe.enemies.clear()
 	var s_victim: Dictionary = cbe.soldiers[0]
+	s_victim["pos"] = BattleEngine.tile_center_world(7, 10)
 	s_victim["color_integrity"] = 0.0
 	cbe._damage_ally(s_victim, 1.0)
 	var found_cs := false
@@ -886,6 +894,7 @@ func _test_15_tab_battle_and_color_victory() -> void:
 	# Coat Color immunity & cost deduction
 	conv_run.pigments["red"] = 10
 	cbe.place_barracks("B2", "b01_infantry", {"red": 3, "orange": 1})
+	cbe.recruit_soldier_from_barracks("b01_infantry")
 	cbe.setup_wave(1, {}, ["red"], [], 1)
 	_assert_true(conv_run.coat_barracks("B2", "red"), "Coat barracks with Red ink must succeed")
 	_assert_true(int(conv_run.pigments["red"]) == 6, "U Barracks with 2 units Red coat must deduct 4 ink")
@@ -906,7 +915,7 @@ func _test_15_tab_battle_and_color_victory() -> void:
 	_assert_true(int(tr_run.pigments["red"]) == 8 and tbe.outer_traps.size() == 1, "Trap must deduct 2 ink and appear")
 	tbe.grid_tiles[ty][tx + 1]["terrain"] = "GRASS"
 	_assert_true(tr_run.buy_outer_barricade(tx + 1, ty, "sky_blue"), "Placing outer barricade must succeed")
-	_assert_true(int(tr_run.pigments["sky_blue"]) == 7 and tbe.outer_barricades.size() == 1, "Barricade must deduct 3 ink and appear")
+	_assert_true(int(tr_run.pigments["sky_blue"]) == 8 and tbe.outer_barricades.size() == 1, "Barricade must deduct 2 ink and appear")
 
 	# 8. Tile Auto-Hardening (3 clean waves), Normal vs Hard adjacency, Coverage cost, & COLOR_100 Victory
 	var hc_run := RunState.new(904)
@@ -958,6 +967,8 @@ func _test_15_tab_battle_and_color_victory() -> void:
 	var heal_be := h_run.battle
 	heal_be.place_barracks("B1", "b04_sanctuary", {"turquoise": 1, "white": 1})
 	heal_be.place_barracks("B2", "b01_infantry", {"red": 3, "orange": 1})
+	heal_be.recruit_soldier_from_barracks("b04_sanctuary")
+	heal_be.recruit_soldier_from_barracks("b01_infantry")
 	heal_be.setup_wave(1, {}, ["red"], [], 1)
 	heal_be.spawn_queue.clear()
 	heal_be.enemies.clear()
@@ -1000,7 +1011,7 @@ func _test_15_tab_battle_and_color_victory() -> void:
 	te["speed"] = 0.0
 	var te_hp0 := float(te["hp"])
 	heal_be._step_outer_traps(0.1)
-	_assert_true(float(te["hp"]) < te_hp0 and float(te["slow_pct"]) >= 0.30, "Red trap must damage and slow enemy on contact")
+	_assert_true(float(te["hp"]) < te_hp0 and float(te["armor_shred"]) >= 0.25, "Red spike trap must damage and shred armor on contact")
 	var saw_splash := false
 	for fx_t in heal_be.effects:
 		if String(fx_t.get("kind", "")) == "splash":
@@ -1045,3 +1056,144 @@ func _test_16_four_gates_and_wall_collision() -> void:
 	_assert_true(wi >= 0, "Wall index at (6,5) must exist")
 	be.walls[wi]["breached"] = true
 	_assert_true(be.is_tile_walkable(6, 5, false, false), "Breached wall must become walkable")
+
+func _test_17_large_map_portcullis_and_damage() -> void:
+	# 1. Verify Large 21x21 (7x7 Citadel) symmetry, plots, bridges, gates & wall collision
+	var run_l := RunState.new(777, "large_21", "NORMAL")
+	var be := run_l.battle
+	_assert_true(BattleEngine.GRID_N == 21 and BattleEngine.CITADEL_MIN == 7 and BattleEngine.CITADEL_MAX == 13, "large_21 must configure 21x21 grid with 7x7 citadel (7..13)")
+	_assert_true(be.walls.size() == 24, "large_21 citadel must have 24 individual wall tiles (got %d)" % be.walls.size())
+	_assert_true(be.tower_plots.size() == 8, "large_21 citadel must keep 8 tower plots (4 corners + 4 gates)")
+	_assert_true(be.barracks_plots.size() == 12, "large_21 citadel must provide 12 barracks plots (got %d)" % be.barracks_plots.size())
+	for g_pt: Vector2i in [Vector2i(10, 7), Vector2i(13, 10), Vector2i(10, 13), Vector2i(7, 10)]:
+		_assert_true(be.is_gate_tile(g_pt.x, g_pt.y), "Gate missing at (%d,%d)" % [g_pt.x, g_pt.y])
+		_assert_true(be.is_tile_walkable(g_pt.x, g_pt.y, false, false), "Gate (%d,%d) must be walkable for friendlies" % [g_pt.x, g_pt.y])
+	for mb_pt: Vector2i in [Vector2i(10, 6), Vector2i(14, 10), Vector2i(10, 14), Vector2i(6, 10)]:
+		_assert_true(String(be.grid_tiles[mb_pt.y][mb_pt.x]["terrain"]) == "BRIDGE", "Moat bridge missing at (%d,%d)" % [mb_pt.x, mb_pt.y])
+	_assert_true(not be.is_tile_walkable(8, 7, false, false), "Solid wall tile (8,7) must block friendly movement")
+
+	# 2. Verify Auto-Portcullis: drops shut in Battle, opens when Nami nears gate, stays open when breached
+	be.wave_active = true
+	be.nami["ko"] = false
+	be.nami["pos"] = BattleEngine.tile_center_world(10, 19)
+	for _i in range(20):
+		be._step_gates(0.1)
+	_assert_true(float(be.gate_open_amount.get("10,13", 1.0)) < 0.15, "South Gate portcullis must close when wave active and no friendly nearby")
+	_assert_true(float(be.gate_open_amount.get("10,7", 1.0)) < 0.15, "North Gate portcullis must close when wave active and no friendly nearby")
+	be.nami["pos"] = BattleEngine.tile_center_world(10, 14)
+	for _i in range(20):
+		be._step_gates(0.1)
+	_assert_true(float(be.gate_open_amount.get("10,13", 0.0)) > 0.85, "South Gate portcullis must open when Nami approaches")
+	_assert_true(float(be.gate_open_amount.get("10,7", 1.0)) < 0.15, "Distant North Gate must remain closed while only South Gate has Nami")
+
+	# 2b. Verify enemy threat lockdown & friendly detour pathfinding around besieged gate
+	be.enemies.append({"uid": 99901, "hp": 50.0, "pos": BattleEngine.tile_center_world(10, 14)})
+	_assert_true(be.is_gate_threatened(10, 13), "South Gate must be marked threatened when enemy is within 2.2 tiles")
+	for _i in range(20):
+		be._step_gates(0.1)
+	_assert_true(float(be.gate_open_amount.get("10,13", 1.0)) < 0.15, "South Gate MUST stay locked shut while enemy is near even if Nami is right beside it")
+	_assert_true(not be.is_tile_walkable(10, 13, false, false), "Threatened intact gate must block friendly entry")
+	var detour_step := be._bfs_next_tile(Vector2i(10, 12), Vector2i(10, 15), false, false)
+	_assert_true(detour_step != Vector2i(10, 13) and detour_step != Vector2i(10, 12), "BFS from inside South Gate must detour around locked gate (got %s)" % str(detour_step))
+	be.enemies[0]["hp"] = 0.0
+	_assert_true(not be.is_gate_threatened(10, 13), "Dead enemy must not threaten gate")
+	_assert_true(be.is_tile_walkable(10, 13, false, false), "Gate must become walkable again once threat clears")
+	for _i in range(20):
+		be._step_gates(0.1)
+	_assert_true(float(be.gate_open_amount.get("10,13", 0.0)) > 0.85, "South Gate must open again for Nami once enemy threat is cleared")
+	be.enemies.clear()
+
+	var n_wi := be.get_wall_idx_at_grid(10, 7)
+	be.walls[n_wi]["breached"] = true
+	be._step_gates(0.1)
+	_assert_true(float(be.gate_open_amount.get("10,7", 0.0)) >= 0.99, "Breached gate must stay fully open")
+
+	# 3. Verify 4-stage HP damage helper
+	_assert_true(BattleEngine.damage_stage_for_ratio(1.0, false) == 0, "100% HP must be stage 0")
+	_assert_true(BattleEngine.damage_stage_for_ratio(0.65, false) == 0, "65% HP must be stage 0")
+	_assert_true(BattleEngine.damage_stage_for_ratio(0.50, false) == 1, "50% HP must be stage 1")
+	_assert_true(BattleEngine.damage_stage_for_ratio(0.20, false) == 2, "20% HP must be stage 2")
+	_assert_true(BattleEngine.damage_stage_for_ratio(0.0, true) == 3, "Breached wall must be stage 3")
+
+	# 4. Verify switching back to classic_15 restores 15x15 cleanly
+	var run_c := RunState.new(101, "classic_15", "NORMAL")
+	_assert_true(BattleEngine.GRID_N == 15 and run_c.battle.walls.size() == 16 and run_c.battle.barracks_plots.size() == 6, "Switching back to classic_15 must restore 15x15, 16 walls, 6 barracks")
+
+func _test_18_beast_tide_traps_blueprints_and_recruit() -> void:
+	# 1. Grand Beast Tide (waves 5, 10, 15, 20, 25, 30) surge count & boss
+	var r := RunState.new(1234, "classic_15", "NORMAL")
+	var be := r.battle
+	_assert_true(BattleEngine.is_grand_beast_tide(5) and BattleEngine.is_grand_beast_tide(10) and BattleEngine.is_grand_beast_tide(30), "Waves 5/10/30 must be Grand Beast Tide")
+	_assert_true(not BattleEngine.is_grand_beast_tide(4) and not BattleEngine.is_grand_beast_tide(7), "Non-cycle finale waves must not be Grand Beast Tide")
+	be.spawn_queue.clear()
+	be._build_wave_spawns(4)
+	var w4_cnt := be.spawn_queue.size()
+	be.spawn_queue.clear()
+	be._build_wave_spawns(5)
+	var w5_cnt := be.spawn_queue.size()
+	var w5_has_boss := false
+	for sq in be.spawn_queue:
+		if String(sq["kind"]) == "mini_boss":
+			w5_has_boss = true
+	_assert_true(w5_cnt > w4_cnt and w5_has_boss, "Wave 5 Grand Beast Tide must spawn more beasts (%d vs %d) and include mini_boss" % [w5_cnt, w4_cnt])
+
+	# 2. 4 Specialized Traps: reject B/W, Net grounds flyers, Spike shreds armor, Oil ignites, Replace-only!
+	r.pigments["black"] = 10
+	r.pigments["white"] = 10
+	r.pigments["yellow"] = 10
+	r.pigments["red"] = 10
+	r.pigments["orange"] = 10
+	_assert_true(not r.place_outer_defense(7, 12, "trap_net", "black"), "Traps must forbid Black pigment")
+	_assert_true(not r.place_outer_defense(7, 12, "trap_net", "white"), "Traps must forbid White pigment")
+	_assert_true(r.place_outer_defense(7, 12, "trap_net", "yellow"), "Net Trap must place with Yellow pigment")
+	var net_pos := BattleEngine.tile_center_world(7, 12)
+	be.enemies.clear()
+	be._spawn_enemy("e03_bird")
+	be.enemies[0]["pos"] = net_pos
+	be._step_outer_traps(0.1)
+	_assert_true(float(be.enemies[0].get("root_timer", 0.0)) > 1.0 and float(be.enemies[0].get("grounded_timer", 0.0)) > 1.0, "Net Trap must root and ground flying enemies!")
+	# Replace-only on same tile
+	_assert_true(r.place_outer_defense(7, 12, "trap_spike", "red"), "Replacing occupied tile with Spike Trap must succeed")
+	var replaced_ok := false
+	for tr in be.outer_traps:
+		if int(tr["gx"]) == 7 and int(tr["gy"]) == 12 and String(tr.get("kind", "")) == "trap_spike":
+			replaced_ok = true
+	_assert_true(replaced_ok, "Tile (7,12) must now hold trap_spike after replacement")
+
+	# 3. Oil Trap ignites when >=3 ground beasts step on it
+	_assert_true(r.place_outer_defense(8, 12, "trap_oil", "orange"), "Oil Trap must place with Orange pigment")
+	var oil_pos := BattleEngine.tile_center_world(8, 12)
+	be.enemies.clear()
+	for _ei in range(3):
+		be._spawn_enemy("e01_bug")
+		be.enemies[be.enemies.size() - 1]["pos"] = oil_pos
+	be._step_outer_traps(0.1)
+	_assert_true(be.burning_tiles.has("8,12"), "Oil Trap must ignite tile when >=3 enemies step on it")
+
+	# 4. Pure TAB Soldier Recruitment (0 free, paid in colored ink, capped, survivors persist, dead stay dead)
+	var rec_r := RunState.new(555, "classic_15", "NORMAL")
+	var rbe := rec_r.battle
+	rbe.place_barracks("B1", "b01_infantry", {"red": 3, "orange": 1})
+	rbe.setup_wave(1, {}, ["red"], [], 1)
+	_assert_true(rbe.soldiers.is_empty(), "Pure TAB rule: building barracks must spawn 0 free soldiers")
+	_assert_true(rbe.get_barracks_type_cap("b01_infantry") == 4, "Base b01 barracks must grant Pop Cap 4")
+	rec_r.pigments["red"] = 5
+	for _ri in range(4):
+		_assert_true(rec_r.recruit_soldier("b01_infantry"), "Recruiting soldier with Red ink must succeed up to Cap 4")
+	_assert_true(not rec_r.recruit_soldier("b01_infantry"), "Must block recruiting past Pop Cap 4/4")
+	_assert_true(int(rec_r.pigments["red"]) == 1, "Recruiting 4 b01 soldiers must deduct 4 Red ink")
+	# Kill 1 soldier -> wave 2 must keep 3 alive (no free respawn)
+	rbe.soldiers[0]["hp"] = 0.0
+	rbe.setup_wave(2, {}, ["red"], [], 1)
+	_assert_true(rbe.soldiers.size() == 3, "Wave 2 must keep 3 alive veterans and NOT auto-respawn the dead soldier")
+
+	# 5. Blueprint Unlock Progression & Fallback Voucher
+	var bp_r := RunState.new(666, "classic_15", "NORMAL")
+	_assert_true(bp_r.unlocked_towers.size() == 5 and bp_r.unlocked_barracks.is_empty(), "Wave 1 must start with 5 Common Towers unlocked and 0 Barracks unlocked")
+	bp_r.pigments["red"] = 6
+	_assert_true(bp_r.deploy_blueprint("tower", "t01_red", "P1"), "deploy_blueprint must build unlocked t01_red without a bench card")
+	bp_r.pending_builder_draft = {"kind": "mixed", "source": "builder", "options": [{"kind": "barracks", "id": "b01_infantry"}]}
+	_assert_true(bp_r.pick_builder_draft(0) and bool(bp_r.unlocked_barracks.get("b01_infantry", false)), "Picking locked builder draft must permanently unlock blueprint")
+	var v_before := bp_r.free_build_vouchers
+	bp_r.pending_builder_draft = {"kind": "mixed", "source": "builder", "options": [{"kind": "barracks", "id": "b01_infantry"}]}
+	_assert_true(bp_r.pick_builder_draft(0) and bp_r.free_build_vouchers == v_before + 1, "Picking already-unlocked blueprint must award a Build Discount Voucher + bonus ink")

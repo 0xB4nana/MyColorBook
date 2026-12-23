@@ -172,7 +172,7 @@ const TOWERS := {
 const BARRACKS := {
 	"b01_infantry": {
 		"code": "B01", "name": "Infantry Barracks", "tier": "U", "unlock_colors": ["red", "orange"],
-		"cost": {"red": 3, "orange": 1}, "unit_counts": [2, 2, 3, 3], "unit_hp": 115.0, "unit_dmg": 11.0, "unit_speed": 72.0, "role": "melee_guard",
+		"cost": {"red": 3, "orange": 1}, "recruit_cost": {"red": 1}, "pop_cap_base": 4, "unit_counts": [2, 2, 3, 3], "unit_hp": 115.0, "unit_dmg": 11.0, "unit_speed": 72.0, "role": "melee_guard",
 		"skills": [
 			{"id": "b01_s1", "name": "Ink Iron Shield", "desc": "Reduces incoming physical damage by 25%."},
 			{"id": "b01_s2", "name": "Phalanx Hold", "desc": "Each guard blocks up to 2 enemies at once."},
@@ -181,7 +181,7 @@ const BARRACKS := {
 	},
 	"b02_archery": {
 		"code": "B02", "name": "Archery Range", "tier": "U", "unlock_colors": ["sky_blue", "green"],
-		"cost": {"sky_blue": 3, "green": 1}, "unit_counts": [2, 2, 3, 3], "unit_hp": 68.0, "unit_dmg": 14.0, "unit_speed": 68.0, "role": "ranged_hunter",
+		"cost": {"sky_blue": 3, "green": 1}, "recruit_cost": {"sky_blue": 1}, "pop_cap_base": 4, "unit_counts": [2, 2, 3, 3], "unit_hp": 68.0, "unit_dmg": 14.0, "unit_speed": 68.0, "role": "ranged_hunter",
 		"skills": [
 			{"id": "b02_s1", "name": "Hunter's Mark", "desc": "Marked Thieves take +15% damage from all towers."},
 			{"id": "b02_s2", "name": "Double Volley", "desc": "Every 4th shot fires 2 arrows simultaneously."},
@@ -190,7 +190,7 @@ const BARRACKS := {
 	},
 	"b03_stable": {
 		"code": "B03", "name": "Cavalry Stable", "tier": "U", "unlock_colors": ["yellow", "purple"],
-		"cost": {"yellow": 3, "purple": 1}, "unit_counts": [1, 1, 2, 2], "unit_hp": 130.0, "unit_dmg": 17.0, "unit_speed": 135.0, "role": "cavalry",
+		"cost": {"yellow": 3, "purple": 1}, "recruit_cost": {"yellow": 1}, "pop_cap_base": 4, "unit_counts": [1, 1, 2, 2], "unit_hp": 130.0, "unit_dmg": 17.0, "unit_speed": 135.0, "role": "cavalry",
 		"skills": [
 			{"id": "b03_s1", "name": "Intercept Charge", "desc": "Opening strike vs Thieves deals 2x dmg & stuns 1.2s."},
 			{"id": "b03_s2", "name": "Courier Steed", "desc": "Slaying a Thief auto-delivers stolen ink to Collector House."},
@@ -199,7 +199,7 @@ const BARRACKS := {
 	},
 	"b04_sanctuary": {
 		"code": "B04", "name": "Sanctuary Chapel", "tier": "R", "unlock_colors": ["turquoise", "white"],
-		"cost": {"turquoise": 1, "white": 1}, "unit_counts": [1, 1, 2, 2], "unit_hp": 85.0, "unit_dmg": 12.0, "unit_speed": 64.0, "role": "healer",
+		"cost": {"turquoise": 1, "white": 1}, "recruit_cost": {"turquoise": 1}, "pop_cap_base": 4, "unit_counts": [1, 1, 2, 2], "unit_hp": 85.0, "unit_dmg": 12.0, "unit_speed": 64.0, "role": "healer",
 		"skills": [
 			{"id": "b04_s1", "name": "Sacred Bounce", "desc": "Healing beam bounces to 1 extra ally (60% heal)."},
 			{"id": "b04_s2", "name": "Aegis Ring", "desc": "Every 8s shields Nami & gate guards for 15% HP."},
@@ -208,7 +208,7 @@ const BARRACKS := {
 	},
 	"b05_arcane": {
 		"code": "B05", "name": "Arcane Coven", "tier": "R", "unlock_colors": ["magenta", "purple"],
-		"cost": {"magenta": 1, "purple": 1}, "unit_counts": [1, 2, 2, 3], "unit_hp": 72.0, "unit_dmg": 19.0, "unit_speed": 62.0, "role": "mage",
+		"cost": {"magenta": 1, "purple": 1}, "recruit_cost": {"purple": 1}, "pop_cap_base": 4, "unit_counts": [1, 2, 2, 3], "unit_hp": 72.0, "unit_dmg": 19.0, "unit_speed": 62.0, "role": "mage",
 		"skills": [
 			{"id": "b05_s1", "name": "Paint Trail", "desc": "Arcane bolts leave a 2.5s burning DoT zone."},
 			{"id": "b05_s2", "name": "Chroma Curse", "desc": "Hit enemies take +12% damage from color effects."},
@@ -217,7 +217,7 @@ const BARRACKS := {
 	},
 	"b06_siege": {
 		"code": "B06", "name": "Siege Workshop", "tier": "R", "unlock_colors": ["brown", "black"],
-		"cost": {"brown": 1, "black": 1}, "unit_counts": [1, 1, 1, 2], "unit_hp": 195.0, "unit_dmg": 24.0, "unit_speed": 66.0, "role": "siege_cart",
+		"cost": {"brown": 1, "black": 1}, "recruit_cost": {"brown": 1}, "pop_cap_base": 4, "unit_counts": [1, 1, 1, 2], "unit_hp": 195.0, "unit_dmg": 24.0, "unit_speed": 66.0, "role": "siege_cart",
 		"skills": [
 			{"id": "b06_s1", "name": "Armor Drill", "desc": "Ramming strikes shred 30% armor for 4s."},
 			{"id": "b06_s2", "name": "Breach Net", "desc": "Knocks small monsters back out of wall breaches."},
@@ -225,6 +225,36 @@ const BARRACKS := {
 		]
 	},
 }
+
+const OUTER_TOOLS := {
+	"trap_net": {
+		"name": "Bẫy Lưới",
+		"short": "Lưới",
+		"cost_qty": 2,
+		"desc": "Trói cứng thú triều (2.6s) và kéo quái bay rơi xuống đất (3.5s). Không sửa được — chỉ thay thế.",
+	},
+	"trap_spike": {
+		"name": "Bẫy Chông",
+		"short": "Chông",
+		"cost_qty": 2,
+		"desc": "Gây sát thương diện rộng + phá giáp đàn thú nhỏ. Không sửa được — chỉ thay thế.",
+	},
+	"trap_oil": {
+		"name": "Bẫy Dầu Lửa",
+		"short": "Dầu Lửa",
+		"cost_qty": 2,
+		"desc": "Làm chậm -45%, bùng cháy khi >=3 quái dẫm hoặc trúng lửa; cháy lan sang rừng/cỏ!",
+	},
+	"barricade": {
+		"name": "Rào Chắn",
+		"short": "Rào Chắn",
+		"cost_qty": 2,
+		"desc": "Chặn và gom thú triều vào nút cổ chai. Không sửa được — chỉ thay thế.",
+	},
+}
+
+static func is_colored_pigment(col_id: String) -> bool:
+	return col_id != "black" and col_id != "white" and COLORS.has(col_id)
 
 const ENEMIES := {
 	"e01_bug": {"code": "E01", "name": "Ink Bug", "hp": 34.0, "armor": 0.0, "speed": 66.0, "dmg": 4.0, "flying": false, "aquatic": false, "ranged": false, "is_thief": false, "bw_chance": 0.12, "bw_qty": 1, "radius": 8.0},
